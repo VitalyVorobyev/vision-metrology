@@ -57,7 +57,7 @@ React UI ── LabBackend ─┬─ httpBackend  ── openapi-fetch ──►
   again.
 - **An inspection is computed in one place per transport**, `inspection.py` and
   `commands/inspect.rs`: find, `explain`, a fit on the plane where there is one, `relate` and
-  `Tolerance::check`. A fault of a frame is a result of that frame. The UI sends one request per
+  `Tolerance::check`, all from the library. A fault of a frame is a result of that frame. The UI sends one request per
   frame with the version it started with, so a run shows its progress, can be stopped, and never
   mixes two versions. Filter, summary and CSV are the UI's (`state/inspection.ts`), so both apps
   write the same file.

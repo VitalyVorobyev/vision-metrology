@@ -48,8 +48,9 @@ reference, for columns and, in brackets, rows. The new modes give the same for b
   angles and two contrasts, 13% of the lines without a stripe are false on average (0.4.2: 20%, whole
   line: 39%). In 6, all with filled discs that nearly touch, there are up to 17 of 360 more than with 0.4.2.
 - **Speed.** Against 0.5.0, interleaved: the whole line 0.86 to 1.01, near the brightest spot 0.2 to 1.03. One case is
-  slower: a stripe on a lit chessboard with thresholds of 0, 2.3 to 3.1 times, because half of the lines
-  have no stripe then and are searched again. That is less than the whole line costs on noise.
+  slower: a stripe on a lit chessboard with thresholds of 0, 2.3 to 3.1 times (0.7 to 2.1 ms), because half of
+  the lines have no stripe then and are searched again. At 2448×2048 it is 5.8 times, 2.3 to 13.5 ms. The whole line
+  costs 60 ms on noise of that size.
 
 **Real images**: the 22 poses of the [laser set](physical.md#laser-set), six cameras of 720×540 px each, once with the
 laser in the dark and once with the lit target and no laser. A column is lit when a pixel within 3 px of
@@ -65,6 +66,45 @@ the stripe within 3 px of it.
 | of these lost near, 8 px | 0 | 21 | 0 |
 | Off the stripe on lit columns: whole line → near | 14 → 8 | 64 → 56 | 81 → 55 |
 | False on columns without light: whole line → near | 41 → 41 | 1,518 → 1,315 | 1,481 → 1,291 |
+
+## Edges near 45° in noise
+
+`Edge2DDetector` keeps a pixel whose gradient magnitude peaks along the image axis closest to its
+gradient. Near 45° noise decides which axis that is, two neighbours can suppress each other, and the edge
+gets a gap. So within about 10° of a diagonal a pixel that peaks along the other axis alone stays too, where
+it joins two pieces of the ridge that nothing else joins.
+
+The two sides of a bar 40 px wide in 300 × 300 px, 120 grey levels of contrast, blur of σ 1 px and noise of σ 5 grey levels.
+The table has the mean number of edges of `build_contour_graph` with all defaults over 20 seeds, where 2 is right:
+
+| Angle | 0° | 40° | 43° | 45° | 47° | 50° | 133° |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| closest axis alone | 2.0 | 2.8 | 8.5 | 7.0 | 8.3 | 3.8 | 8.9 |
+| as now | 2.0 | 2.0 | 2.05 | 2.0 | 2.0 | 2.0 | 2.0 |
+
+- The one edge too many at 43° is a piece of 3 points at the frame of the image. On 400 further seeds no
+  angle from 30° to 55° had a gap. The width of 10° was chosen on them.
+- **A faint end is followed further.** The hysteresis goes along an edge from pixel to pixel, so a gap ended it.
+  Where the contrast of the bar falls to a tenth along its length, at most 1.25% of a side is lost on average at any of nine
+  angles, where it was 16.5%.
+- **On photographs it also joins weak texture.** Only the circuit traces, with their long diagonal edges, get fewer
+  and longer edges. The five other [photographs](../assets/ATTRIBUTION.md) get more edges, junctions and short pieces, at
+  nearly the same length: half of the total length is in edges of at least the length in the last row.
+- **A model can take up a few weak points more**, and small parts then score a little lower. With each of the
+  43 [pads](pcb.md#pcb-examples) taught in turn, 1230 of the 1849 pads are found at a cutoff of 0.65, where 1259 were. At cutoffs
+  from 0.60 to 0.75, 1 to 2% fewer are found, and there are no extras.
+- **Fitting lines and arcs** to the longer edges of the traces takes 1.45 times as long.
+
+`build_contour_graph` with all defaults, closest axis alone → as now:
+
+| | Traces | Arduino | Pico | Bearing | Objects | Crack |
+|---|---:|---:|---:|---:|---:|---:|
+| Edgels | +1.8% | +1.2% | +1.1% | +3.3% | +2.2% | +5.2% |
+| Edges | 1705 → 1273 | 5354 → 5511 | 3782 → 3970 | 8389 → 8933 | 5684 → 6006 | 8094 → 8977 |
+| the same | −25% | +3% | +5% | +6% | +6% | +11% |
+| Junctions | +66% | +14% | +10% | +16% | +21% | +40% |
+| Edges shorter than 4 px | +1% | +6% | +8% | +9% | +9% | +16% |
+| Length, median by length | 136 → 706 px | 31 → 32 px | 33 → 34 px | 12 → 12 px | 23 → 23 px | 14 → 13 px |
 
 ## Strips and calipers on CaliperBench's image model
 
@@ -166,7 +206,8 @@ How to read them:
   instead leaves two neighbours on a one-pixel ridge at zero, so every edgel stays on its
   pixel centre (bias 0.45 px, index ∞ at every blur); that is why the fit uses the
   pre-suppression magnitude. Suppression along the
-  diagonal also kept two pixels per row of a 30° or 45° edge; along the axis it keeps one.
+  diagonal also kept two pixels per row of a 30° or 45° edge; along the axis it keeps one. Near 45° the peak may be on
+  the [other axis](#edges-near-45-in-noise), and the fit follows it.
 - **`Centroid { radius: 2 }` locks badly** once the response is wider than its window: the
   window's truncation pulls the centroid to the peak sample. The response's σ is about
   `√(σ² + σ_psf² + 1/12)` samples (1.04, 1.16 and 1.47 here). Measured at σ 1.0 px of

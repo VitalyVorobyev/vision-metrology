@@ -19,15 +19,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   deviation on real parts, and the size of the defects that are found. The lab README has a screenshot.
 - **Lengths and heights on real images**, against flat targets, in [the evidence](docs/evidence/physical.md): a flat board seen
   by two cameras, and a laser stripe seen by six. A test runs locate, measure, convert to millimetres and decide on two real crops.
+- **A line or a circle in millimetres from its fit in the image:** `metric::fit_line_on_plane` and
+  `fit_circle_on_plane` map the edge points that the pixel fit used and fit them again on the plane. The settings
+  stay in pixels. Also in Python.
+- **`metric::mosaic` draws several calibrated cameras on one grid**, each pixel from the camera that reads it nearest
+  to its principal point, and says which one. `PlaneGrid::covering` finds the grid,
+  `Plane3::reference_from_plane` is the pose of a plane's own frame, and `corr::masked_zncc` says how well two views agree.
+  Also in Python.
+- **`Measured::with_allowance`** adds in quadrature, before `Tolerance::check`, what the standard deviation does not
+  hold. Also in Python.
 - The [performance guide](docs/performance.md) starts with the accuracy in ordinary conditions.
 - **`CoarseMethod::NearBrightest`: laser stripes with a lit target in view**, in Python and the npm package
   `search_half_width`. Since 0.4.4 the whole line is searched for a stripe, and the edges of a visible target are taken for one
   where there is none: on 52% of the columns of a real target. Near the brightest spot it is 5%, less than in
-  0.4.2, but a stripe beside something brighter is lost. The default stays as it is
+  0.4.2, with edge thresholds of 4 grey levels, which only Rust can set. Without them it is 24%, or 13% with `min_lead` 3.
+  A stripe beside something brighter is lost. The default stays as it is
   ([which to choose](docs/laser.md#a-lit-target-in-view)).
 
 ### Changed
 
+- **`thin_binary`, `watershed` and `TranslationEstimator` are several times faster** on large images. A
+  2448×2048 mask with a bar 400 px thick is thinned about 40 times faster, and masks of thin lines take as long
+  as before. Skeletons and labels are the same. `watershed` with few seeds needs more memory: 120 MB in place of
+  27 at 2448×2048. `TranslationEstimator` is slower on masked images of about 24×24 pixels and less.
+- **The shifts and covariances of `TranslationEstimator` change where much of the image is exactly flat**, such as a
+  background clipped to 0 or 255, with or without noise. On drawn scenes of that kind 48% of the shifts moved by more than
+  0.0001 px, the largest by 0.08 px, and a variance changed by up to 4.5 times. Those shifts are as far from the truth
+  as before, 0.04 px RMS. On photographs that are not clipped, shifts move by less than 0.00001 px. In rare cases,
+  mostly pairs that fail either way, the status changes too.
+- `watershed` refuses a relief of more than 2³¹ − 3 pixels with `Error::InvalidConfig`.
 - **`corr` runs on corrmatch 0.4.1.** Its own subpixel fit is off, because `corr` measures the pose
   itself. Accuracy and speed stay the same.
 - **Lab: a part no longer passes in a frame that holds more parts than the recipe expects.** One of
@@ -41,6 +61,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`InspectConfig::min_images` is 10 by default, up from 3**, in Rust and Python. The spread of a few images is
   often far too small by chance: with the default limits, 4.9% of the pixels of a good part were marked after
   3 images and 1.0% after 5. After 10 it is 0.10%. `Inspection::judged` counts the pixels that were judged.
+- Lab: both apps take the mosaic, the fit on a plane and the verdict with an allowance from the library. Results stay
+  the same.
+- Lab: the browser server answers 422 for a mosaic of more than 255 cameras, for a grid origin that is not finite, and
+  for images that see only a line of the plane. A grid that it fits itself is at most 2000 px high, as in the desktop app.
 - Lab: the backend needs Python 3.11 or newer, which the fixed versions of Pillow need. The
   `vision-metrology` wheel still runs on 3.10.
 - The [bead guide](docs/bead.md) is shorter. How the tracker works is on the
@@ -49,6 +73,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An edge near 45° stays in one piece in noise.** `Edge2DDetector` left gaps within about 10° of a diagonal, because
+  neighbours that chose different axes suppressed each other. The two sides of a noisy bar at 45° gave 7 edges in the
+  contour graph on average, and now give 2. An edge that fades near 45° is followed to its faint end too
+  ([evidence](docs/evidence/edges-and-calipers.md#edges-near-45-in-noise)). **Edgels, contours and models change**: the
+  photograph of circuit traces has 1.8% more edgels, in 880 edges where it had 1023. Weak texture is joined too: five
+  other photographs have 3 to 11% more edges and 10 to 40% more junctions. **Small parts are found a little less often**, because their
+  models take up weak points. With each of the 43 pads of our example taught in turn, 1230 of 1849 are found at a cutoff of 0.65, where
+  1259 were, and 1 to 2% fewer at cutoffs from 0.60 to 0.75. With the pad of the example, 42 are found where 43 were.
+- **A shape model of a detailed part scores close to 1 on its own image.** With more edges than `max_points` it scored as low as
+  0.60, because each point held the mean direction of several edges. Seven regions of our photographs now score 1.00, and wrong
+  matches are no more frequent ([evidence](docs/evidence/matching.md#models-of-more-points-than-the-cap)). **A model that was saved by 0.5.0 or
+  older still loads and works as before, with its lower scores.** Teach it again for the higher ones, and look at
+  `min_score` when you do.
 - **A percentile takes the percentage as you write it**, in `Histogram::percentile` and `stretch_contrast`, and in
   Python's `stretch_contrast`. 99.9 is stored as 99.9000015, so the 99.9th percentile of 1000 values was the
   largest of them, and one hot pixel set the white level. It is now the 999th.
@@ -69,6 +106,8 @@ Rows in bold run without an error and give other results.
 | **`InspectConfig::min_images` was 3 by default** | **10. Pixels learned from 3 to 9 images are no longer judged, and `judged` is smaller. Add good images, or set `min_images: 3`** | **nothing** |
 | `SurfaceInspector::new` accepted a reference of 3 to 9 images with the default settings | `InsufficientData`, in Python `ValueError`. Add good images, or set `min_images` | the error, at run time |
 | **`Histogram::percentile` and `stretch_contrast` could take a neighbouring value for a percentage such as 99.9, too high or too low** | **The value at the exact rank. Percentages that `f32` holds exactly, such as 1, 50 and 99, give the same as before** | **nothing** |
+| **`Edge2DDetector` left gaps in edges near 45°, so `min_component_size`, `min_length` or a score cutoff may be set for the pieces** | **Longer edges, up to 5% more edgels and more junctions in texture. Check cutoffs that were only just enough** | **nothing** |
+| **A shape model with more edges than `max_points` scored low, and `min_score` may allow for that** | **The same model, taught again, scores up to 1.0. Raise `min_score` if it was lowered for this. Saved models score as before** | **nothing** |
 
 ## [0.5.0] – 2026-12-24
 

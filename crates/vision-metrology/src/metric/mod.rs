@@ -37,6 +37,14 @@
 //! homogeneous coordinates, distortion is not) — see
 //! [`homography_plane_to_image`]'s own docs for how the two are composed.
 //!
+//! ## A shape on the plane
+//! [`fit_line_on_plane`] and [`fit_circle_on_plane`] (feature `fit`) repeat a fit to edge points
+//! in pixels on the plane, in millimetres.
+//!
+//! ## Several cameras
+//! [`mosaic`] draws the views of several cameras on one [`PlaneGrid`], and
+//! [`PlaneGrid::covering`] finds the grid that holds them.
+//!
 //! ## Laser profiles
 //! [`LaserPlane`] is a calibrated light sheet in the **camera** frame.
 //! `laser_line_to_profile` (features `metric` and `laser`) lifts every sample of a
@@ -56,6 +64,9 @@ mod homography;
 pub mod io;
 #[cfg(feature = "laser")]
 mod laser_profile;
+mod mosaic;
+#[cfg(feature = "fit")]
+mod on_plane;
 mod pose;
 mod project;
 pub mod rig;
@@ -69,6 +80,9 @@ pub use laser_profile::{
     LaserProfile, LaserProfileConfig, LaserProfilePoint, LaserProfileReject, LaserProfileSample,
     laser_line_to_profile,
 };
+pub use mosaic::{Mosaic, MosaicView, mosaic};
+#[cfg(feature = "fit")]
+pub use on_plane::{fit_circle_on_plane, fit_line_on_plane};
 pub use pose::pose_from_matrix;
 pub use project::{pixel_to_plane, pixel_to_ray, plane_to_pixel, ray_plane_intersect};
 pub use types::{

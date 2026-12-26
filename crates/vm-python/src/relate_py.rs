@@ -26,6 +26,17 @@ impl Measured {
         Self { value, sigma }
     }
 
+    /// The same value with `allowance` added to `sigma` in quadrature.
+    fn with_allowance(&self, allowance: f64) -> PyResult<Self> {
+        let m = native::Measured {
+            value: self.value,
+            sigma: self.sigma,
+        };
+        m.with_allowance(allowance)
+            .map(Into::into)
+            .map_err(value_error)
+    }
+
     fn __repr__(&self) -> String {
         self.py_repr()
     }

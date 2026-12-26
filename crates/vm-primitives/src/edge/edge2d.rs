@@ -7,10 +7,11 @@
 //! from dark to bright (increasing intensity).
 //!
 //! Non-maximum suppression compares each pixel's gradient magnitude with its two
-//! neighbours along the image axis closest to the gradient (x when `|gx| > |gy|`, y
-//! when `|gy| > |gx|`, either when they are equal), so a clean edge is one pixel thick
-//! along that axis at any orientation. The sub-pixel step
-//! then fits the pre-suppression magnitude along the same axis (see [`Subpix2D`]).
+//! neighbours along the image axis closest to the gradient, x or y, so a clean edge is one
+//! pixel thick along that axis. Within about 10° of a diagonal, noise decides which axis is
+//! closest, and two neighbours can suppress each other. Where that leaves a gap, a peak along
+//! the other axis closes it. The sub-pixel step fits the pre-suppression magnitude along the
+//! axis of the peak (see [`Subpix2D`]).
 //!
 //! Threshold behavior: see [`Hysteresis`]. [`Hysteresis::Auto`] derives both
 //! thresholds from the frame's peak NMS response; [`Hysteresis::Manual`] uses
@@ -18,6 +19,8 @@
 //!
 //! This module is intentionally single-scale. Pyramid/multi-scale integration
 //! is done in higher-level crates.
+
+use core::f32::consts::FRAC_1_SQRT_2;
 
 use super::gradient::{rows_around, scharr_row, smooth_binomial3_f32};
 use crate::geom::{Point2f, Vec2f, Vec2fExt, parabolic_peak_offset};
@@ -66,11 +69,11 @@ pub enum Subpix2D {
     /// No sub-pixel refinement: edgel position is the NMS peak pixel center.
     None,
     /// A parabola through the pre-suppression gradient magnitude at the edgel's
-    /// pixel and its two neighbours along the image axis closest to the normal
-    /// (the axis suppression compared along). Its vertex is where the magnitude
-    /// ridge crosses the pixel's row (or column); the edgel moves from its pixel
-    /// centre along the normal `n` to the point of the ridge there, at most ½ px
-    /// along that axis.
+    /// pixel and its two neighbours along the image axis on which suppression found
+    /// the peak: the one closest to the normal, or sometimes the other one near a
+    /// diagonal. Its vertex is where the magnitude ridge crosses the pixel's row (or
+    /// column); the edgel moves from its pixel centre along the normal `n` to the
+    /// point of the ridge there, at most ½ px along that axis.
     ParabolicAlongNormal,
 }
 
@@ -401,7 +404,15 @@ impl Edge2DDetector {
             Hysteresis::Manual { low, high } => (low, high),
             Hysteresis::Auto => {
                 let max = |m: f32, &v: &f32| if v > m { v } else { m };
-                let mut max_nms = nms.iter().fold(0.0f32, max);
+                // One maximum per lane, so that the loop vectorises.
+                let (lanes, rest) = nms.as_chunks::<16>();
+                let mut most = [0.0f32; 16];
+                for lane in lanes {
+                    for (m, v) in most.iter_mut().zip(lane) {
+                        *m = max(*m, v);
+                    }
+                }
+                let mut max_nms = most.iter().chain(rest).fold(0.0f32, max);
                 // Rare, and a test per pixel would slow the loop above.
                 if max_nms == f32::INFINITY {
                     max_nms = nms.iter().filter(|v| v.is_finite()).fold(0.0, max);
@@ -418,6 +429,9 @@ impl Edge2DDetector {
         if high < low {
             core::mem::swap(&mut high, &mut low);
         }
+
+        self.settle_candidates(low);
+        let nms = self.nms.data();
 
         for (idx, (&v, visited)) in nms.iter().zip(&mut self.visited).enumerate() {
             if v > 0.0 && v >= high && v.is_finite() {
@@ -453,50 +467,93 @@ impl Edge2DDetector {
         count
     }
 
+    /// Settle the candidates of at least `low` that [`suppress_row`] left as negative
+    /// magnitudes: one stays only when it joins pieces of its ridge that nothing else joins.
+    ///
+    /// Later candidates see what became of the earlier ones, so a gap of two pixels is closed
+    /// too, and two candidates side by side do not both stay. A neighbour whose gradient
+    /// points more than 45° away belongs to another ridge.
+    fn settle_candidates(&mut self, low: f32) {
+        // Candidates are few. Runs without one are passed over by a loop that vectorises.
+        const RUN: usize = 16;
+        let w = self.tmp.width();
+        let (gx, gy, mag) = (self.gx.data(), self.gy.data(), self.mag.data());
+        let nms = self.nms.data_mut();
+        let waits = |v: f32| (v < 0.0) & (v <= -low);
+        for start in (0..nms.len()).step_by(RUN) {
+            let run = start..(start + RUN).min(nms.len());
+            if !nms[run.clone()]
+                .iter()
+                .fold(false, |any, &v| any | waits(v))
+            {
+                continue;
+            }
+            for idx in run {
+                if waits(nms[idx]) {
+                    let (nx, ny) = (gx[idx] / mag[idx], gy[idx] / mag[idx]);
+                    let same_ridge = |i: usize| {
+                        let on = nms[i] != 0.0 && nms[i].abs() >= low;
+                        on && nx * gx[i] + ny * gy[i] > FRAC_1_SQRT_2 * mag[i]
+                    };
+                    let stays = joins_pieces(idx, w, same_ridge);
+                    nms[idx] = if stays { mag[idx] } else { 0.0 };
+                }
+            }
+        }
+    }
+
     fn build_edgels(&self, cfg: &Edge2DConfig, count_hint: usize) -> Vec<Edgel> {
         let w = self.tmp.width();
-        let h = self.tmp.height();
         let gx = self.gx.data();
         let gy = self.gy.data();
         let mag = self.mag.data();
         let nms_data = self.nms.data();
 
         let mut out = Vec::with_capacity(count_hint);
-
-        for y in 0..h {
-            for x in 0..w {
-                let idx = y * w + x;
-                if self.visited[idx] == 0 {
-                    continue;
-                }
-
-                let m = mag[idx];
-                if m <= 1e-12 {
-                    continue;
-                }
-
-                let n = Vec2f::new(gx[idx] / m, gy[idx] / m).normalized_or_zero();
-                if n.norm() <= 1e-6 {
-                    continue;
-                }
-
-                let mut t = 0.0f32;
-                if cfg.subpix == Subpix2D::ParabolicAlongNormal {
-                    t = axis_parabola_offset(mag, gx[idx], gy[idx], idx, w, n);
-                }
-
-                let p = Point2f::new(x as f32 + t * n.x, y as f32 + t * n.y);
-
-                out.push(Edgel {
-                    p,
-                    n,
-                    strength: nms_data[idx],
-                    idx: (x, y),
-                });
+        for_each_marked(&self.visited, |idx| {
+            let m = mag[idx];
+            if m <= 1e-12 {
+                return;
             }
-        }
 
+            let n = Vec2f::new(gx[idx] / m, gy[idx] / m).normalized_or_zero();
+            if n.norm() <= 1e-6 {
+                return;
+            }
+
+            let mut t = 0.0f32;
+            if cfg.subpix == Subpix2D::ParabolicAlongNormal {
+                t = axis_parabola_offset(mag, gx[idx], gy[idx], idx, w, n);
+            }
+
+            let (x, y) = (idx % w, idx / w);
+            let p = Point2f::new(x as f32 + t * n.x, y as f32 + t * n.y);
+
+            out.push(Edgel {
+                p,
+                n,
+                strength: nms_data[idx],
+                idx: (x, y),
+            });
+        });
         out
+    }
+}
+
+/// Call `f` with the index of every 1 in `marks`, which holds 0 and 1 only, in order. Eight
+/// marks are read at once, because few are set.
+fn for_each_marked(marks: &[u8], mut f: impl FnMut(usize)) {
+    let (words, rest) = marks.as_chunks::<8>();
+    for (k, word) in words.iter().enumerate() {
+        let mut word = u64::from_le_bytes(*word);
+        while word != 0 {
+            f(8 * k + word.trailing_zeros() as usize / 8);
+            word &= word - 1;
+        }
+    }
+    let start = marks.len() - rest.len();
+    for (k, _) in rest.iter().enumerate().filter(|(_, mark)| **mark != 0) {
+        f(start + k);
     }
 }
 
@@ -514,6 +571,10 @@ fn is_peak(before: f32, m: f32, after: f32) -> bool {
     (m > before) & (m >= after)
 }
 
+/// The other axis counts too when its gradient component is at least this share of the larger
+/// one: within `45° − atan(0.7)`, about 10°, of a diagonal.
+const NEAR_DIAGONAL: f32 = 0.7;
+
 /// Whether a gradient `(gx, gy)` is closest to the x axis, and whether to the y axis.
 ///
 /// Both hold when `|gx| == |gy|`, so a staircase at exactly 45° is not broken where the
@@ -524,8 +585,39 @@ fn suppression_axes(gx: f32, gy: f32) -> (bool, bool) {
     (ax >= ay, ay >= ax)
 }
 
+/// Whether `(gx, gy)` is so close to a diagonal that noise can turn it to the other axis.
+#[inline]
+fn near_diagonal(gx: f32, gy: f32) -> bool {
+    let (ax, ay) = (gx.abs(), gy.abs());
+    ax.min(ay) >= NEAR_DIAGONAL * ax.max(ay)
+}
+
+/// Whether the neighbours of the interior pixel `idx` that are `on` form more than one piece
+/// without it, where touching at a corner counts as joined (Hilditch's crossing number).
+fn joins_pieces(idx: usize, w: usize, on: impl Fn(usize) -> bool) -> bool {
+    let (above, below) = (idx - w, idx + w);
+    let ring = [
+        idx + 1,
+        above + 1,
+        above,
+        above - 1,
+        idx - 1,
+        below - 1,
+        below,
+        below + 1,
+    ]
+    .map(on);
+    let starts = |k: &usize| !ring[*k] && (ring[k + 1] || ring[(k + 2) % 8]);
+    (0..8).step_by(2).filter(starts).count() > 1
+}
+
 /// Non-maximum suppression of one interior row: `out` keeps the magnitudes that peak along
-/// an axis of [`suppression_axes`] and is zero elsewhere.
+/// an axis of [`suppression_axes`] and is zero elsewhere, but for the candidates.
+///
+/// Near a diagonal every pixel of the ridge has rivals along both axes, and noise can make two
+/// neighbours choose different ones. Each may then lose to the next, and the edge has a gap.
+/// A pixel there that peaks along the other axis alone is a candidate to close it. `out` holds
+/// its magnitude negated, for [`Edge2DDetector::settle_candidates`] to settle.
 ///
 /// `mag` holds the rows above, at and below. Whether a pixel is a peak is close to random
 /// in textured regions, so the tests combine without branches.
@@ -541,24 +633,31 @@ fn suppress_row(mag: [&[f32]; 3], gx: &[f32], gy: &[f32], out: &mut [f32]) {
     for x in 0..n {
         let m = mid[x];
         let (along_x, along_y) = suppression_axes(gx[x], gy[x]);
-        let peak =
-            (along_x & is_peak(left[x], m, right[x])) | (along_y & is_peak(above[x], m, below[x]));
-        out[x] = if (m > 0.0) & peak { m } else { 0.0 };
+        let (peak_x, peak_y) = (
+            is_peak(left[x], m, right[x]),
+            is_peak(above[x], m, below[x]),
+        );
+        // A peak is above a neighbour, so its magnitude is not zero.
+        let peak = (along_x & peak_x) | (along_y & peak_y);
+        let candidate = near_diagonal(gx[x], gy[x]) & (peak_x | peak_y);
+        let other = if candidate { -m } else { 0.0 };
+        out[x] = if peak { m } else { other };
     }
 }
 
-/// The image axis along which the interior pixel `idx` is a gradient-magnitude peak, as
-/// the index step to its neighbour (`1` for x, `w` for y), or `None` when it is not one.
+/// The image axis along which the edgel pixel `idx` is a gradient-magnitude peak, as the
+/// index step to its neighbour (`1` for x, `w` for y), or `None` when it is not one.
 ///
-/// The same test as [`suppress_row`], with x taking precedence on a tie.
+/// The axis closest to the gradient counts first, and x on a tie. The other one counts only
+/// near a diagonal, as in [`suppress_row`].
 #[inline]
 fn peak_axis(mag: &[f32], gx: f32, gy: f32, idx: usize, w: usize) -> Option<usize> {
     let peaks = |step: usize| is_peak(mag[idx - step], mag[idx], mag[idx + step]);
-    let (along_x, along_y) = suppression_axes(gx, gy);
-    if along_x && peaks(1) {
-        Some(1)
-    } else if along_y && peaks(w) {
-        Some(w)
+    let (first, other) = if gx.abs() >= gy.abs() { (1, w) } else { (w, 1) };
+    if peaks(first) {
+        Some(first)
+    } else if near_diagonal(gx, gy) && peaks(other) {
+        Some(other)
     } else {
         None
     }
@@ -678,10 +777,15 @@ mod tests {
         let mut det = Edge2DDetector::new();
         let cfg = Edge2DConfig {
             smooth_kind: SmoothKind::None,
+            // No threshold, so that every candidate is settled.
+            hysteresis: Hysteresis::Manual {
+                low: 0.0,
+                high: 0.0,
+            },
             ..Edge2DConfig::default()
         };
         let mut state = 7u32;
-        let mut kept = 0usize;
+        let (mut kept, mut closed) = (0usize, 0usize);
         for (w, h) in [
             (1, 1),
             (1, 9),
@@ -704,16 +808,26 @@ mod tests {
                 for (idx, &got) in det.nms.data().iter().enumerate() {
                     let (x, y) = (idx % w, idx / w);
                     let interior = x > 0 && x + 1 < w && y > 0 && y + 1 < h;
-                    let peak = interior
-                        && mag[idx] > 0.0
-                        && peak_axis(mag, gx[idx], gy[idx], idx, w).is_some();
-                    let want = if peak { mag[idx] } else { 0.0 };
-                    assert_eq!(got, want, "{w}x{h}, {levels} levels, pixel ({x}, {y})");
-                    kept += usize::from(peak);
+                    let (ax, ay) = (gx[idx].abs(), gy[idx].abs());
+                    let axis = (interior && mag[idx] > 0.0)
+                        .then(|| peak_axis(mag, gx[idx], gy[idx], idx, w))
+                        .flatten();
+                    // A peak along the farther axis alone stays only where it closes a gap.
+                    let nearest =
+                        axis.is_some_and(|step| if step == 1 { ax >= ay } else { ay >= ax });
+                    let at = format!("{w}x{h}, {levels} levels, pixel ({x}, {y})");
+                    if nearest || got != 0.0 {
+                        assert!(axis.is_some() && got == mag[idx], "{at}: {got}, {axis:?}");
+                    }
+                    kept += usize::from(nearest);
+                    closed += usize::from(!nearest && got != 0.0);
                 }
             }
         }
-        assert!(kept > 50, "the frames must contain peaks, got {kept}");
+        assert!(
+            kept > 50 && closed > 0,
+            "peaks {kept}, closed gaps {closed}"
+        );
     }
 
     /// A box-sampled vertical step at `edge_x`, levels 0 and 1, one binomial pass.

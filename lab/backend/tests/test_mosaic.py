@@ -129,6 +129,14 @@ def test_a_view_across_the_horizon_is_fitted_by_its_border(client):
     assert fitted["width"] * fitted["mm_per_px"] == pytest.approx(1.04 * np.ptp(seen[:, 0]), rel=0.01)
 
 
+def test_a_fitted_grid_is_at_most_2000_px_high(client):
+    """As in the desktop app. An image of one column sees a line, which has no grid."""
+    fitted = ok(_mosaic(client, {}, 450.0, offsets=(0.0, 0.0), size=(40, 400)))
+    assert (fitted["width"], fitted["height"]) == (800, 2000)
+    line = _mosaic(client, {}, 450.0, offsets=(0.0, 0.0), size=(1, 240))
+    assert line.status_code == 422 and "pass a full grid" in line.json()["detail"]
+
+
 def test_a_plane_that_no_camera_sees_needs_an_explicit_grid(client):
     behind = np.eye(4)
     behind[2, 3] = -STANDOFF_MM

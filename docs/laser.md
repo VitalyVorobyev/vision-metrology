@@ -139,7 +139,7 @@ half of its width. The table is for edges of 4 grey levels and more
 | | Whole line, the default | Near the brightest spot, 8 px |
 |---|---|---|
 | Chessboard, no stripe: false lines | 21% | 2.5% |
-| Dark rings, stripe on half of the lines: false on the others | 20 to 80% | 1 to 22% |
+| Three scenes of dark rings, stripe on half of the lines: false on the others | 20 to 80% | 1 to 22% |
 | 132 images of a real ring target, no stripe: false | 52% | 5% |
 | Stripe of 60 grey levels on a chessboard of 30 and 120: right | **85%** | 49% |
 | Stripe of 100 grey levels beside an area 140 brighter: right | **100%** | 0% |
@@ -149,6 +149,9 @@ half of its width. The table is for edges of 4 grey levels and more
 line when it is not.** Near the brightest spot a stripe beside something brighter is lost. With thresholds
 of 0, noise near the spot counts too, and 24% of the lines of the real target are false; with `min_lead` at 3
 it is 13%.
+
+**Rings that nearly touch stay hard.** Over 336 other ring scenes 17% of the lines without a stripe were false near
+the brightest spot, and 71% in the worst.
 
 More scenes are in the [evidence](evidence/edges-and-calipers.md#laser-stripes-and-a-lit-target).
 

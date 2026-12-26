@@ -125,7 +125,7 @@
                     "n_calipers": 16,
                     "n_used": 16,
                     "object": "left hole",
-                    "rms": 0.022130798548460007
+                    "rms": 0.022110862657427788
                   }
                 ],
                 "k": 2.0,
@@ -134,10 +134,10 @@
                 "name": "left bore",
                 "nominal": 24.0,
                 "reason": null,
-                "sigma": 0.012275959152643076,
+                "sigma": 0.012264900730173394,
                 "unit": "px",
                 "upper": 24.6,
-                "value": 23.992656707763672,
+                "value": 23.992578506469727,
                 "verdict": "pass"
               },
               {
@@ -147,13 +147,13 @@
                     "n_calipers": 16,
                     "n_used": 16,
                     "object": "left hole",
-                    "rms": 0.022130798548460007
+                    "rms": 0.022110862657427788
                   },
                   {
                     "n_calipers": 16,
                     "n_used": 16,
                     "object": "right hole",
-                    "rms": 0.022043107077479362
+                    "rms": 0.02198837697505951
                   }
                 ],
                 "k": 2.0,
@@ -162,23 +162,23 @@
                 "name": "hole distance",
                 "nominal": 64.0,
                 "reason": null,
-                "sigma": 0.01225166179312531,
+                "sigma": 0.012230977673309402,
                 "unit": "px",
                 "upper": 64.6,
-                "value": 64.00251396008505,
+                "value": 64.00231563131422,
                 "verdict": "uncertain"
               }
             ],
             "index": 0,
             "overlay": [],
             "pose": {
-              "angle": 0.00013880946789868176,
+              "angle": 0.00016948272241279483,
               "level": 0,
-              "scale": 0.9998816847801208,
-              "score": 0.9986278414726257,
+              "scale": 0.9998903274536133,
+              "score": 1.0,
               "support": 300,
-              "x": 84.99812316894531,
-              "y": 60.001060485839844
+              "x": 84.9970474243164,
+              "y": 60.00141525268555
             },
             "reason": "the frame holds more parts than the recipe expects",
             "verdict": "uncertain"

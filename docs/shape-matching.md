@@ -3,7 +3,7 @@
 Locate a modelled contour in an image under translation, rotation and uniform
 scale — robustly against occlusion, clutter and changes in illumination.
 
-![One pad taught on a Raspberry Pi Pico 2 board (cyan) locates all 43 labelled pads on this image at a score threshold of 0.65 (green)](assets/showcase-shape-matching.png)
+![One pad taught on a Raspberry Pi Pico 2 board (cyan) locates 42 of the 43 labelled pads on this image at a score threshold of 0.65 (green)](assets/showcase-shape-matching.png)
 
 ```rust
 use vision_metrology::matching::{
@@ -52,6 +52,10 @@ Because only *directions* are compared, the measure is unaffected by any
 monotonic change in illumination: halving the contrast leaves the score alone
 until edges fall below `min_contrast`.
 
+On the image it was taught from, a model scores close to 1, however many edges the part has. A model
+that was built and saved by 0.5.0 or older can score as low as 0.6 there, if the part has more edges than
+`tuning.max_points`: its points hold directions averaged over several edges. Teach it again.
+
 `ShapeMatch::support` counts the points that found any gradient at all. When
 `support / point_count` is high but `score` is low, the scene has edges where
 the model expects them but pointing the wrong way — the signature of a wrong
@@ -98,11 +102,11 @@ frame to frame, so they contribute nothing but noise and *dilute* the score,
 because the sum is divided by the full point count. Raising `min_contrast` drops
 them. Measured on 1280×1024 can-end frames, with everything else at its default:
 
-| `min_contrast` | frames found | median score |
-|---|---|---|
-| `Contrast::Raw(0.0)` (default) | 50 / 50 | 0.769 |
-| `Contrast::Raw(200.0)` | 50 / 50 | 0.829 |
-| `Contrast::Raw(400.0)` | 50 / 50 | **0.997** |
+| `min_contrast` | frames found | median score | lowest score |
+|---|---|---|---|
+| `Contrast::Raw(0.0)` (default) | 50 / 50 | 0.983 | 0.841 |
+| `Contrast::Raw(200.0)` | 50 / 50 | 0.989 | 0.832 |
+| `Contrast::Raw(400.0)` | 50 / 50 | 0.998 | **0.988** |
 
 No value suits every part and light: in the same study no single value, in any of five units,
 worked for teaching on 90% of the images. So choose it for each setup:
@@ -150,7 +154,8 @@ Three further model knobs:
 
 - **`tuning.max_points`** (default 512 per level) caps the model size. It sits in
   `ShapeModelTuning` with the other extraction-effort fields (`edge`, `pre_smooth`,
-  `max_levels`, `min_points_per_level`). Decimation is always spatially uniform; keeping the strongest `n` points instead would
+  `max_levels`, `min_points_per_level`). Decimation is always spatially uniform, and each point that is
+  kept has the position and the direction of one edge point; keeping the strongest `n` points instead would
   concentrate the model on the highest-contrast part of the contour and break
   the `score ≈ 1 − occluded_fraction` reading.
 - **`origin`** sets the reference point. The default — the level-0 centroid —

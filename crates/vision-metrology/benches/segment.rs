@@ -84,12 +84,23 @@ fn bench_region_measures(c: &mut Criterion) {
 }
 
 fn bench_watershed(c: &mut Criterion) {
-    // Flat gradient image, seeds at four corners.
-    let data = vec![0.0f32; W * H];
-    let grad = Image::from_vec(W, H, data).unwrap();
-    let seeds = vec![(0usize, 0usize), (W - 1, 0), (0, H - 1), (W - 1, H - 1)];
+    // A flat relief, where every pixel ties, with seeds at the four corners.
+    let flat = Image::new_fill(W, H, 0.0f32);
+    let corners = vec![(0usize, 0usize), (W - 1, 0), (0, H - 1), (W - 1, H - 1)];
     c.bench_function("watershed_1280x1024_4seeds", |b| {
-        b.iter(|| watershed(black_box(grad.as_view()), black_box(&seeds)).unwrap())
+        b.iter(|| watershed(black_box(&flat), black_box(&corners)).unwrap())
+    });
+    // Basins of about 80 px, where nearly every pixel has a level of its own.
+    let waves = Image::from_fn(W, H, |x, y| {
+        let (x, y) = (x as f32, y as f32);
+        (x * 0.08).sin() * (y * 0.08).cos() + 0.3 * (x * 0.031 + y * 0.017).sin()
+    });
+    let grid: Vec<_> = (20..H)
+        .step_by(40)
+        .flat_map(|y| (20..W).step_by(40).map(move |x| (x, y)))
+        .collect();
+    c.bench_function(&format!("watershed_1280x1024_{}seeds", grid.len()), |b| {
+        b.iter(|| watershed(black_box(&waves), black_box(&grid)).unwrap())
     });
 }
 

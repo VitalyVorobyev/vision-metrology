@@ -72,17 +72,18 @@ running a nonlinear solver:
 
 ## Multi-Camera Bird's-Eye Mosaicking
 
-Because inspection rigs vary in camera count and blending policy, mosaicking composes directly from
-`metric::plane_grid_map`, `warp::Map::apply_with_mask`, and `metric::rig::RigPoseEstimator` rather
-than hardcoding one compositor inside the library:
+`metric::mosaic` draws the views of several calibrated cameras on one grid of the plane, and
+`PlaneGrid::covering` finds the grid that holds them. Each pixel comes from the camera that reads it closest
+to its own principal point. Nothing is blended:
 
 <figure>
   <img src="../assets/birdseye-mosaic.png" alt="Bird's-eye rectified mosaic composed from two calibrated cameras" width="560" />
-  <figcaption>Real two-camera calibrated target rectified onto a shared millimeter plane via `plane_grid_map` and composed without blending.</figcaption>
+  <figcaption>Real two-camera calibrated target rectified onto a shared millimeter plane and composed by `mosaic`, without blending.</figcaption>
 </figure>
 
 1. Refine a stepped rig's trajectory with `RigPoseEstimator`: `estimate` it from the measured shifts, then
    `smooth` it.
-2. Rectify each camera through `plane_grid_map` onto one common millimeter grid using `apply_with_mask`.
-3. Select per-pixel source camera from validity masks (e.g., choosing the camera whose reprojection lies
-   closest to its own principal point for minimum lens distortion across seams).
+2. Draw the frames on one grid with `mosaic`. For a plane other than $z = 0$, multiply each pose by
+   `Plane3::reference_from_plane`.
+3. Check the plane with `corr::masked_zncc` of two views where they overlap. It is near 1 when both show the
+   same thing at the same place.

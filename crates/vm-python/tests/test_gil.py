@@ -60,6 +60,7 @@ KEEPS_GIL = {
     "Curve.__init__": "only copies the points",
     "Line.known": "only copies a small matrix",
     "MeasuredPoint.__init__": "only copies a small matrix",
+    "PlaneGrid.covering": "maps 160 points for each camera",
     "RigTrajectory.path_length_ratio": "one short pass over the frames",
     "RigSmoothed.path_length_ratio": "one short pass over the frames",
 }
@@ -728,6 +729,29 @@ def plane_points(name):
     else:
         call = lambda: vm.plane_to_pixel(cam, m, pts)  # noqa: E731
     return dict(call=call, arrays=[m, pts])
+
+
+@gil("fit_line_on_plane", "fit_circle_on_plane")
+def plane_fits(name):
+    cam, m, pts = camera(), pose(), many_points()
+    fit = getattr(vm, name.removesuffix("_on_plane"))(pts)
+    function = getattr(vm, name)
+    return dict(call=lambda: function(cam, m, vm.Plane3.xy(), pts, fit), arrays=[m, pts])
+
+
+@gil("mosaic")
+def two_views(_):
+    m, images = pose(), [u8_noise((80, 120)), u8_noise((80, 120))]
+    plane = vm.PlaneGrid(origin_mm=(-20.0, -15.0), mm_per_px=0.05, w=800, h=600)
+    return dict(call=lambda: vm.mosaic([(camera(), m)] * 2, images, plane), arrays=[m, *images],
+                read=lambda out: [out.image, out.source])
+
+
+@gil("masked_zncc")
+def agreement(_):
+    a, b = u8_noise(), u8_noise()[::-1].copy()
+    mask = np.ones(a.shape, np.uint8)
+    return dict(call=lambda: vm.masked_zncc(a, b, mask), arrays=[a, b, mask])
 
 
 @gil("pixel_to_ray")

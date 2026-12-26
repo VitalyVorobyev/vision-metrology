@@ -145,7 +145,7 @@ def main():
     print(f"\n{'':18} {'measured':>9} {'sigma':>8}  {'verdict':9} error, all in mm")
     for name, value, truth, tolerance, edges, good in report:
         assert value.sigma is not None, "enough points"
-        value = vm.Measured(value.value, math.hypot(value.sigma, edges * ALLOWANCE))
+        value = value.with_allowance(edges * ALLOWANCE)
         verdict = tolerance.check(value, k=2.0)
         error = value.value - truth
         print(f"{name:18} {value.value:9.4f} {value.sigma:8.4f}  {verdict:9} {error:+.4f}")
