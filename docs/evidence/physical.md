@@ -125,7 +125,8 @@ twice that along the tilt.
 - **Most of the spread belongs to the print.** One and the same distance, seen at different poses by both cameras, repeats to
   0.8 µm, or 0.06 px. Different distances differ by 2.7 µm, and the
   two cameras, whose lenses were solved apart, find the same differences: their means for one distance correlate by 0.97.
-- **White is 7 µm too wide**, 0.3 px for each edge. In the images 6 to 25 % of the pixels are saturated. How much of it is the print is
+- **White is 7 µm too wide with this edge operator**, 0.3 px for each edge. Another one gives another width: the edge finder of an independent
+  review, which is not in the tools, read +2.9 µm. In the images 6 to 25 % of the pixels are saturated. How much of it is the print is
   unknown, but the two cameras differ by 2.7 µm on the same squares and blur adds 3 µm, so part of it is the image.
 - **The worst sizes are blurred ones.** All 11 above 40 µm have edges with a σ over 2.1 px at 38° or more. The white border is then
   about 9 px wide, and its two edges merge. Nothing in the result says so: the largest stated σ among them is 3.3 µm.
