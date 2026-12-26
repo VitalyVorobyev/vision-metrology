@@ -3,6 +3,7 @@
     python tools/physical/laser.py DATA --cache DIR --split dev|test
 """
 import argparse
+from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 
 import cv2
@@ -28,12 +29,13 @@ PIECE_LOSS = 1.4  # mm
 
 class Data:
     def __init__(self, folder, cache):
-        self.rings, self.lines, self.widths = {}, {}, {}
+        self.rings, self.lines, self.light = {}, {}, {}
         config = vm.LaserExtractConfig(axis="cols", min_lead=3.0)
         for p in POSES:
             target, laser = T.strip(folder, "target", p), T.strip(folder, "laser", p)
             for c in CAMERAS:
                 self.rings[c, p] = T.cached(f"{cache}/rings_{p}_{c}.npz", lambda: T.rings(T.tile(target, c)))
+                self.light[c, p] = T.tile(laser, c)
                 self.lines[c, p] = vm.LaserExtractor().extract_line(T.tile(laser, c), config)
         mm = np.unique(np.concatenate([r["mm"] for r in self.rings.values()]), axis=0)
         hull = cv2.convexHull(mm.astype(np.float32))[:, 0]
@@ -134,9 +136,10 @@ def straight(profile, sheet, columns, start, along):
     if len(x) < 20:
         return None
     config = vm.PieceConfig(fit=vm.FitConfig(loss="tukey", loss_scale=PIECE_LOSS, tol=1e-5))
-    fit = whole.line((float(x.min()), float(x.max())), config).fit
+    piece = whole.line((float(x.min()), float(x.max())), config)
+    fit = piece.fit
     if fit is None or fit.covariance is None:
-        return None
+        return piece.reject
     # The line where the sheet meets the plate, in the frame of the profile.
     p, d = np.array([(start - origin) @ across, (start - origin) @ up]), np.array([along @ across, along @ up])
     n = np.array([-d[1], d[0]]) * np.sign(d[0])
@@ -156,18 +159,23 @@ def trial(data, c, p, model):
     px = data.lines[c, p].points()
     centre[np.round(px[:, 0]).astype(int)] = px[:, 1]
     off = (centre - rows)[columns & np.isfinite(centre)]
+    # Whether the laser lights the plate there at all: 20 grey levels within 4 px of where it should.
+    lit = np.array([data.light[c, p][max(0, int(v) - 4) : int(v) + 5, u].max() >= 20 if np.isfinite(v) else False for u, v in enumerate(rows)])
+    dark = ~lit[columns & np.isfinite(centre)]
     x = np.flatnonzero(columns)[np.isfinite(xyz[columns]).all(1)]
     out = dict(camera=c, pose=p, columns=int(columns.sum()), found=len(error), outliers=int((np.abs(error) > OUTLIER).sum()),
-               wild=int((np.abs(off) > WILD).sum()),
+               wild=int((np.abs(off) > WILD).sum()), wild_dark=int(((np.abs(off) > WILD) & dark).sum()),
                reprojection=float(np.sqrt((left**2).sum(1).mean())), sheet_rms=sheet_rms, height=float(target[2, 3]))
     if len(error) < 20:
         return out
     slope, _ = np.polyfit(x, error, 1)
     out |= dict(mean=float(error.mean()), median=float(np.median(error)), scatter=float(1.4826 * np.median(np.abs(error - np.median(error)))),
-                spread=float(error.std()), off=float(np.median(off)),
+                lit=int(lit.sum()), lit_found=int((lit & np.isfinite(centre)).sum()), spread=float(error.std()), off=float(np.median(off)),
                 off_scatter=float(1.4826 * np.median(np.abs(off - np.median(off)))), mm_per_px=float(np.median(np.abs(error)) / np.median(np.abs(off))), slope=float(slope * 700), tilt=float(np.degrees(np.arccos(abs(target[2, 2])))))
     piece = straight(profile, sheet, columns, start, along) if profile is not None else None
-    if piece:
+    if isinstance(piece, str):
+        out["no_piece"] = piece
+    elif piece:
         out |= dict(zip(("piece", "stated", "piece_rms"), piece))
     return out
 
@@ -245,16 +253,20 @@ def main():
                 print(f"pieces: {len(pieces)} of {len(done)}; mean {e.mean():+.4f}, spread {e.std():.4f}, stated {np.sqrt((s**2).mean()):.4f}, "
                       f"ratio {np.sqrt((s**2).mean()) / e.std():.3f}, median rms {np.median([t['piece_rms'] for t in pieces]):.4f}, "
                       f"over 3 stated: {(np.abs(e) > 3 * s).mean():.2f}")
+            wild, dark, lit, seen = (sum(t.get(key, 0) for t in done) for key in ("wild", "wild_dark", "lit", "lit_found"))
+            print(f"of {wild} points over 3 px, {dark} lie where the plate is dark; of {lit} columns with light, {seen} have a point")
+            print("no piece:", dict(Counter(t["no_piece"] for t in done if "no_piece" in t)))
             steps = list(pool.map(_run, [("robot_step", c, a, b, model) for a, b in spans for c in CAMERAS
                                          if data.usable(c, a) and data.usable(c, b)]))
             rows = []
             for span in spans:
                 some = [s for s in steps if s["span"] == span]
                 rows.append([f"{STEP * (span[1] - span[0]):.0f} mm, poses {span[0]} and {span[1]}",
-                             *(f"{s['stripe']:+.3f}" for s in some), *(f"{np.mean([s[k] for s in some]):+.3f}" for k in ("stripe", "rings")),
+                             *(f"{s['stripe'] - s['rings']:+.3f}" for s in some), *(f"{np.mean([s[k] for s in some]):+.3f}" for k in ("stripe", "rings")),
                              f"{np.std([s['rings'] for s in some]):.3f}", f"{np.mean([s['angle'] for s in some]):.2f}"])
             if rows:
-                print(table(rows, ["step", *(f"camera {c + 1}" for c in CAMERAS), "mean", "rings, mean", "rings, spread", "angle, deg"]))
+                print("\nstripe less rings by camera; then each less the robot, mean over the cameras")
+                print(table(rows, ["step", *(f"camera {c + 1}" for c in CAMERAS), "stripe", "rings", "rings, spread of cameras", "angle, deg"]))
 
 
 if __name__ == "__main__":

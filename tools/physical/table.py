@@ -266,7 +266,6 @@ def report(records, lost, refused):
                        ("pitch, along y", lambda r: r["key"][2] == "y" and r["kind"] == "pitch")]:
         rows.append(row(name, [r for r in records if keep(r)], um, WRONG))
     print(table(rows))
-    pitch = [r for r in records if r["kind"] == "pitch"]
     for kind in ("size", "pitch"):
         some, rows = [r for r in records if r["kind"] == kind], []
         for c in (0, 1):
@@ -274,11 +273,10 @@ def report(records, lost, refused):
         for what, label in (("x", "x in the image"), ("y", "y in the image"), ("tilt", "tilt, deg"), ("blur", "edge sigma, px")):
             v = np.array([r[what] for r in some])
             cuts = np.quantile(v, [0, 1 / 3, 2 / 3, 1])
-            for lo, hi in zip(cuts[:-1], cuts[1:]):
+            for lo, hi in itertools.pairwise(cuts):
                 part = [r for r, x in zip(some, v) if lo <= x <= hi]
                 rows.append(row(f"{kind}, {label} {lo:.2f} to {hi:.2f}", part, um, WRONG))
         print(table(rows))
-    return pitch
 
 
 def main():
