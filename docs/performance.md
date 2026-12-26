@@ -10,8 +10,8 @@ the headline numbers. The full tables, settings and failure analysis are in the
   or drawn by hand, so they test robustness, not subpixel accuracy. Reduced photographs are
   the exception: the shift between two reductions is known exactly.
 - **Timings** use one thread on an Apple M4 Pro in release mode. They depend on the image
-  and the settings, so each row names its scene. They were measured on an
-  otherwise idle machine, except the comparisons with libblur.
+  and the settings, so each row names its scene. They were measured with
+  little other work on the machine, except the comparisons with libblur.
 
 ## What is proven
 

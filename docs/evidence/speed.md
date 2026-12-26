@@ -105,9 +105,11 @@ filtering are excluded. The native allocation gate finds zero allocations after
 preparation even when masks change. Both 320×97 cases fit a 5 ms frame budget; this is
 not a claim that a complete application sustains that rate.
 
-The rows marked † in this table and in that of the smoother come from:
+The first table, and the rows marked † in this table and in that of the smoother, come from:
 
 ```bash
+cargo bench -p vision-metrology --all-features --bench match_shape
+cargo bench -p vm-primitives --bench edge2d
 cargo bench -p vm-primitives --bench morph -- thin_bar
 cargo bench -p vision-metrology --bench segment -- watershed
 cargo bench -p vision-metrology --bench corr -- 'corr_find|corr_displacement|corr_translation'
