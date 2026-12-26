@@ -44,6 +44,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An edge near 45° stays in one piece in noise.** `Edge2DDetector` left gaps within about 10° of a diagonal, because
+  neighbours that chose different axes suppressed each other. The two sides of a noisy bar at 45° gave 7 edges in the
+  contour graph on average, and now give 2. An edge that fades near 45° is followed to its faint end too
+  ([evidence](docs/evidence/edges-and-calipers.md#edges-near-45-in-noise)). **Edgels, contours and models change**: the
+  photograph of circuit traces has 1.8% more edgels, in 880 edges where it had 1023. Weak texture is joined too: five
+  other photographs have 3 to 11% more edges and 10 to 40% more junctions. **Small parts are found a little less often**, because their
+  models take up weak points. With each of the 43 pads of our example taught in turn, 1230 of 1849 are found at a cutoff of 0.65, where
+  1259 were, and 1 to 2% fewer at cutoffs from 0.60 to 0.75. With the pad of the example, 42 are found where 43 were.
+- **A shape model of a detailed part scores close to 1 on its own image.** With more edges than `max_points` it scored as low as
+  0.60, because each point held the mean direction of several edges. Seven regions of our photographs now score 1.00, and wrong
+  matches are no more frequent ([evidence](docs/evidence/matching.md#models-of-more-points-than-the-cap)). **A model that was saved by 0.5.0 or
+  older still loads and works as before, with its lower scores.** Teach it again for the higher ones, and look at
+  `min_score` when you do.
 - **A percentile takes the percentage as you write it**, in `Histogram::percentile` and `stretch_contrast`, and in
   Python's `stretch_contrast`. 99.9 is stored as 99.9000015, so the 99.9th percentile of 1000 values was the
   largest of them, and one hot pixel set the white level. It is now the 999th.
@@ -64,6 +77,8 @@ Rows in bold run without an error and give other results.
 | **`InspectConfig::min_images` was 3 by default** | **10. Pixels learned from 3 to 9 images are no longer judged, and `judged` is smaller. Add good images, or set `min_images: 3`** | **nothing** |
 | `SurfaceInspector::new` accepted a reference of 3 to 9 images with the default settings | `InsufficientData`, in Python `ValueError`. Add good images, or set `min_images` | the error, at run time |
 | **`Histogram::percentile` and `stretch_contrast` could take a neighbouring value for a percentage such as 99.9, too high or too low** | **The value at the exact rank. Percentages that `f32` holds exactly, such as 1, 50 and 99, give the same as before** | **nothing** |
+| **`Edge2DDetector` left gaps in edges near 45°, so `min_component_size`, `min_length` or a score cutoff may be set for the pieces** | **Longer edges, up to 5% more edgels and more junctions in texture. Check cutoffs that were only just enough** | **nothing** |
+| **A shape model with more edges than `max_points` scored low, and `min_score` may allow for that** | **The same model, taught again, scores up to 1.0. Raise `min_score` if it was lowered for this. Saved models score as before** | **nothing** |
 
 ## [0.5.0] – 2026-12-24
 

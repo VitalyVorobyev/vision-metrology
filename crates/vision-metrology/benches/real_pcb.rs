@@ -31,7 +31,7 @@ fn benchmark(c: &mut Criterion) {
         let found = matcher.find(&board, &model, &cfg).expect("a valid config");
         let report = pcb::evaluate(&found, &pcb::pads());
         assert_eq!(report.extra, 0);
-        assert!(report.hits >= if threshold == 0.65 { 43 } else { 39 });
+        assert!(report.hits >= if threshold == 0.65 { 42 } else { 38 });
         c.bench_function(&format!("pico_960x720/find_{threshold:.2}"), |b| {
             b.iter(|| matcher.find(&board, &model, &cfg).expect("a valid config"))
         });

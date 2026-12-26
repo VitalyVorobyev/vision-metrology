@@ -580,7 +580,7 @@ pub(super) fn from_raw(pts: Vec<RawPoint>, cfg: &ShapeModelConfig) -> Result<Sha
         per_level.push(if level == 0 {
             at_level
         } else {
-            merge_into_cells(&at_level, 1.0)
+            merge_into_cells(&at_level, 1.0, CellDirection::Mean)
         });
     }
 
@@ -712,23 +712,34 @@ fn decimate(pts: &[RawPoint], target: usize) -> Vec<RawPoint> {
         return pts.to_vec();
     }
     let k = ((pts.len() as f32 / target as f32).sqrt().ceil()).max(1.0);
-    let mut out = merge_into_cells(pts, k);
+    let mut out = merge_into_cells(pts, k, CellDirection::Survivor);
     // One pass of grid decimation can overshoot when the points are unevenly
     // spread; widen the cell until the budget is met.
     let mut cell = k;
     while out.len() > target && cell < 4096.0 {
         cell *= 1.5;
-        out = merge_into_cells(pts, cell);
+        out = merge_into_cells(pts, cell, CellDirection::Survivor);
     }
     out
 }
 
+/// Which direction the point that stands for a cell takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CellDirection {
+    /// Its own. For points detected on the image of their level: the scene shows this
+    /// direction at this position, and the mean of a cell with several edges belongs to none.
+    Survivor,
+    /// The mean of the cell. For level-0 points moved to a coarser level: the downsample
+    /// blurs the edges within one pixel into one, and the mean predicts its direction.
+    Mean,
+}
+
 /// Collapse points onto a grid of `cell`-sized squares.
 ///
-/// The survivor of a cell keeps the strongest point's position but the mean of
-/// the cell's directions, so a cell that straddles two opposite edges yields a
-/// short mean and is dropped instead of picking one side arbitrarily.
-fn merge_into_cells(pts: &[RawPoint], cell: f32) -> Vec<RawPoint> {
+/// The strongest point of a cell stands for it, with the `direction` asked for. A cell that
+/// straddles two opposite edges has a short mean direction and is dropped instead of picking
+/// one side arbitrarily.
+fn merge_into_cells(pts: &[RawPoint], cell: f32, direction: CellDirection) -> Vec<RawPoint> {
     if pts.is_empty() {
         return Vec::new();
     }
@@ -778,15 +789,13 @@ fn merge_into_cells(pts: &[RawPoint], cell: f32) -> Vec<RawPoint> {
         if agreement < MIN_MEAN_DIR {
             continue;
         }
-        let t = acc[c].normalized_or_zero();
-        if t.norm() < 0.5 {
-            continue;
-        }
-        let i = best[c] as usize;
-        out.push(RawPoint {
-            p: pts[i].p,
-            t,
-            strength: pts[i].strength,
+        let survivor = pts[best[c] as usize];
+        out.push(match direction {
+            CellDirection::Survivor => survivor,
+            CellDirection::Mean => RawPoint {
+                t: acc[c].normalized_or_zero(),
+                ..survivor
+            },
         });
     }
     out

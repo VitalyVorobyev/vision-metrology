@@ -130,6 +130,10 @@ mod translation;
 #[path = "accuracy/shapes_and_laser.rs"]
 mod shapes_and_laser;
 
+// Edges near 45° in noise: in one piece, and followed to their faint end.
+#[path = "accuracy/connectivity.rs"]
+mod connectivity;
+
 // Line segments on blurred edges: position, angle and ends.
 #[path = "accuracy/lsd.rs"]
 mod lsd;
@@ -1334,8 +1338,8 @@ struct Row {
 }
 
 /// Envelopes measured 2026-08-20 (`cargo test -p vision-metrology --test
-/// accuracy --all-features -- --nocapture`; `edge2d_position` and the four
-/// scale rows re-measured 2026-10-16, after issue #99), pinned at ~1.5x the worst cell
+/// accuracy --all-features -- --nocapture`; the four scale rows re-measured
+/// 2026-10-16, after issue #99, and the `edge2d` rows 2026-12-26), pinned at ~1.5x the worst cell
 /// observed across each sweep — except `fit_circle`, whose worst cell is a
 /// known-hard near-degenerate case (see `fit_circle_sweep`'s comment) and
 /// whose envelope is intentionally looser than 1.5x:
@@ -1343,7 +1347,9 @@ struct Row {
 /// | Row                                 | measured \|bias\| | measured sigma | envelope bias | envelope sigma |
 /// |--------------------------------------|-------------------:|----------------:|---------------:|-----------------:|
 /// | edge1d_position (px)                 | 0.042               | 0.095            | 0.07            | 0.15              |
-/// | edge2d_position (px)                 | 0.097               | 1.608            | 0.15            | 2.40              |
+/// | edge2d_position (px)                 | 0.100               | 1.596            | 0.15            | 2.40              |
+/// | edge2d_extra_edges_at_45_deg (count) | 0                   | 0                | 0.1             | 0.1               |
+/// | edge2d_lost_faint_end (percent)      | 1.25                | 1.37             | 1.9             | 2.1               |
 /// | caliper_rect_position (px)           | 0.026               | 0.062            | 0.05            | 0.12              |
 /// | fit_circle_radius_and_centre (px)    | 0.400               | 1.038            | 0.50            | 1.75              |
 /// | fit_circle_ordinary (px, 2026-12-24) | 0.0332              | 0.1349           | 0.05            | 0.21              |
@@ -1648,6 +1654,20 @@ const ROWS: &[Row] = &[
         measure: edge2d_sweep,
         bias_envelope: 0.15,
         sigma_envelope: 2.40,
+    },
+    Row {
+        // A count: one edge too many in one image of a cell is over it.
+        name: "edge2d_extra_edges_at_45_deg",
+        measure: connectivity::extra_edges,
+        bias_envelope: 0.1,
+        sigma_envelope: 0.1,
+    },
+    Row {
+        // Percent of the length of a side.
+        name: "edge2d_lost_faint_end",
+        measure: connectivity::lost_faint_end,
+        bias_envelope: 1.9,
+        sigma_envelope: 2.1,
     },
     Row {
         name: "caliper_rect_position",
