@@ -141,7 +141,8 @@ fn a_covered_photo_part_stays_in_place() {
 /// Locate, measure, convert to millimetres, decide: the distance over two squares of a printed board,
 /// 2.70 mm, on two images that neither taught the shape nor calibrated the camera. The camera and
 /// the planes are OpenCV's, from other poses: see docs/evidence/physical.md. `tools/physical/crops.py` cut the
-/// images and prints the numbers.
+/// images and prints the numbers. The square lies 66 px or more from its place in the taught image, and
+/// must be found within 1 px of the corners that OpenCV gives.
 #[test]
 fn a_printed_length_passes_and_a_wrong_nominal_fails() {
     // The camera, for a crop whose first pixel was at `at` in the full image.
@@ -195,6 +196,8 @@ fn a_printed_length_passes_and_a_wrong_nominal_fails() {
             })
         });
     }
+    // The corners of the square by OpenCV, here and below: they were not used to find it.
+    let taught = [(366.7, 45.4), (356.7, 130.5), (252.8, 132.1), (263.2, 47.2)];
     let search = ShapeSearchConfig {
         angle_range: Some((-0.1, 0.1)),
         scale_range: Some((0.95, 1.05)),
@@ -206,13 +209,25 @@ fn a_printed_length_passes_and_a_wrong_nominal_fails() {
         [1.9585, -3.2576, 274.9948],
         [2.490443, -0.067726, -0.202948],
     );
-    for (name, at, plane, other) in [
-        ("checker_low.png", (792.0, 886.0), low, high),
-        ("checker_high.png", (668.0, 421.0), high, low),
+    let in_low = [(426.6, 73.5), (416.8, 158.3), (314.3, 159.6), (324.3, 75.0)];
+    let in_high = [
+        (392.9, 116.3),
+        (382.6, 202.0),
+        (277.2, 203.9),
+        (287.8, 118.3),
+    ];
+    for (name, at, corners, plane, other) in [
+        ("checker_low.png", (728.0, 858.0), in_low, low, high),
+        ("checker_high.png", (646.0, 350.0), in_high, high, low),
     ] {
         let image = photo::load_source(name).unwrap().luma;
         let found = ShapeMatcher::new().find(&image, &square, &search).unwrap();
         let part = found.first().expect("the square is in view");
+        for (from, to) in taught.iter().zip(corners) {
+            let off = part.pose * Point2f::new(from.0, from.1) - Point2f::new(to.0, to.1);
+            eprintln!("{name}: a corner is {:.2} px off", off.norm());
+            assert!(off.norm() < 1.0, "{name}: found at {:?}", part.position);
+        }
         let hits = model.apply(&image, &part.pose).into_iter();
         let hits: Vec<_> = hits.map(|side| side.expect("an edge").hits).collect();
         // The two distances with this plane, each with the 0.04 px for each edge of docs/dimensions.md.

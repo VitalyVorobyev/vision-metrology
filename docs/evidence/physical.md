@@ -220,7 +220,9 @@ The height between two plates less the robot's step, in mm, as the mean of six c
 
 `a_printed_length_passes_and_a_wrong_nominal_fails` in
 [`tests/real_images.rs`](../../crates/vision-metrology/tests/real_images.rs) runs the whole chain on two held-out crops of the table
-set: it finds a taught square, measures it and the next but one along both axes, converts to millimetres and decides. The four lengths are 2.6973 to 2.7012 mm.
+set: it finds a taught square, measures it and the next but one along both axes, converts to millimetres and decides. The square
+lies 66 px or more from its place in the taught image. Its corners must come within 1 px of those that OpenCV found, and they are
+0.20 to 0.49 px off. The place of the taught image fails this, and so does the next square, 103 px away, whose lengths alone would pass. The four lengths are 2.6973 to 2.7012 mm.
 With a tolerance of ±0.02 mm, 2.70 mm passes, and a nominal wrong by 0.04 mm fails. So does the plane of the other image, 10 mm off.
 The tolerance is three standard deviations on the calibration poses, 0.0164 mm, rounded up. Camera and planes are OpenCV's.
 
