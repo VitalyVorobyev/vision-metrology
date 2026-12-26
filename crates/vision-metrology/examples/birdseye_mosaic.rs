@@ -165,7 +165,7 @@ const TARGET_GRID_W: usize = 900;
 /// The sweep exists because the tracker cannot bootstrap itself here. Under a
 /// wrong plane the two rectified views disagree by a *differential* warp, and
 /// the fraction of a window that warp smears is `≈ 0.42 · tilt_error ·
-/// window_mm / feature_mm` — with this target's 0.87 mm checker pitch and a
+/// window_mm / feature_mm` — with this target's 1.35 mm checker pitch and a
 /// ~38° seed error, every usable window is smeared past recognition, whatever
 /// resolution or window size it is tried at. So the tilt is found first by
 /// direct search: rectify both cameras onto a candidate plane, track a few

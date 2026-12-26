@@ -19,7 +19,7 @@ white squares. The names give tilts of 0, ±9 and ±14° about two axes, and, un
 and +5 mm.
 
 - **Pitch.** 1.35 mm, by the description that the owner keeps with a copy of the set. The example
-  `birdseye_mosaic` says 0.87 mm in a comment. The only independent check in the data is the 10 mm between
+  `birdseye_mosaic` said 0.87 mm in a comment until this result. The only independent check in the data is the 10 mm between
   the two heights, and it is reported as the pitch that it implies.
 - **Calibration.** Number the five values of each tilt from 0 to 4. The 12 poses with an odd sum calibrate, for both
   cameras. The other 13, with the four corners of the range, and the two heights are **held out**. The
