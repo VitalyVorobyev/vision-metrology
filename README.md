@@ -12,7 +12,7 @@ and report the result in millimetres through a camera calibration.
 
 <table>
 <tr>
-<td width="33%"><img src="docs/assets/showcase-shape-matching.png" alt="Castellated pads located on a Raspberry Pi Pico 2 board"><br><strong>Shape matching:</strong> one pad taught (cyan), all 43 found</td>
+<td width="33%"><img src="docs/assets/showcase-shape-matching.png" alt="Castellated pads located on a Raspberry Pi Pico 2 board"><br><strong>Shape matching:</strong> one pad taught (cyan), 42 of 43 found</td>
 <td width="33%"><img src="docs/assets/showcase-calipers.png" alt="Calipers and a circle fitted to the bore of a ball bearing"><br><strong>Calipers and fits:</strong> a bore circle that rejects bad edge points (rose)</td>
 <td width="33%"><img src="docs/assets/showcase-contours.png" alt="Circuit board traces outlined by fitted lines and arcs"><br><strong>Contours:</strong> traces as fitted lines (green) and arcs (amber)</td>
 </tr>
