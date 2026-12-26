@@ -1,7 +1,7 @@
 {
   "host": "Apple M4 Pro · 1 thread · --release",
   "profile": "release (single thread)",
-  "generated_by": "cargo run --release -p vision-metrology --example gen_showcase --all-features",
+  "generated_by": "cargo run --release -p vision-metrology --example gen_showcase --all-features -- --time",
   "tasks": [
     {
       "id": "shape-matching",
@@ -12,21 +12,33 @@
       "height": 720,
       "pixel_format": "u8",
       "task": "Teach one castellated edge pad from an ROI and locate every matching instance across full 360° orientation on a Raspberry Pi Pico 2 board.",
-      "output_summary": "43/43 labelled pads, 0 extra detections, including the teaching location (min score 0.65)",
+      "output_summary": "42 of 43 labelled pads within 5 px, the taught one included, and 0 extra. The score cutoff of 0.65 was chosen on this photo",
       "median_ms": 47.468,
       "fps": 21.1,
       "source_credit": "Raspberry Pi Pico 2 top view (Wikimedia Commons, CC0-1.0)"
     },
     {
-      "id": "calipers",
-      "title": "Radial Calipers & Circle Fit",
-      "module": "measure + fit",
+      "id": "length",
+      "title": "A Length in Millimetres",
+      "module": "matching + measure + metric + relate",
       "image": "showcase-calipers.png",
+      "width": 437,
+      "height": 421,
+      "pixel_format": "u8",
+      "task": "Find a taught square of a printed board, measure from its side to the same side of the next white square but one with 7 calipers on each, and convert to millimetres with a calibration from other images.",
+      "output_summary": "2.70 mm in the print, 2.6973 to 2.7012 mm measured on two images in two directions. The scale comes from the same print",
+      "source_credit": "Printed board of the table set, by the maintainer of this repository"
+    },
+    {
+      "id": "outliers",
+      "title": "Radial Calipers & Outlier Rejection",
+      "module": "measure + fit",
+      "image": "showcase-outliers.png",
       "width": 960,
       "height": 948,
       "pixel_format": "u8",
-      "task": "Measure the bore of a ball bearing with 48 radial calipers and a Tukey-weighted circle fit, starting from a nominal circle a few pixels off.",
-      "output_summary": "radius 117.27 px, rms 0.15 px, 44 of 48 edge points used",
+      "task": "Illustration: fit a circle to the far rim of a bearing's bore with 48 radial calipers and a Tukey loss, from a nominal circle a few pixels off. No size is claimed.",
+      "output_summary": "44 of 48 edge points used, the others rejected; rms 0.15 px",
       "median_ms": 0.321,
       "fps": 3111.6,
       "source_credit": "FAG 6304 RSR ball bearing (Wikimedia Commons, CC-BY-4.0)"
@@ -39,8 +51,8 @@
       "width": 960,
       "height": 699,
       "pixel_format": "u8",
-      "task": "Extract 2-D subpixel edgels on macro PCB copper traces, build a junction-aware ContourGraph, and segment edges into fitted straight lines and circular arcs.",
-      "output_summary": "896 lines, 849 arcs, 160 junctions (1023 graph edges, 63972 edgels)",
+      "task": "Trace the outlines of copper as fitted lines and arcs, and measure the width of the traces, in a part of the photo without solder joints. The time is for the whole photo.",
+      "output_summary": "99% of the outlines read by eye followed within 2 px, 3 false pieces: two reflections, and a bit of rim that the reading left out. 16 widths: rms error 0.38 px, mean -0.25 px, where two readings by eye differ by 0.37 px",
       "median_ms": 23.843,
       "fps": 41.9,
       "source_credit": "Labyrinthine PCB macro (quapan, Wikimedia Commons, CC-BY-2.0)"
@@ -53,10 +65,8 @@
       "width": 960,
       "height": 720,
       "pixel_format": "u8",
-      "task": "Detect straight edges of 10 px or more over a whole board photo at full resolution, each validated against a false-alarm rate.",
-      "output_summary": "1167 segments, 165 of them 40 px or longer",
-      "median_ms": 16.184,
-      "fps": 61.8,
+      "task": "Find seven straight edges of a board as line segments of 10 px or more. The edges were read by eye before the segments were drawn.",
+      "output_summary": "570 of 707 points on the edges covered, 0.21 px off on average; from 63% to 98% of an edge. 1124 segments in the photo, most on traces and print",
       "source_credit": "Arduino Uno top view (Wikimedia Commons, CC0-1.0)"
     },
     {
@@ -67,8 +77,8 @@
       "width": 960,
       "height": 720,
       "pixel_format": "u8",
-      "task": "Run bit-exact 3×3 median denoising, O(1)-per-radius white top-hat illumination flattening (r=9), and morphological gradient over a full frame.",
-      "output_summary": "Median followed by separate top-hat and gradient filters",
+      "task": "Illustration: a 3×3 median, a white top-hat of radius 9 and a morphological gradient over a full frame.",
+      "output_summary": "The median, then a top-hat and a gradient of it",
       "median_ms": 2.471,
       "fps": 404.7,
       "source_credit": "Arduino Uno top view (Wikimedia Commons, CC0-1.0)"
@@ -81,10 +91,8 @@
       "width": 960,
       "height": 720,
       "pixel_format": "u8",
-      "task": "Denoise, binarise bright gold pads and connectors, clean with binary opening, label 8-connected regions, and compute oriented bounding boxes and moments.",
-      "output_summary": "102 segmented regions (mean solidity 0.74)",
-      "median_ms": 17.613,
-      "fps": 56.8,
+      "task": "Find the holes of the 43 edge pads as dark regions that something bright encloses, chosen by their area alone. Threshold and area were chosen on this photo.",
+      "output_summary": "41 of 43 holes and 6 other regions, centres 1.7 px from the approximate labels on average. Area does not tell a pad's hole from another hole: use shape matching for that",
       "source_credit": "Raspberry Pi Pico 2 top view (Wikimedia Commons, CC0-1.0)"
     },
     {
@@ -95,11 +103,11 @@
       "width": 640,
       "height": 640,
       "pixel_format": "u8",
-      "task": "Lock onto a real concrete crack from a coarse perturbed prior using opposite-polarity strip calipers and regularised centreline refinement.",
-      "output_summary": "197 stations, 100% support, mean width 6.5 px",
+      "task": "Follow a crack in concrete from a coarse prior, and compare the centreline with the crack mask that the dataset publishes.",
+      "output_summary": "From a prior up to 16 px off: 100% of the centreline on the mask, 1.1 px from its middle in the median and 3.5 px at 90%. 57 of 392 wall points lie outside the mask. It is about twice as wide as the crack, so it says nothing about the width",
       "median_ms": 1.09,
       "fps": 917.1,
-      "source_credit": "DamSegment Medium M(1) (Mendeley Data, CC-BY-4.0)"
+      "source_credit": "DamSegment Medium M(1) and its mask (Mendeley Data, CC-BY-4.0)"
     },
     {
       "id": "registration",

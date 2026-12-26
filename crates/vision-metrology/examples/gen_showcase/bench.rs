@@ -6,10 +6,12 @@ use std::process::Command;
 use std::time::Instant;
 
 use anyhow::{Context, Result};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use vision_metrology::prelude::*;
 
-#[derive(Debug, Clone, Serialize)]
+const REPORT: &str = "docs/assets/showcase-benchmarks.json";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TaskBenchmark {
     pub id: String,
     pub title: String,
@@ -20,12 +22,19 @@ pub struct TaskBenchmark {
     pub pixel_format: String,
     pub task: String,
     pub output_summary: String,
-    pub median_ms: f64,
-    pub fps: f64,
+    /// `None` when this pipeline has not been timed.
+    #[serde(flatten)]
+    pub time: Option<Timing>,
     pub source_credit: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Timing {
+    pub median_ms: f64,
+    pub fps: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ScalingRow {
     pub op: String,
     pub vga_ms: f64,
@@ -33,7 +42,7 @@ pub struct ScalingRow {
     pub notes: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BenchmarkReport {
     pub host: String,
     pub profile: String,
@@ -42,8 +51,53 @@ pub struct BenchmarkReport {
     pub scaling: Vec<ScalingRow>,
 }
 
+/// The timings of the report. A figure changes more often than an idle machine is at hand, so the
+/// committed timings stay unless `--time` asks for new ones.
+pub struct Clock(Option<BenchmarkReport>);
+
+impl Clock {
+    pub fn new(measure: bool) -> Result<Self> {
+        let path = Path::new(REPORT);
+        if measure || !path.exists() {
+            return Ok(Self(None));
+        }
+        let text = fs::read_to_string(path)?;
+        let kept = serde_json::from_str(&text).with_context(|| format!("reading {REPORT}"))?;
+        Ok(Self(Some(kept)))
+    }
+
+    /// `None` when the timings are kept and the task has none.
+    pub fn time<T>(
+        &self,
+        id: &str,
+        warmups: usize,
+        iters: usize,
+        f: impl FnMut() -> T,
+    ) -> Option<Timing> {
+        if let Some(kept) = &self.0 {
+            return kept.tasks.iter().find(|t| t.id == id)?.time.clone();
+        }
+        let (median_ms, fps) = bench_median_ms(warmups, iters, f);
+        Some(Timing { median_ms, fps })
+    }
+
+    pub fn scaling(&self, real_sample: &Image<u8>) -> Result<Vec<ScalingRow>> {
+        match &self.0 {
+            Some(kept) => Ok(kept.scaling.clone()),
+            None => run_scaling_sweep(real_sample),
+        }
+    }
+
+    pub fn host(&self) -> String {
+        match &self.0 {
+            Some(kept) => kept.host.clone(),
+            None => detect_host_label(),
+        }
+    }
+}
+
 /// Measure median runtime in milliseconds and equivalent frame rate (FPS).
-pub fn bench_median_ms<T, F: FnMut() -> T>(warmups: usize, iters: usize, mut f: F) -> (f64, f64) {
+fn bench_median_ms<T, F: FnMut() -> T>(warmups: usize, iters: usize, mut f: F) -> (f64, f64) {
     for _ in 0..warmups {
         std::hint::black_box(f());
     }
@@ -70,7 +124,7 @@ fn tile_real_frame(src: &Image<u8>, w: usize, h: usize) -> Image<u8> {
 }
 
 /// Run core full-frame operators at 640x480 (VGA) and 1280x1024 (SXGA).
-pub fn run_scaling_sweep(real_sample: &Image<u8>) -> Result<Vec<ScalingRow>> {
+fn run_scaling_sweep(real_sample: &Image<u8>) -> Result<Vec<ScalingRow>> {
     let vga = tile_real_frame(real_sample, 640, 480);
     let sxga = tile_real_frame(real_sample, 1280, 1024);
 
@@ -152,7 +206,7 @@ pub fn run_scaling_sweep(real_sample: &Image<u8>) -> Result<Vec<ScalingRow>> {
     ])
 }
 
-pub fn detect_host_label() -> String {
+fn detect_host_label() -> String {
     if let Ok(out) = Command::new("sysctl")
         .args(["-n", "machdep.cpu.brand_string"])
         .output()
@@ -171,7 +225,7 @@ pub fn detect_host_label() -> String {
 }
 
 pub fn save_benchmarks_json(report: &BenchmarkReport) -> Result<()> {
-    let path = Path::new("docs/assets/showcase-benchmarks.json");
+    let path = Path::new(REPORT);
     let json = serde_json::to_string_pretty(report)?;
     fs::write(path, json).with_context(|| format!("writing {}", path.display()))?;
     println!(

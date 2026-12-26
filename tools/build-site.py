@@ -93,8 +93,11 @@ def render_task_cards(tasks: list[dict[str, Any]]) -> str:
         pixel_format = str(item["pixel_format"])
         task_desc = str(item["task"])
         output_summary = str(item["output_summary"])
-        median_ms = float(item["median_ms"])
-        fps = float(item["fps"])
+        # A task whose pipeline has not been timed on an idle machine has no time.
+        timing = "<span class=\"fps\">not timed</span>"
+        if "median_ms" in item:
+            timing = f"""<span class="ms">{html.escape(format_ms(float(item["median_ms"])))}</span>
+        <span class="fps">{html.escape(format_fps(float(item["fps"])))}</span>"""
         source_credit = str(item["source_credit"])
 
         img_src = f"./img/{html.escape(image, quote=True)}"
@@ -113,8 +116,7 @@ def render_task_cards(tasks: list[dict[str, Any]]) -> str:
         </div>
       </div>
       <div class="timing">
-        <span class="ms">{html.escape(format_ms(median_ms))}</span>
-        <span class="fps">{html.escape(format_fps(fps))}</span>
+        {timing}
       </div>
     </div>
     <p class="task-desc">{render_inline_code(task_desc)}</p>
@@ -449,7 +451,8 @@ PERFORMANCE_HTML_TEMPLATE = """<!doctype html>
   <h2 id="benchmarks">Example tasks</h2>
   <p class="section-lead">
     Each card shows the processed output image (click to open full resolution), input dimensions,
-    median single-thread execution time, and measured output summary. The registration shift and laser stripe are simulated. Counts alone do not measure accuracy.
+    median single-thread execution time where one was taken, and the measured result. What each number is compared with is in
+    <a href="{perf_doc_url}#what-is-proven">what is proven</a>.
   </p>
   {task_cards_html}
 
