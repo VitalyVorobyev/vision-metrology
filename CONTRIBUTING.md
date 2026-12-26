@@ -222,7 +222,8 @@ the representative image size is 1280×1024.
 ```bash
 cargo bench -p vm-primitives --bench downsample   # also: edge1d, edge2d, morph
 cargo bench -p vision-metrology --bench match_shape
-# also: build_graph, curve, detect_shape, extract, segment, boundaries, measure, bead, measure_numeric, warp, corr
+# also: build_graph, curve, detect_shape, extract, segment, boundaries, measure, bead, measure_numeric, warp, corr,
+# and five_megapixels: one case at 2448x2048 for each operator that reads the whole image
 cargo bench -p vm-primitives --bench downsample -- downsample2x2_to_f32_u8_1280x1024
 ```
 

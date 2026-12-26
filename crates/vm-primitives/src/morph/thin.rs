@@ -43,87 +43,131 @@ pub fn thin_binary(src: impl AsImageView<Pixel = u8>) -> Image<u8> {
         return Image::new_fill(w, h, 0u8);
     }
 
-    // Working buffer: 1 = foreground, 0 = background (compact, stride-free).
+    // Working buffer: the bits below, stride-free. Pixels on the border of the image are never
+    // removed. They count as queued all the time, so nothing puts them in a list.
     let mut buf: Vec<u8> = Vec::with_capacity(w * h);
     for y in 0..h {
         buf.extend(src.row(y).iter().map(|&v| u8::from(v > 0)));
     }
+    let queued = QUEUED[0] | QUEUED[1];
+    for row in buf.chunks_exact_mut(w) {
+        row[0] |= queued;
+        row[w - 1] |= queued;
+    }
+    for v in buf[..w].iter_mut() {
+        *v |= queued;
+    }
+    for v in &mut buf[(h - 1) * w..] {
+        *v |= queued;
+    }
 
-    // Only foreground can be removed, and a removed pixel never returns, so each pass
-    // visits a shrinking list instead of the frame. Border pixels are never removed.
-    let mut foreground: Vec<usize> = (1..h.max(2) - 1)
-        .flat_map(|y| y * w + 1..(y + 1) * w - 1)
-        .filter(|&i| buf[i] > 0)
-        .collect();
+    // The test of a pixel reads its 8 neighbours only. So a pixel that stays needs no other
+    // test in the same sub-iteration until a neighbour goes, and one inside the shape needs
+    // none before that: each sub-iteration has a list of the pixels to test.
+    let mut edge = Vec::new();
+    for y in 1..h.max(2) - 1 {
+        for i in y * w + 1..(y + 1) * w - 1 {
+            if buf[i] == ON && ring(&buf, w, i) != u8::MAX {
+                buf[i] |= queued;
+                edge.push(i);
+            }
+        }
+    }
+    let mut pending = [edge.clone(), edge];
+
     let mut removed = Vec::new();
-
-    loop {
-        let before = foreground.len();
+    while pending.iter().any(|list| !list.is_empty()) {
         for sub in 0..2 {
             // Every pixel is judged on the state before this sub-iteration, so removals
             // are applied together afterwards.
-            foreground.retain(|&i| {
-                let keep = !is_removable(&buf, w, i, sub);
-                if !keep {
+            for i in pending[sub].drain(..) {
+                buf[i] &= !QUEUED[sub];
+                if buf[i] & ON != 0 && REMOVABLE[usize::from(ring(&buf, w, i))] & (1 << sub) != 0 {
                     removed.push(i);
                 }
-                keep
-            });
-            for i in removed.drain(..) {
-                buf[i] = 0;
             }
-        }
-        if foreground.len() == before {
-            break;
+            for &i in &removed {
+                buf[i] &= !ON;
+            }
+            for i in removed.drain(..) {
+                for j in neighbours(w, i) {
+                    if buf[j] & ON == 0 {
+                        continue;
+                    }
+                    for (list, bit) in pending.iter_mut().zip(QUEUED) {
+                        if buf[j] & bit == 0 {
+                            buf[j] |= bit;
+                            list.push(j);
+                        }
+                    }
+                }
+            }
         }
     }
 
     for v in &mut buf {
-        *v *= 255;
+        *v = (*v & ON) * 255;
     }
     Image::from_vec(w, h, buf).expect("dimensions unchanged")
 }
 
-/// The Zhang-Suen removal test for the interior foreground pixel `i` in sub-iteration
-/// `sub` (0 or 1).
+/// A foreground pixel of the working buffer.
+const ON: u8 = 1;
+/// The pixel is in the list of sub-iteration 0 or 1.
+const QUEUED: [u8; 2] = [2, 4];
+
+/// The neighbours of the interior pixel `i`, clockwise from north: p2 to p9 of the paper.
 #[inline]
-fn is_removable(buf: &[u8], w: usize, i: usize, sub: usize) -> bool {
+fn neighbours(w: usize, i: usize) -> [usize; 8] {
+    [
+        i - w,
+        i - w + 1,
+        i + 1,
+        i + w + 1,
+        i + w,
+        i + w - 1,
+        i - 1,
+        i - w - 1,
+    ]
+}
+
+/// The foreground neighbours of the interior pixel `i`: bit `k` for [`neighbours`]`[k]`.
+#[inline]
+fn ring(buf: &[u8], w: usize, i: usize) -> u8 {
     let row = |start: usize| -> [u8; 3] { [buf[start], buf[start + 1], buf[start + 2]] };
-    // Named as in the paper: p2 is north, then clockwise to p9, north-west.
     let [p9, p2, p3] = row(i - w - 1);
     let [p8, _, p4] = row(i - 1);
     let [p7, p6, p5] = row(i + w - 1);
-    let neighbors = [p2, p3, p4, p5, p6, p7, p8, p9];
-
-    // Condition A: 2 ≤ B(P1) ≤ 6 set neighbours.
-    let b: u8 = neighbors.iter().sum();
-    if !(2..=6).contains(&b) {
-        return false;
-    }
-    // Condition B: A(P1) == 1, exactly one 0→1 transition around the pixel.
-    if count_01_transitions(&neighbors) != 1 {
-        return false;
-    }
-    if sub == 0 {
-        p2 * p4 * p6 == 0 && p4 * p6 * p8 == 0
-    } else {
-        p2 * p4 * p8 == 0 && p2 * p6 * p8 == 0
-    }
+    (p2 & ON)
+        | (p3 & ON) << 1
+        | (p4 & ON) << 2
+        | (p5 & ON) << 3
+        | (p6 & ON) << 4
+        | (p7 & ON) << 5
+        | (p8 & ON) << 6
+        | (p9 & ON) << 7
 }
 
-/// Count 0→1 transitions in the circular sequence of 8 neighbors.
-#[inline]
-fn count_01_transitions(n: &[u8; 8]) -> u32 {
-    let mut count = 0u32;
-    for i in 0..8 {
-        let a = n[i];
-        let b = n[(i + 1) % 8];
-        if a == 0 && b != 0 {
-            count += 1;
+/// The Zhang-Suen removal test of each [`ring`]: bit `sub` is set when sub-iteration `sub`
+/// removes the pixel.
+const REMOVABLE: [u8; 256] = {
+    let mut table = [0; 256];
+    let mut index = 0;
+    while index < table.len() {
+        let r = index as u8;
+        // Condition A: 2 to 6 neighbours are set. Condition B: there is one step from
+        // background to foreground around the pixel.
+        let steps = (!r & r.rotate_right(1)).count_ones();
+        if r.count_ones() >= 2 && r.count_ones() <= 6 && steps == 1 {
+            let [north, east, south, west] = [r & 1, r >> 2 & 1, r >> 4 & 1, r >> 6 & 1];
+            let first = north & east & south == 0 && east & south & west == 0;
+            let second = north & east & west == 0 && north & south & west == 0;
+            table[index] = first as u8 | (second as u8) << 1;
         }
+        index += 1;
     }
-    count
-}
+    table
+};
 
 #[cfg(test)]
 mod tests {
@@ -214,5 +258,12 @@ mod tests {
             u8::from(dx * dx + dy * dy <= 200 && dx * dx + dy * dy >= 20)
         });
         assert_eq!(thin_binary(&disc).data(), thin_by_rescanning(&disc));
+        // A block with a comb on one side and holes: fronts meet from all directions.
+        let block = Image::from_fn(75, 60, |x, y| {
+            let hole = x % 23 < 2 && y % 19 < 3;
+            let gap = x > 55 && y % 9 < 4;
+            u8::from((3..72).contains(&x) && (2..58).contains(&y) && !hole && !gap)
+        });
+        assert_eq!(thin_binary(&block).data(), thin_by_rescanning(&block));
     }
 }
