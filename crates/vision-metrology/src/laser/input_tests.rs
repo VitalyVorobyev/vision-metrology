@@ -91,7 +91,7 @@ fn every_mode<P: Pixel>(img: &Image<P>, cfg: &LaserExtractConfig) -> [Vec<LaserS
 }
 
 /// The samples every access mode agrees on, bit for bit.
-fn extract<P: Pixel>(img: &Image<P>, cfg: &LaserExtractConfig) -> Vec<LaserSample> {
+pub(super) fn extract<P: Pixel>(img: &Image<P>, cfg: &LaserExtractConfig) -> Vec<LaserSample> {
     let [rows, others @ ..] = every_mode(img, cfg);
     let bits = |s: &LaserSample| {
         let bits = |s: LaserStripe| numbers(&s).map(f32::to_bits);

@@ -206,6 +206,12 @@ fn laser_stripe_centres_rows_and_columns() {
             assert!((s.right.unwrap() - (truth + 3.0)).abs() < 0.15);
         }
         assert!((out.mean_width.unwrap() - 6.0).abs() < 0.1);
+        let nowhere = LaserStripeConfig {
+            search_half_width: Some(0),
+            ..cfg
+        };
+        let out = laser_stripe::run(image_view(&pixels, 96, 96).unwrap(), &nowhere).unwrap();
+        assert!(out.valid_count < 96);
     }
 }
 

@@ -33,6 +33,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Figures that measure.** Each figure from a real photo states a number against labels, a print or a published mask, and the generator refuses
   results that are wrong on purpose. Outlines and widths of traces on a board photo are new labels. Figures that prove nothing
   say "Illustration".
+- **`CoarseMethod::NearBrightest`: laser stripes with a lit target in view**, in Python and the npm package
+  `search_half_width`. Since 0.4.4 the whole line is searched for a stripe, and the edges of a visible target are taken for one
+  where there is none: on 52% of the columns of a real target. Near the brightest spot it is 5%, less than in
+  0.4.2, with edge thresholds of 4 grey levels, which only Rust can set. Without them it is 24%, or 13% with `min_lead` 3.
+  A stripe beside something brighter is lost. The default stays as it is
+  ([which to choose](docs/laser.md#a-lit-target-in-view)).
 
 ### Changed
 

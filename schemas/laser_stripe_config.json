@@ -59,6 +59,16 @@
       "minimum": 0,
       "description": "Half-window of a running median over the centres, scans, `[0, 100]`;\n`null` reports the centres as detected.",
       "default": null
+    },
+    "search_half_width": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint",
+      "minimum": 0,
+      "description": "Largest distance of the stripe from the brightest spot of its scan, pixels, for\nimages with a lit target in view; 8 suits a stripe up to 10 px wide. `null` searches\nthe whole scan, and takes the edges of such a target for a stripe.",
+      "default": null
     }
   },
   "description": "Configuration of the `laser_stripe` tool.",

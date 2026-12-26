@@ -173,7 +173,8 @@ fn window(expected: Expected, cfg: &LaserExtractConfig, n: usize) -> Range<usize
 
 /// One sample per scan line of `scan_range`.
 ///
-/// With no stripe to follow, the whole line is searched. While one is followed, only pairs
+/// With no stripe to follow, the whole line is searched, or the part near its brightest spot
+/// ([`CoarseMethod::NearBrightest`](super::types::CoarseMethod)). While one is followed, only pairs
 /// within `max_jump_px` of its expected centre count, so a brighter reflection does not take
 /// its place. Either way the pair must stand out from the others on its line ([`gate`]).
 ///
