@@ -492,7 +492,7 @@ required-features = ["metric"]
 
 [[test]]
 name = "real_images"
-required-features = ["matching", "contour", "fit", "lsd"]
+required-features = ["matching", "contour", "fit", "lsd", "measure", "metric", "relate"]
 
 [[bench]]
 name = "real_pcb"

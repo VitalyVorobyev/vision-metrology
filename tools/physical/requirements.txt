@@ -1,0 +1,4 @@
+numpy
+opencv-contrib-python-headless
+ringgrid==0.20.4
+scipy

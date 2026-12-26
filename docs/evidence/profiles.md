@@ -7,6 +7,7 @@ numbers are in the [performance guide](../performance.md), and how to use the op
 
 **All scans here are rendered.** No public set of laser scans was found whose heights were measured
 with another instrument, so the operators are experimental.
+Straight pieces were also compared with [a real flat plate](physical.md#laser-set), whose scale a robot supports to 2 %.
 
 ## How it was measured
 

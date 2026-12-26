@@ -748,6 +748,50 @@
       "split": "splits/dagm-2007.json",
       "used_by": ["tools/surface_eval"],
       "notes": "Artificial 512x512 textures, one texture and defect model per class; a defective image holds one defect, marked roughly by an ellipse. Only classes 2, 4 and 6 are registered: of the authors' six development classes, those whose published example shows a line-like defect. The authors ask not to look at classes 7 to 10 before a development is complete."
+    },
+    {
+      "id": "table-set",
+      "name": "Table set",
+      "aliases": [],
+      "status": "verified",
+      "source": "the maintainer's own captures, not published",
+      "licence": {
+        "text": "owned by the maintainer, who allows publishing numbers and a few crops; the images are not distributed",
+        "url": null
+      },
+      "aggregates": "yes, by permission of the owner",
+      "citation": null,
+      "route": "ask the maintainer",
+      "size_bytes": null,
+      "local_path": "data/table-set",
+      "files": [],
+      "split": null,
+      "used_by": [
+        "tools/physical/table.py"
+      ],
+      "notes": "54 images of 2048x1536: 27 poses of a coded checkerboard (22x22 squares, pitch 1.35 mm) seen by two cameras, with tilts of up to 14 degrees and three heights. The calibration and held-out poses are fixed in the tool, by the rule in docs/evidence/physical.md. The held-out poses are spent."
+    },
+    {
+      "id": "laser-set",
+      "name": "Laser set",
+      "aliases": [],
+      "status": "verified",
+      "source": "the maintainer's own captures, not published",
+      "licence": {
+        "text": "owned by the maintainer, who allows publishing numbers and a few crops; the images are not distributed",
+        "url": null
+      },
+      "aggregates": "yes, by permission of the owner",
+      "citation": null,
+      "route": "ask the maintainer",
+      "size_bytes": null,
+      "local_path": "data/laser-set",
+      "files": [],
+      "split": null,
+      "used_by": [
+        "tools/physical/laser.py"
+      ],
+      "notes": "22 poses of a head with six cameras and a laser over a plate of coded rings (hexagonal, 8 mm between neighbours, on a display), 4320x540 for the six cameras, one image with the light and one with the laser. Its configuration names another target, and its robot poses fit the images to about 1.5 mm. Poses 2 and 14 are development, the others are spent."
     }
   ]
 }

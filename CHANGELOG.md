@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The guides are on the website**, as the first part of the [book](https://vitalyvorobyev.github.io/vision-metrology/book/),
   with a figure in each guide of 0.5.0 and three charts: the error of a caliper within a pixel, the stated standard
   deviation on real parts, and the size of the defects that are found. The lab README has a screenshot.
+- **Lengths and heights on real images**, against flat targets, in [the evidence](docs/evidence/physical.md): a flat board seen
+  by two cameras, and a laser stripe seen by six. A test runs locate, measure, convert to millimetres and decide on two real crops.
 - The [performance guide](docs/performance.md) starts with the accuracy in ordinary conditions.
 
 ### Changed
