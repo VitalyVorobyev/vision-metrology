@@ -150,6 +150,11 @@ harness = false
 required-features = ["surface"]
 
 [[bench]]
+name = "five_megapixels"
+harness = false
+required-features = ["contour", "corr", "lsd", "matching", "segment"]
+
+[[bench]]
 name = "boundaries"
 harness = false
 required-features = ["segment"]
