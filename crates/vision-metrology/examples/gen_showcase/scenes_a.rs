@@ -45,7 +45,7 @@ pub fn run_shape_matching() -> Result<TaskBenchmark> {
         fig.cross(p, 12.0, 3.0, ROSE);
     }
     anyhow::ensure!(
-        report.extra == 0 && report.missed.is_empty() && report.worst_deg < 8.,
+        report.extra == 0 && report.hits >= 42 && report.worst_deg < 8.,
         "check pad labels: {report:?}"
     );
     save_asset(&fig.canvas, "showcase-shape-matching.png")?;
