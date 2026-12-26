@@ -106,7 +106,7 @@ impl LaserLine {
     }
 }
 
-/// Coarse centre-finding method applied before the precise DoG edge-pair search.
+/// How the centre of the brightest spot is found, and whether the stripe must lie near it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub enum CoarseMethod {
@@ -118,6 +118,21 @@ pub enum CoarseMethod {
         half_width: usize,
         /// Threshold as a fraction of the local maximum; pixels below are ignored.
         threshold_frac: f32,
+    },
+    /// Only a pair of edges near the brightest spot counts, for images with a lit
+    /// target or part in view, whose edges look like a stripe.
+    ///
+    /// With no stripe to follow, it is the brightest spot of the whole scan line. While a
+    /// stripe is followed, it is that of the window about the expected centre
+    /// ([`roi_half_width`](LaserExtractTuning::roi_half_width)). The spot is that of
+    /// `CenterOfMass` with a `half_width` of 8 and a `threshold_frac` of 0.5.
+    ///
+    /// Lines on which something else is brighter than the stripe can give no stripe. The other
+    /// methods search the whole line, and take the edges of a visible target for a stripe.
+    NearBrightest {
+        /// Largest distance of the centre of the stripe from the spot, in pixels. 8 suits a
+        /// stripe up to 10 px wide. A wider one that saturates needs half of its width.
+        search_half_width: usize,
     },
 }
 
@@ -176,7 +191,8 @@ pub struct LaserExtractConfig {
 /// caller who has not measured the difference should leave them alone.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LaserExtractTuning {
-    /// Coarse centre-finding method used to seed the ROI for each scan line.
+    /// How the brightest spot is found. It decides where faint edges leave the place of the
+    /// stripe open, and with [`CoarseMethod::NearBrightest`] also where a stripe may be.
     pub coarse: CoarseMethod,
     /// Half-width, in pixels, of the window searched for the two edges while
     /// the stripe is being followed, about the expected centre. It reaches at
@@ -189,7 +205,8 @@ pub struct LaserExtractTuning {
     /// The scan line gives no stripe when a pair further away than
     /// `max_jump_px` is more than 32 times as strong as the one found, or more
     /// than twice as strong as one that does not have a `min_lead` of 3 or more.
-    /// When no stripe is being followed the whole scan line is searched.
+    /// When no stripe is being followed the whole scan line is searched, or with
+    /// [`CoarseMethod::NearBrightest`] the part near its brightest spot.
     pub roi_half_width: usize,
     /// Largest distance of the stripe from its expected centre, in pixels. A
     /// pair of edges further away does not count, however strong it is; with
@@ -203,7 +220,7 @@ pub struct LaserExtractTuning {
     /// `f32::INFINITY` allows any jump. A negative value or a NaN is an error.
     pub max_jump_px: f32,
     /// Maximum number of consecutive invalid scan lines before the tracker resets
-    /// and the whole scan line is searched again.
+    /// and the stripe is searched for afresh.
     pub max_gap_scans: usize,
     /// How much an edge pair loses for lying away from the expected centre, as
     /// a fraction per pixel:

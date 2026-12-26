@@ -3,8 +3,8 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use vision_metrology::laser::{
-    CenterSmoothing, ColAccess, LaserExtractConfig, LaserExtractTuning, LaserExtractor,
-    LaserSample, ScanAxis,
+    CenterSmoothing, CoarseMethod, ColAccess, LaserExtractConfig, LaserExtractTuning,
+    LaserExtractor, LaserSample, ScanAxis,
 };
 use vision_metrology::{Edge1DConfig, ImageView};
 
@@ -51,6 +51,10 @@ pub struct LaserStripeConfig {
     /// Half-window of a running median over the centres, scans, `[0, 100]`;
     /// `null` reports the centres as detected.
     pub median_half_window: Option<usize>,
+    /// Largest distance of the stripe from the brightest spot of its scan, pixels, for
+    /// images with a lit target in view; 8 suits a stripe up to 10 px wide. `null` searches
+    /// the whole scan, and takes the edges of such a target for a stripe.
+    pub search_half_width: Option<usize>,
 }
 
 impl Default for LaserStripeConfig {
@@ -69,6 +73,10 @@ impl Default for LaserStripeConfig {
             max_jump_px: d.tuning.max_jump_px,
             median_half_window: match d.tuning.smoothing {
                 CenterSmoothing::Median { half_window } => Some(half_window),
+                _ => None,
+            },
+            search_half_width: match d.tuning.coarse {
+                CoarseMethod::NearBrightest { search_half_width } => Some(search_half_width),
                 _ => None,
             },
         }
@@ -112,7 +120,9 @@ impl LaserStripeConfig {
             min_width: self.min_width,
             max_width: self.max_width,
             tuning: LaserExtractTuning {
-                coarse,
+                coarse: self.search_half_width.map_or(coarse, |search_half_width| {
+                    CoarseMethod::NearBrightest { search_half_width }
+                }),
                 roi_half_width,
                 max_jump_px: self.max_jump_px,
                 max_gap_scans,

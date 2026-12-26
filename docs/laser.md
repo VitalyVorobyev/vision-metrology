@@ -59,6 +59,7 @@ Reuse one extractor over a sequence: it keeps its buffers.
 | `min_lead` | 0 | Some lines have no stripe, and the surface has few reflections: set 3, so that they report none. See [below](#noise-and-reflections) |
 | `max_jump_px` | 8 px | The surface has steps that move the stripe further between neighbouring lines: set the largest step. Or a reflection is [nearer than this](#noise-and-reflections) |
 | `prior_weight` | 0.02 | A brighter reflection lies within `max_jump_px`. A pair of edges `d` px from the expected centre has its score divided by `1 + prior_weight · d`. For a faint stripe that is being followed, `d` is the distance from the bright spot near that centre, and counts 8 times |
+| `coarse`: `NearBrightest`, in Python `search_half_width` | off | [A lit target or part is in view](#a-lit-target-in-view) and some lines have no stripe |
 | `max_gap_scans` | 5 | After more than this many empty lines the whole line is searched afresh. 0 costs one line at each step that `max_jump_px` does not allow, and gives more false lines where there is no stripe |
 | `roi_half_width` | 32 px | The stripe is wider than about 20 px, or moves by more than this from its first line to the second |
 | `smoothing` | none | Single lines jump. The running median keeps corners and slopes. It does not reach the first and last line of a run |
@@ -107,6 +108,49 @@ It can also find a weaker reflection instead, and follow that. With a reflection
 22 px, and steps of 12 to 25 px every 20 lines, the centre is wrong on 37% of the lines with
 `max_jump_px` at 8, and on none with 80. Where a reflection near the stripe is *brighter* than the stripe, no
 setting helps: mask it.
+
+### A lit target in view
+
+**By default a visible target, such as a calibration board in room light, is taken for a stripe** on lines
+that have none. The corner of a bright square, or the gap between two dark rings, has a rising and a falling
+edge just as a stripe does. `min_lead` does not help: such edges are strong, and there are few of them. Switch the
+light off if you can.
+
+Otherwise let only a stripe near the brightest spot count, here within 8 px of it:
+
+```rust
+use vision_metrology::laser::{CoarseMethod, LaserExtractConfig};
+
+let mut cfg = LaserExtractConfig::default();
+cfg.tuning.coarse = CoarseMethod::NearBrightest { search_half_width: 8 };
+```
+
+```python
+import vision_metrology as vm
+
+cfg = vm.LaserExtractConfig(axis="cols", search_half_width=8)
+```
+
+With no stripe to follow, that is the brightest spot of the whole line. While a stripe is followed, it is that
+of the window about the expected centre. 8 suits a stripe up to 10 px wide; a wider one that saturates needs
+half of its width. The table is for edges of 4 grey levels and more
+(`edge_cfg.pos_thresh` and `neg_thresh`, in Rust only):
+
+| | Whole line, the default | Near the brightest spot, 8 px |
+|---|---|---|
+| Chessboard, no stripe: false lines | 21% | 2.5% |
+| Dark rings, stripe on half of the lines: false on the others | 20 to 80% | 1 to 22% |
+| 132 images of a real ring target, no stripe: false | 52% | 5% |
+| Stripe of 60 grey levels on a chessboard of 30 and 120: right | **85%** | 49% |
+| Stripe of 100 grey levels beside an area 140 brighter: right | **100%** | 0% |
+| 132 real images of a stripe in the dark: points on the stripe | 70,902 | 70,902 |
+
+**Choose the brightest spot when the stripe is the brightest thing on every line that has it, and the whole
+line when it is not.** Near the brightest spot a stripe beside something brighter is lost. With thresholds
+of 0, noise near the spot counts too, and 24% of the lines of the real target are false; with `min_lead` at 3
+it is 13%.
+
+More scenes are in the [evidence](evidence/edges-and-calipers.md#laser-stripes-and-a-lit-target).
 
 ### What it gets wrong
 
@@ -271,5 +315,5 @@ To measure a step, a gap, a bead or a volume on such points, go on with
 | Lines are lost after a step | The step exceeds `max_jump_px` |
 | The centre moves to a reflection far away | The reflection is more than about 30 times as strong as the stripe, or the stripe is as faint as the noise. Mask the reflection |
 | A faint stripe has gaps | `min_lead` is set, and the contrast is under about 6 times the noise. Raise the exposure, or [lower `min_lead`](#noise-and-reflections) |
-| Something is reported where there is no stripe | `min_lead` is 0: [set 3](#noise-and-reflections). Texture or a reflection: raise `min_score` |
+| Something is reported where there is no stripe | `min_lead` is 0: [set 3](#noise-and-reflections). [A lit target](#a-lit-target-in-view): search near the brightest spot. Texture or a reflection: raise `min_score` |
 | Heights are off by a constant | The sheet is not in the camera frame, or its units are not millimetres |

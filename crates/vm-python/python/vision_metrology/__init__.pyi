@@ -2901,12 +2901,19 @@ class LaserExtractConfig:
     2 near the end of the line, or 12 on a line of 640 px hide the stripe. Where a stripe is expected, 0.6 of it is enough. One value
     suits every pixel type.
 
+    `search_half_width` is for images with a lit target or part in view, whose edges are
+    otherwise taken for a stripe on lines without one. Only a stripe within so many pixels of the
+    brightest spot then counts: that of the whole line, or, while a stripe is followed, of the
+    window about the expected centre. 8 suits a stripe up to 10 px wide. A stripe beside
+    something brighter is lost. `None`, the default, searches the whole line.
+
     `smoothing_half_window` above 0 applies a running median, whose window shrinks towards
     the ends of a run, so an outlier in the first or last sample of a run stays.
 
     `extract_line` raises `ConfigError` when `sigma` is not finite and positive, when
     `prior_weight` or `min_lead` is negative or not finite, when a width or `max_jump_px`
-    is negative or NaN, and when `min_score` is NaN."""
+    is negative or NaN, and when `min_score` is NaN. `search_half_width` with `coarse` "max"
+    raises it at once."""
 
     axis: str
     min_score: float
@@ -2920,6 +2927,7 @@ class LaserExtractConfig:
     prior_weight: float
     smoothing_half_window: int
     min_lead: float
+    search_half_width: Optional[int]
     def __new__(
         cls,
         axis: str = "rows",
@@ -2934,6 +2942,7 @@ class LaserExtractConfig:
         prior_weight: float = 0.02,
         smoothing_half_window: int = 0,
         min_lead: float = 0.0,
+        search_half_width: Optional[int] = None,
     ) -> LaserExtractConfig: ...
 
 @final
