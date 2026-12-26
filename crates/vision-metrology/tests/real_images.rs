@@ -271,6 +271,39 @@ fn a_printed_length_passes_and_a_wrong_nominal_fails() {
     }
 }
 
+/// A part with more edges than `max_points` scores nearly 1 on the image it was taught from.
+#[test]
+fn a_detailed_part_scores_full_on_its_own_image() {
+    for (name, x, y, size) in [
+        ("arduino_uno.png", 100., 100., 120.),
+        ("arduino_uno.png", 300., 200., 120.),
+        ("arduino_uno.png", 500., 300., 120.),
+        ("arduino_uno.png", 200., 400., 140.),
+        ("pico2_pcb.png", 150., 150., 100.),
+        ("pico2_pcb.png", 400., 300., 120.),
+        ("bearing.png", 300., 300., 340.),
+    ] {
+        let photo = photo::load_source(name).unwrap().luma;
+        let roi = Rect2f {
+            x,
+            y,
+            width: size,
+            height: size,
+        };
+        let model = ShapeModelBuilder::new()
+            .build(&photo, roi, &ShapeModelConfig::default())
+            .unwrap();
+        let found = ShapeMatcher::new().find(&photo, &model, &ShapeSearchConfig::default());
+        let m = &found.unwrap()[0];
+        let off = (m.position - model.origin()).norm();
+        assert!(
+            m.score >= 0.98 && off < 0.1,
+            "{name} ({x}, {y}): score {}, {off} px off",
+            m.score
+        );
+    }
+}
+
 // Diagnostic sweep shares the development photo. Keep it out of slow debug CI.
 #[test]
 #[ignore = "run in release mode to diagnose threshold and refinement sensitivity"]
