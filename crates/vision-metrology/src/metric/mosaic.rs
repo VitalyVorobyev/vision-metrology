@@ -178,8 +178,8 @@ impl PlaneGrid {
     /// the lens model ends inside the image, the edge of what it covers counts.
     ///
     /// The height follows from the footprint. **A view that reaches the horizon of the plane has a footprint
-    /// without an end**, and gives a grid that is very long or very coarse: check `h` and `mm_per_px`
-    /// before you use it.
+    /// without an end**, and gives a grid that is very long or very coarse. So does an image one or two
+    /// pixels wide. Check `h` and `mm_per_px` before you use it: [`mosaic`] allocates what it asks for.
     ///
     /// # Errors
     /// - [`Error::SizeMismatch`] unless there is one size for each camera, and

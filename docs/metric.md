@@ -300,7 +300,9 @@ print(vm.masked_zncc(a.image, b.image, a.mask, b.mask).zncc > 0.99)  # True
   where no camera sees the plane. Nothing is blended, so a difference in exposure shows as a seam.
 - **The plane must be the surface.** Off it, each camera shows a point at another place. The ZNCC of the
   overlap is near 1 on the right plane and falls off it. A surface without texture has none.
-- **Check `grid.h` and `grid.mm_per_px`** where a camera looks along the plane: its footprint has no end.
+- **Check `grid.h` and `grid.mm_per_px` before you use a fitted grid.** Nothing limits the height, and `mosaic` allocates
+  what the grid asks for. It is huge where a camera looks along the plane, whose footprint has no end, and for an
+  image one or two pixels wide.
 
 ## Load a calibration
 
