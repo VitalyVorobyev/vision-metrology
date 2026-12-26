@@ -35,9 +35,9 @@ misses at 0.70 were on the bottom row and the right edge. All three settings
 produced zero extras on the board and the two negative photos. Every scene
 hit the candidate cap.
 
-On this 960×720 board, a shared 0.70 threshold takes 33.5 ms per search,
-compared with 36.2 ms for the split thresholds and 37.6 ms for a shared 0.65 threshold.
-The extra recall at a final cutoff of 0.70 costs about 3 ms on this scene.
+On this 960×720 board, a shared 0.70 threshold takes 32.5 ms per search,
+compared with 37.5 ms for the split thresholds and 38.2 ms for a shared 0.65 threshold.
+The extra recall at a final cutoff of 0.70 costs about 5 ms on this scene.
 
 On the [trace photo](../assets/sources/pcb_traces.png), count the labelled locations
 within 2.5 px of a detected boundary at each stage. The solder rim is an
@@ -224,10 +224,10 @@ image decoding, Python conversion and overlay rendering.
 | Detect, build and fit together | 26.5 ms | 26.5–26.5 ms |
 
 The fits took 10.8 ms and the three together 23.4 ms before the edge detector closed gaps
-[near 45°](edges-and-calipers.md#edges-near-45-in-noise): the edges are longer now. Counted in processor cycles, the three
-together take 1.01 and 1.03 of their time on the photos of the Arduino and the bearing, and the searches 1.02.
-Detection with `Hysteresis::Manual` gains nothing: on seven photos it takes 0.95 to 1.08 of its time, and up to 1.10
-with both thresholds at 0.
+[near 45°](edges-and-calipers.md#edges-near-45-in-noise): the edges are longer now. Detection took 4.67 ms. That change explains only
+a small part of its gain, 0.93 of the processor cycles; the rest was not looked into. Against the detector before the change, in cycles,
+the three together take 1.01 and 1.03 of the time on the photos of the Arduino and the bearing, and the searches 1.02.
+Detection with `Hysteresis::Manual` takes 0.95 to 1.08 on seven photos, and up to 1.10 with both thresholds at 0.
 
 Before that change, a full detect, build and fit made 40,874 allocation requests, nearly all in the fits.
 The total includes output containers and counts every reallocation.

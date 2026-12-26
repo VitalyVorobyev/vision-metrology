@@ -1,8 +1,8 @@
 # Speed
 
 Timings of the benchmarked operators: Criterion estimates, one thread, Apple M4 Pro, idle
-machine, Rust 1.100 release build. Other work ran beside the first six, which makes them about 5% too long.
-Rows marked † are from 2026-12-26 and Rust 1.101: the lower of two runs, with little other work on the machine.
+machine, Rust 1.100 release build. The first table and the rows marked † are from 2026-12-26 and Rust 1.101. Those runs began at
+a load average below 4 on 12 cores, and it stayed below 5 but for the benchmark's own threads.
 The headline numbers are in the [performance guide](../performance.md).
 
 ## Speed
@@ -11,14 +11,14 @@ Shape matching on a 1280×1024 scene with an 800-point model:
 
 | Operation | Time |
 |---|---|
-| model creation | 0.28 ms |
-| full 360° `find`, clean scene | 1.7 ms |
-| full 360° `find`, heavily cluttered scene | 2.9 ms |
-| tracked `find` (±60 px ROI, ±10° prior) | 0.69 ms |
-| full 360° `find`, `greediness = 0.0` | 2.2 ms |
+| model creation | 0.18 ms |
+| full 360° `find`, clean scene | 1.6 ms |
+| full 360° `find`, heavily cluttered scene | 2.7 ms |
+| tracked `find` (±60 px ROI, ±10° prior) | 0.70 ms |
+| full 360° `find`, `greediness = 0.0` | 2.1 ms |
 | `find` over a 0.8–1.25× scale range | 7.8 ms |
-| full-frame direction field (not computed during `find`) | 1.75 ms |
-| 2-D edge detection, `u8`, full frame, a slanted step | 2.6 ms |
+| full-frame direction field (not computed during `find`) | 1.81 ms |
+| 2-D edge detection, `u8`, full frame, a slanted step | 2.0 ms |
 
 Scale-invariant search (estimate, resample, verify) is about 2.2–2.4× faster than scanning
 the equivalent scale range on the same scene, with the same found-rate and accuracy.
@@ -69,19 +69,19 @@ Other operators:
 | `fit_rigid` / `fit_similarity`, 1000 pairs, RANSAC (200 draws) and Tukey | 163 / 276 µs |
 | `warp::Map::apply`, affine, 640×480, bilinear | 624 µs |
 | `warp::Map::apply`, polar, 640×480, bilinear | 607 µs |
-| `corr::TranslationEstimator`, prepared two-mask 320×97, successful refinement and regions † | 0.97 ms |
-| `corr::TranslationEstimator`, prepared two-mask 1280×1024, successful refinement and regions † | 32.8 ms |
+| `corr::TranslationEstimator`, prepared two-mask 320×97, successful refinement and regions † | 1.00 ms |
+| `corr::TranslationEstimator`, prepared two-mask 1280×1024, successful refinement and regions † | 34.0 ms |
 | `corr::SimilarityEstimator`, prepared two-mask f32 320×97, native refinement and regions | 4.53 ms |
 | `corr::SimilarityEstimator`, prepared two-mask f32 1280×1024, nearby prediction | 182 ms |
-| `corr::find`, a 64×64 template in 640×480, upright / any rotation † | 4.3 / 68 ms |
-| `corr::displacement`, 320×97, quadratic / Lucas–Kanade † | 1.02 / 1.08 ms |
-| `fit_line`, 500 points, least squares / Tukey loss † | 1.16 / 5.5 µs |
-| `fit_circle`, 500 points, least squares / Tukey loss † | 2.4 / 5.4 µs |
+| `corr::find`, a 64×64 template in 640×480, upright / any rotation † | 4.3 / 69 ms |
+| `corr::displacement`, 320×97, quadratic / Lucas–Kanade † | 1.06 / 1.08 ms |
+| `fit_line`, 500 points, least squares / Tukey loss † | 1.25 / 5.7 µs |
+| `fit_circle`, 500 points, least squares / Tukey loss † | 2.4 / 5.5 µs |
 | `fit_ellipse`, 100 points, exact / noisy † | 6.1 / 10.1 µs |
 | `fit_ellipse`, 1000 points, RANSAC † | 244 µs |
 | `laser_line_to_profile`, 1024 points, without / with a pose † | 72.9 / 79.0 µs |
-| `thin_binary`, 1280×1024, a bar 20 / 100 / 400 px thick † | 0.72 / 1.74 / 5.3 ms |
-| `segment::watershed`, 1280×1024, flat with 4 seeds / wavy with 832 seeds † | 14.0 / 38.8 ms |
+| `thin_binary`, 1280×1024, a bar 20 / 100 / 400 px thick † | 0.72 / 1.74 / 5.6 ms |
+| `segment::watershed`, 1280×1024, flat with 4 seeds / wavy with 832 seeds † | 14.2 / 43.9 ms |
 | `segment::boundaries`, 1280×1024 label map, 832 washers (1632 loops, 77 k corners) | 1.69 ms |
 | `segment::boundaries_of_mask`, the same mask, labelling included | 4.30 ms |
 | `segment::iso_contours`, the same washers as an `f32` coverage image | 4.42 ms |

@@ -253,6 +253,8 @@ moves results or meaning.
   `filter` take `u8` only, until multi-depth callers arrive.
 - **`filter` large-σ cascade vectorisation.** Box width at radius ≥ 8 on NEON and ≥ 4 on AVX2
   plus a vectorised three-box cascade (`gaussian` above σ = 8).
+- **Two scenes of the [speed page](../evidence/speed.md#a-5-mp-frame) have no benchmark**: the watershed of continuous noise and the
+  translation with 1% of the pixels masked at random. Both are over 250 ms at 5 MP. Add them to `five_megapixels`.
 - **`mask` has two types in Rust**: `Option<ImageView>` in `surface`, `HeightMap` and `local_stats`,
   `Option<&ImageView>` in `prep`, the trackers and `corr`.
 - **`PlaneStep::angle` and `Volume::above`, `below` are `f64` without a standard deviation**, where

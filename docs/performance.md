@@ -11,8 +11,7 @@ the headline numbers. The full tables, settings and failure analysis are in the
   the exception: the shift between two reductions is known exactly.
 - **Timings** use one thread on an Apple M4 Pro in release mode. They depend on the image
   and the settings, so each row names its scene. They were measured on an
-  otherwise idle machine, except the comparisons with libblur, and shape matching: other work ran beside
-  it, which makes its times about 5% too long.
+  otherwise idle machine, except the comparisons with libblur.
 
 ## What is proven
 
@@ -60,14 +59,14 @@ On synthetic frames of 1280×1024:
 
 | Operation | Scene | Time |
 |---|---|---:|
-| Shape matching, full 360° | 800-point model, clean / heavily cluttered | 1.7 / 2.9 ms |
-| Shape matching, tracked | ±60 px, ±10° around a prior | 0.69 ms |
+| Shape matching, full 360° | 800-point model, clean / heavily cluttered | 1.6 / 2.7 ms |
+| Shape matching, tracked | ±60 px, ±10° around a prior | 0.70 ms |
 | Shape matching over scale | 0.8–1.25×, full 360° | 7.8 ms |
-| 2-D edges | one slanted step | 2.6 ms |
+| 2-D edges | one slanted step | 2.0 ms |
 | Gaussian, σ 2 | an `f32` image | 1.33 ms |
 | Median, 3×3 | a `u8` image | 0.24 ms |
 | Bead tracking | 300 stations, 3 passes and the final stage | 2.7 ms |
-| Masked translation | with refinement and the regional check | 33 ms |
+| Masked translation | with refinement and the regional check | 34 ms |
 
 Edge detection costs more on a textured photo than on a clean frame, because its cost grows
 with the number of edges. All operators are in [speed](evidence/speed.md), and the filters are
