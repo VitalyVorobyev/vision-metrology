@@ -8,6 +8,7 @@ mod photo;
 #[path = "support/thread_counts.rs"]
 mod thread_counts;
 use vision_metrology::prelude::*;
+use vision_metrology::relate::{GapReference, Measured, Tolerance, Verdict, gap};
 
 #[test]
 fn castellations() {
@@ -133,6 +134,126 @@ fn a_covered_photo_part_stays_in_place() {
             }
             eprintln!("{name} {refinement:?}: worst {worst:.3} px");
             assert!(worst < limit, "{name} {refinement:?}: {worst} px");
+        }
+    }
+}
+
+/// Locate, measure, convert to millimetres, decide: the distance over two squares of a printed board,
+/// 2.70 mm, on two images that neither taught the shape nor calibrated the camera. The camera and
+/// the planes are OpenCV's, from other poses: see docs/evidence/physical.md. `tools/physical/crops.py` cut the
+/// images and prints the numbers.
+#[test]
+fn a_printed_length_passes_and_a_wrong_nominal_fails() {
+    // The camera, for a crop whose first pixel was at `at` in the full image.
+    let camera = |at: (f32, f32)| CameraModel {
+        intrinsics: PinholeIntrinsics {
+            fx: 21796.717,
+            fy: 21795.776,
+            cx: 904.865 - at.0,
+            cy: 726.965 - at.1,
+            skew: 0.0,
+        },
+        distortion: BrownConrady5 {
+            k1: 1.71958,
+            k2: -558.52,
+            k3: 0.0,
+            p1: 0.00116386,
+            p2: 0.00164889,
+        },
+    };
+    let pose = |t: [f32; 3], r: [f32; 3]| Pose3::new(t.into(), r.into());
+
+    let teach = photo::load_source("checker_teach.png").unwrap().luma;
+    let roi = Rect2f {
+        x: 246.0,
+        y: 39.0,
+        width: 127.0,
+        height: 100.0,
+    };
+    let square = ShapeModelBuilder::new()
+        .build(&teach, roi, &ShapeModelConfig::default())
+        .unwrap();
+    // One side of that square and the same side of the next white square but one, along both axes
+    // of the board: the middle 60 % between the corners.
+    let sides = [
+        [(366.7, 45.4), (263.2, 47.2)],
+        [(346.6, 215.9), (242.5, 217.5)],
+        [(366.7, 45.4), (356.7, 130.5)],
+        [(159.7, 48.8), (149.2, 133.7)],
+    ];
+    let mut model = MetrologyModel::new();
+    for [a, b] in sides {
+        let (a, b) = (Point2f::new(a.0, a.1), Point2f::new(b.0, b.1));
+        let place = |t: f32| a + (b - a) * t;
+        model.add(MetrologyObject {
+            n_calipers: 7,
+            caliper_half_len: 6.0,
+            caliper_half_width: 2.0,
+            ..MetrologyObject::new(MetrologyShape::Line {
+                a: place(0.2),
+                b: place(0.8),
+            })
+        });
+    }
+    let search = ShapeSearchConfig {
+        angle_range: Some((-0.1, 0.1)),
+        scale_range: Some((0.95, 1.05)),
+        ..Default::default()
+    };
+
+    let low = pose([3.3449, 3.5108, 282.1087], [2.491705, -0.06832, -0.205213]);
+    let high = pose(
+        [1.9585, -3.2576, 274.9948],
+        [2.490443, -0.067726, -0.202948],
+    );
+    for (name, at, plane, other) in [
+        ("checker_low.png", (792.0, 886.0), low, high),
+        ("checker_high.png", (668.0, 421.0), high, low),
+    ] {
+        let image = photo::load_source(name).unwrap().luma;
+        let found = ShapeMatcher::new().find(&image, &square, &search).unwrap();
+        let part = found.first().expect("the square is in view");
+        let hits = model.apply(&image, &part.pose).into_iter();
+        let hits: Vec<_> = hits.map(|side| side.expect("an edge").hits).collect();
+        // The two distances with this plane, each with the 0.04 px for each edge of docs/dimensions.md.
+        let lengths = |plane: &Pose3| {
+            let camera = camera(at);
+            let cfg = FitConfig {
+                loss: RobustLoss::Tukey { c: 0.006 },
+                tol: 1e-6,
+                ..FitConfig::default()
+            };
+            let line = |side: usize| {
+                let mm = hits[side].iter();
+                let mm = mm.map(|e| pixel_to_plane(&camera, plane, &Plane3::xy(), e.p).unwrap());
+                fit_line(&mm.collect::<Vec<_>>(), &cfg).unwrap()
+            };
+            [(0, 1), (2, 3)].map(|(a, b)| {
+                let width = gap(&line(a), &line(b), GapReference::Mean, 0.05)
+                    .unwrap()
+                    .width;
+                let Measured { value, sigma, .. } = width.expect("parallel sides").middle;
+                let sigma = Some(sigma.expect("enough points").hypot(0.0008));
+                Measured { value, sigma }
+            })
+        };
+        let verdict = |length: Measured, nominal: f64| {
+            let limits = Tolerance {
+                lower: Some(nominal - 0.02),
+                upper: Some(nominal + 0.02),
+            };
+            limits.check(length, 2.0).unwrap()
+        };
+        for length in lengths(&plane) {
+            eprintln!("{name}: score {:.3}, {length:?}", part.score);
+            assert_eq!(verdict(length, 2.70), Verdict::Pass, "{name}: {length:?}");
+            for wrong in [2.66, 2.74] {
+                assert_eq!(verdict(length, wrong), Verdict::Fail, "{name}: {length:?}");
+            }
+        }
+        // The plane of the other image, 10 mm away, is a wrong scale of 4 %.
+        for length in lengths(&other) {
+            assert_eq!(verdict(length, 2.70), Verdict::Fail, "{name}: {length:?}");
         }
     }
 }

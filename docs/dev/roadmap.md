@@ -59,8 +59,8 @@ conditions. *Limited* means that a specific missing check matters to real use.
 | Curves and offsets | Validated for tested analytic geometry and invalid spans. Folds remain in the output | Verify downstream rejection at self-crossings and ambiguous nearest points |
 | Bead and single-edge tracking | Limited. Phase and rival tests, public crack results and prior-dependent capture range | Score wrong locks at fixed coverage with independently paired walls. Support alone cannot certify a lock |
 | Correlation and registration | Template search validated on synthetic texture, and for its precision on reduced photographs. It loses copies where the scene repeats the template. Translation limited by texture, mask support and band-pass covariance. Local similarity remains experimental | Calibrate false acceptance on new motion and illumination sequences |
-| Warp, calibration, mosaic and rig pose | Validated for tested mapping, validity masks and synthetic geometry. Real stitching is illustrative | Measure independent physical distances across the seam with known plane height |
-| Laser extraction and profile | Limited. Synthetic stripe, gap, axis and ray-plane checks. Gallery stripe is simulated | Real saturated and reflective scans with verified heights across pixel types |
+| Warp, calibration, mosaic and rig pose | Validated for tested mapping, validity masks and synthetic geometry. On one real pair of cameras a length across the seam is [2 µm short](../evidence/physical.md#table-set-heights-and-mosaic) over 2.7 mm, on the plane that the same images gave | A seam over a plane whose height is known from elsewhere |
+| Laser extraction and profile | Limited. Synthetic stripe, gap, axis and ray-plane checks. [Real stripes on a flat plate](../evidence/physical.md#laser-set): 0.24 px of scatter, and false points where there is no light | Real saturated and reflective scans with verified heights across pixel types |
 | Profile features and height maps | Limited, experimental. Rendered scans with noise, speckle, saturation, shadows and reflections: the stated σ holds, and points that are wrong together do not show | Scans of parts with known heights |
 
 ---
@@ -120,17 +120,21 @@ Each waits for its trigger. What stays outside the library is in
 ### Waiting for something outside the code
 
 - **Scans of parts with known heights.** The features of `profile` and the height maps were tested on
-  rendered images only, and no public set of laser scans has heights that were measured in another
-  way. They need a gauge block step, a gap and a volume on a real head, over several exposures and
-  surfaces. Until then the operators are marked experimental. **Accept:** bias and stated over
-  observed standard deviation on those parts, in `docs/evidence/`.
+  rendered images only, except straight pieces on [a flat plate](../evidence/physical.md#laser-set). There
+  the stated σ is 0.72 of the error, but the robot's file does not fit the images, so no height is
+  known. No public set of laser scans has heights that were measured in another way. They
+  need a gauge block step, a gap and a volume on a real head, over several exposures and surfaces.
+  Until then the operators are marked experimental. **Accept:** bias and stated over observed
+  standard deviation on those parts, in `docs/evidence/`.
 - **A detector of thin lines.** Needs photographs of scratches on real parts next to good parts, and
   a rule written before they are scored. The [last candidate](../evidence/surface.md#thin-lines-not-in-the-library)
   led clearly in nine of ten comparisons where the rule asked for ten, at about 100 times the time of a local mean.
 - **Instance selection on independent boards.** Needs labelled images of several boards,
   split by board. Until then no default of the search changes on the evidence of
   [one board](../evidence/pcb.md#pose-limits).
-- **Physical accuracy.** Needs calibrated captures of a gauge at known offsets.
+- **Physical accuracy.** [Lengths on a printed board](../evidence/physical.md) agree with the board that calibrated the cameras.
+  Still missing: a target or gauge with a certificate that did not calibrate, a stage whose steps are known to a few µm
+  (the one used was 0.2 mm off), and edges of real parts above the plane.
 - **Two walls against human annotation** ([#85]). Optional: the stations are frozen and
   the [tools](../../tools/bead_eval/README.md#hand-annotated-cross-sections) are ready.
 - **A direct `calibration-rs` dependency**, when its solver chain reaches nalgebra 0.35. It

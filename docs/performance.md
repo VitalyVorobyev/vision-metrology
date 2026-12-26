@@ -207,6 +207,8 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 | [One contrast threshold for many images](evidence/contrast.md) | Teaching: no unit works on 90% of held-out images, the best on 85% and 43%. Finding: any low value works on 98% | 342 images of private can ends, less the 28 (teaching) and 25 (finding) on which no value works, and 81 HPatches sequences |
 | [Defective parts by a learned reference](evidence/surface.md) | AUC above the difference to one good part, for each condition: +0.137, +0.034 (not certain), +0.150 and +0.076; the mean is +0.099 (0.062–0.135) | 107 held-out private parts of two products, the four of six conditions without a known difference in recording. Labels per part: it tells parts apart, not that a defect was found |
 | [Bead tracking on concrete cracks](evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks) | 85% (84–86) of 156,240 calls lock onto the crack | 8680 cracks, priors up to 8 px off; the whole dataset, no held-out split |
+| [Lengths on a printed board](evidence/physical.md#table-set-lengths) | Distance of like edges, 1.35 mm: bias 0.03 µm, spread 2.8 µm, of which 0.8 µm (0.06 px) is the measurement. A white square reads 7 µm too wide. The stated `sigma` is 0.19 times the measurement's spread | 30 held-out images of two private cameras, 0.013 mm per pixel; scale and truth come from the same print |
+| [Laser stripe against a flat plate](evidence/physical.md#laser-set) | Median of a profile: bias 0.003 mm, spread 0.14 mm; one point scatters by 0.24 px, which is 0.1 to 0.4 mm at 9° between sheet and ray. 1.4% are false, nearly all where there is no light | 117 held-out profiles of a private head with six cameras. The scale of its plate is not confirmed |
 | [Masked translation on camera strips](evidence/registration.md#real-data-masked-translation) | 6–27% of held-out pairs accepted | Two private held-out sequences; most rejects are real departures from a pure translation |
 
 **What these do not show.** No row compares a measurement with a calibrated physical size.
@@ -239,6 +241,7 @@ not distributed.
 | [dimensions](evidence/dimensions.md) | The stated standard deviation of fits and dimensions, overlapping calipers, ellipse, rectangle and slot objects |
 | [profiles](evidence/profiles.md) | Steps, gaps, bends, beads and height maps on rendered laser scans: errors, stated standard deviation, confident wrong results |
 | [repeatability](evidence/repeatability.md) | Dimensions on real parts: error between lights, variation of the parts, stated `sigma`, what fails |
+| [physical](evidence/physical.md) | Millimetres on real images: lengths, heights, a mosaic, a laser stripe |
 | [bead](evidence/bead.md) | Bead tracking: accuracy, ends, convergence, concrete cracks |
 | [edge-tracker](evidence/edge-tracker.md) | Single-edge tracking on open and closed curves |
 | [curve](evidence/curve.md) | Curve length, frames, projection, offsets |

@@ -11,6 +11,7 @@ reproducible local generation by `cargo run --release --example gen_showcase --a
 | `arduino_uno.png` | Microcontroller PCB top view | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Noname_clone_of_Arduino_Uno_-_top.jpg) | Retired electrician | CC0-1.0 | 960×720 |
 | `pcb_traces.png` | Circuit board copper traces & solder pads | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Labyrinthine_circuit_board_lines_-_Flickr_-_quapan.jpg) | quapan | CC-BY-2.0 | 960×699 |
 | `dam_crack.png` | Concrete crack surface (`Medium/M (1)`) | [DamSegment](https://doi.org/10.17632/z5z6gtt5t4.1) | V. Gharehbaghi, C. R. Bennett, R. Lequesne, H. Zhao & J. Li | CC-BY-4.0 | 640×640 |
+| `checker_teach.png`, `checker_low.png`, `checker_high.png` | Coded checkerboard at three heights, crops of one camera | The [table set](../evidence/physical.md#table-set), not published elsewhere | The maintainer of this repository | MIT OR Apache-2.0, as the repository | 411×348, 407×347, 415×350 |
 | `hpatches_objects_1.png` | Tabletop scene (`i_objects`, frame 1) | [HPatches](https://github.com/hpatches/hpatches-dataset) | V. Balntas, K. Lenc, A. Vedaldi & K. Mikolajczyk | MIT | 960×636 |
 
 - `showcase-laser.png` adds a simulated laser stripe, with speckle and a gap, to a darkened
