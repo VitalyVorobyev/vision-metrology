@@ -101,7 +101,8 @@ pub fn mosaic<P: Pixel>(
     let mut image = Image::new_fill(grid.w, grid.h, fill);
     let mut source = Image::new_fill(grid.w, grid.h, u8::MAX);
     let mut nearest = vec![f32::INFINITY; grid.w * grid.h];
-    for (index, view) in (0u8..).zip(&views) {
+    // `0u8..` would step past 255 after the last of 255 views.
+    for (index, view) in (0..u8::MAX).zip(&views) {
         let out = image.data_mut().iter_mut().zip(source.data_mut());
         let seen = view.image.data().iter().zip(view.mask.data());
         for (((out, seen), &off), nearest) in
@@ -165,6 +166,9 @@ fn paired<T>(cameras: &[(CameraModel, Pose3)], items: &[T]) -> Result<(), Error>
 
 /// Samples along each side of an image border.
 const BORDER_SAMPLES: usize = 40;
+/// Rounding of a coordinate on the plane, as a share of the distances it comes from: up to 2.5e-7
+/// was measured. A pixel is 1e-5 of them with a lens of 100,000 px focal length.
+const ROUNDING: f64 = 1e-6;
 
 impl PlaneGrid {
     /// The grid, `w` pixels wide, that holds what several cameras see of the plane `z = 0`.
@@ -182,7 +186,8 @@ impl PlaneGrid {
     ///   [`Error::InsufficientData`] without a camera.
     /// - [`Error::InvalidConfig`] for a `w` of 0 and for a `margin` that is negative or not
     ///   finite.
-    /// - [`Error::Degenerate`] when no camera sees the plane, or only a point or a line of it.
+    /// - [`Error::Degenerate`] when no camera sees the plane, or only a point of it or a line along
+    ///   an axis, up to rounding.
     pub fn covering(
         cameras: &[(CameraModel, Pose3)],
         sizes: &[(usize, usize)],
@@ -196,6 +201,8 @@ impl PlaneGrid {
             ));
         }
         let (mut low, mut high) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+        // The largest number behind a coordinate on the plane, which sets its rounding.
+        let mut reach = 0.0f64;
         for ((camera, pose), &(width, height)) in cameras.iter().zip(sizes) {
             if width == 0 || height == 0 {
                 continue;
@@ -205,17 +212,20 @@ impl PlaneGrid {
                 .map(|p| covered(camera, corner, p))
                 .filter_map(|p| pixel_to_plane(camera, pose, &Plane3::xy(), p))
                 .filter(|p| p.x.is_finite() && p.y.is_finite());
+            let distance = f64::from(pose.inverse().translation.vector.norm());
             for p in seen {
+                reach = reach.max(distance);
                 for (axis, v) in [p.x, p.y].map(f64::from).into_iter().enumerate() {
                     low[axis] = low[axis].min(v);
                     high[axis] = high[axis].max(v);
+                    reach = reach.max(v.abs());
                 }
             }
         }
         // Negative, infinitely, when nothing was seen.
         let extent = [high[0] - low[0], high[1] - low[1]];
-        if !extent.iter().all(|&e| e > 0.0) {
-            return Err(Error::Degenerate("no camera sees the plane"));
+        if !extent.iter().all(|&e| e > ROUNDING * reach) {
+            return Err(Error::Degenerate("the cameras see no area of the plane"));
         }
         let margin = f64::from(margin);
         let grown = 1.0 + 2.0 * margin;

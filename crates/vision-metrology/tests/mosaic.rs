@@ -155,6 +155,25 @@ fn the_first_of_equal_cameras_wins() {
     assert!(matches!(empty, Err(Error::InvalidConfig(_))));
 }
 
+/// `source` has a number for 255 cameras: 0 to 254.
+#[test]
+fn a_mosaic_takes_255_cameras() {
+    // Only the last one sees the plane.
+    let mut cameras = vec![(camera(0.0, 0.0), Pose3::translation(0.0, 0.0, -500.0)); 256];
+    cameras[254].1 = Pose3::translation(0.0, 0.0, 500.0);
+    let images = vec![Image::new_fill(8, 8, 1u8); 256];
+    let grid = PlaneGrid {
+        origin_mm: Point2f::new(-177.0, -132.0),
+        mm_per_px: 0.5,
+        w: 4,
+        h: 4,
+    };
+    let out = mosaic(&cameras[..255], &images[..255], &grid, 0).expect("a mosaic");
+    assert!(out.source.data().contains(&254));
+    let more = mosaic(&cameras, &images, &grid, 0);
+    assert!(matches!(more, Err(Error::InvalidConfig(_))));
+}
+
 /// The frame of a plane is that of `pixel_to_plane`: the same place, by the other way.
 #[test]
 fn a_plane_has_the_frame_of_pixel_to_plane() {
@@ -252,6 +271,27 @@ fn a_grid_covers_what_the_cameras_see() {
         covering(&away, 1, 0.0, 9),
         Err(Error::Degenerate(_))
     ));
+    // A line or a point of the plane, with the rounding of a coordinate across it. The lens has no
+    // distortion, which would bend the line.
+    let mut straight = camera(0.0, 0.0);
+    straight.distortion = BrownConrady5::default();
+    for z in [90.0, 500.0, 7000.0] {
+        for (size, at) in [
+            ((1, 961), 0.0),
+            ((961, 1), 3000.0),
+            ((1, 2), 0.0),
+            ((1, 1), 70.0),
+        ] {
+            let two = [0.0, 1e-5].map(|x| (straight, Pose3::translation(at + x, at, z)));
+            let got = PlaneGrid::covering(&two, &[size; 2], 0.02, 800);
+            assert!(
+                matches!(got, Err(Error::Degenerate(_))),
+                "{size:?}, {z} mm: {got:?}"
+            );
+        }
+        let few = PlaneGrid::covering(&one, &[(2, 3)], 0.0, 2).expect("an area");
+        assert_eq!((few.w, few.h), (2, 4));
+    }
     assert!(matches!(
         covering(&one, 2, 0.0, 9),
         Err(Error::SizeMismatch { .. })
