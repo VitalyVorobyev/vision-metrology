@@ -155,11 +155,8 @@ fn main() -> Result<(), Error> {
         "", "measured", "sigma", "verdict"
     );
     for (name, value, truth, tolerance, edges, good) in report {
-        let sigma = value.sigma.expect("enough points").hypot(edges * ALLOWANCE);
-        let value = Measured {
-            sigma: Some(sigma),
-            ..value
-        };
+        let value: Measured = value.with_allowance(edges * ALLOWANCE)?;
+        let sigma = value.sigma.expect("enough points");
         let verdict = tolerance.check(value, 2.0)?;
         let error = value.value - truth;
         println!(

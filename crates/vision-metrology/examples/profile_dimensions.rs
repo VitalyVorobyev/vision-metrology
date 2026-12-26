@@ -39,14 +39,6 @@ fn part(x: f64, y: f64) -> Option<f64> {
     }
 }
 
-/// The standard deviation with what it does not hold added to it.
-fn with_allowance(m: Measured, allowance: f64) -> Measured {
-    Measured {
-        sigma: m.sigma.map(|s| s.hypot(allowance)),
-        ..m
-    }
-}
-
 /// Gap and flush of the two sheets on one profile. An error says what was not found.
 fn measure_seam(p: &Profile) -> Result<(Measured, Measured), Box<dyn std::error::Error>> {
     let cfg = PieceConfig::default();
@@ -117,8 +109,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .max_by(|a, b| off(a).total_cmp(&off(b)))
             .expect("profiles")
     };
-    let gap = with_allowance(worst(&|s| s.0, GAP), 0.02);
-    let flush = with_allowance(worst(&|s| s.1, FLUSH), height_allowance);
+    let gap = worst(&|s| s.0, GAP).with_allowance(0.02)?;
+    let flush = worst(&|s| s.1, FLUSH).with_allowance(height_allowance)?;
 
     // The spot, over the plane of the sheet around it.
     let from_spot = |c, r| {
@@ -137,7 +129,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let plate = map.plane(Some(around.as_view()), &FitConfig::default())?;
     let volume = map.volume(&plate, Some(spot.as_view()))?;
     // A height error common to all cells counts over the whole area.
-    let net = with_allowance(volume.net, height_allowance * volume.area);
+    let net = volume.net.with_allowance(height_allowance * volume.area)?;
 
     let truth = std::f64::consts::FRAC_PI_2 * SPOT_RADIUS * SPOT_RADIUS * SPOT_HEIGHT;
     println!("worst of {IMAGES} profiles, and the map:");

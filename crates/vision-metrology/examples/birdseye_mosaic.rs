@@ -1,10 +1,9 @@
 //! Bird's-eye mosaic on real calibrated data.
 //!
-//! Composes two calibrated cameras' rectified views of a shared plane into one grid, with
-//! **no blending**: each grid pixel takes the camera, among those whose view covers it,
-//! whose reprojection of that plane point lies closest to its own principal point (ties
-//! go to the lower camera index). Mosaicking is not a library module; this composition
-//! helper is built here from the public `metric` and `warp` primitives.
+//! Composes two calibrated cameras' views of a shared plane into one grid with
+//! `metric::mosaic`, which takes each pixel from the camera that reads it closest to its own
+//! principal point and blends nothing. Most of this example measures the plane, which the
+//! calibration does not give.
 //!
 //! ## Dataset: `<dataset>/`
 //! Passed with `--data-dir`. `calibration.json` (the `table_calibration` format
@@ -131,17 +130,15 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
 use clap::Parser;
-use nalgebra::{Matrix3, Rotation3, Translation3, UnitQuaternion, Vector3};
+use nalgebra::{Matrix3, Vector3};
 
 use vision_metrology::corr::{
-    Displacement, DisplacementConfig, DisplacementStatus, Refine, displacement,
+    Displacement, DisplacementConfig, DisplacementStatus, Refine, displacement, masked_zncc,
 };
 use vision_metrology::metric::{
-    CameraModel, PlaneGrid, Pose3, distort_pixel, io::import_table_calibration, plane_grid_map,
-    undistort_pixel,
+    CameraModel, MosaicView, Plane3, PlaneGrid, Pose3, io::import_table_calibration, mosaic,
 };
-use vision_metrology::warp::{Interp, Map};
-use vision_metrology::{BorderMode, Image, Point2f, Point3f, Rect2f, Vec3f};
+use vision_metrology::{Image, Point2f, Point3f, Rect2f, Vec3f};
 
 #[path = "common/files.rs"]
 mod files;
@@ -152,9 +149,9 @@ const OUT_FILE: &str = "birdseye-mosaic.png";
 /// Nearest-camera-centre priority requires no real image content — flat
 /// gray fills a grid pixel no camera covers.
 const UNCOVERED_FILL: u8 = 30;
-/// Grid margin beyond camera0's own footprint on the estimated plane, so the
-/// mosaic shows a little of each camera's coverage falloff at the edges.
-const FOOTPRINT_MARGIN: f32 = 1.3;
+/// Grid margin beyond camera0's own footprint on the estimated plane, as a share of it on each
+/// side, so the mosaic shows a little of each camera's coverage falloff at the edges.
+const FOOTPRINT_MARGIN: f32 = 0.15;
 /// Target grid width in pixels — a gallery-sized demo resolution, coarser
 /// than the dataset's native ~0.013 mm/px GSD (this is a visual/coverage
 /// demo, not a precision measurement — `tests/mosaic.rs` is the accuracy gate).
@@ -252,7 +249,7 @@ const MIN_INLIERS: usize = 15;
 /// very same two frames. The gate sits far
 /// below the good value and far above the bad one, so it cannot be tripped by
 /// ordinary resampling noise but catches any regression that loses the plane.
-const MIN_OVERLAP_ZNCC: f32 = 0.75;
+const MIN_OVERLAP_ZNCC: f64 = 0.75;
 
 #[derive(Parser)]
 #[command(about = "Bird's-eye mosaic of two calibrated cameras over their shared target plane")]
@@ -329,13 +326,7 @@ fn main() -> Result<()> {
     // ---- Grid: camera0's footprint on the measured plane, plus a margin.
     let shift = plane_shift(&cams[0].1, &plane);
     let shifted: Vec<(CameraModel, Pose3)> = cams.iter().map(|(c, p)| (*c, p * shift)).collect();
-    let grid = footprint_grid(
-        &shifted[0].0,
-        &shifted[0].1,
-        raws[0].width(),
-        raws[0].height(),
-        TARGET_GRID_W,
-    )?;
+    let grid = footprint_grid(&shifted[0], &raws[0], TARGET_GRID_W)?;
     println!(
         "grid: {}x{} px, {:.4} mm/px, covering x in [{:.1}, {:.1}] y in [{:.1}, {:.1}] mm",
         grid.w,
@@ -347,11 +338,9 @@ fn main() -> Result<()> {
         grid.origin_mm.y + grid.h as f32 * grid.mm_per_px,
     );
 
-    // ---- Rectify each camera onto the shared grid.
-    let (rectified, masks) = rectify_all(&shifted, &raws, &grid)?;
-
-    // ---- Composite: nearest-camera-centre priority, no blending.
-    let (mosaic, source_id) = composite_nearest_camera(&grid, &shifted, &rectified, &masks);
+    // ---- Rectify each camera onto the shared grid and composite: no blending.
+    let composite = mosaic(&shifted, &raws, &grid, UNCOVERED_FILL).context("mosaic")?;
+    let masks: Vec<&[u8]> = composite.views.iter().map(|v| v.mask.data()).collect();
 
     // ---- Report: per-camera coverage, overlap fraction, overlap ZNCC.
     let n = grid.w * grid.h;
@@ -382,7 +371,13 @@ fn main() -> Result<()> {
         bail!("no overlapping coverage between the two cameras on the estimated plane");
     }
 
-    let (zncc, zncc_n) = overlap_zncc(&rectified[0], &rectified[1], &masks[0], &masks[1])
+    let [a, b] = &composite.views[..] else {
+        unreachable!("two cameras")
+    };
+    let (on_a, on_b) = (a.mask.as_view(), b.mask.as_view());
+    let agreement = masked_zncc(&a.image, &b.image, Some(&on_a), Some(&on_b))?;
+    let zncc_n = agreement.pixels;
+    let zncc = (agreement.zncc)
         .context("overlap ZNCC is undefined: one camera's overlap region has no contrast")?;
     println!("overlap ZNCC: {zncc:.4} (n={zncc_n} jointly-valid px, gate {MIN_OVERLAP_ZNCC})");
     if zncc < MIN_OVERLAP_ZNCC {
@@ -396,7 +391,7 @@ fn main() -> Result<()> {
     if std::env::var_os("WRITE_ASSETS").is_some() {
         std::fs::create_dir_all(OUT_DIR).context("create docs/assets")?;
         let out_path = format!("{OUT_DIR}/{OUT_FILE}");
-        write_gallery_png(&out_path, &grid, &mosaic, &source_id)?;
+        write_gallery_png(&out_path, &grid, &composite.image, composite.source.data())?;
         println!("wrote {out_path}");
     }
 
@@ -461,29 +456,16 @@ impl TargetPlane {
 /// `reference-from-plane`: the isometry to compose onto each camera pose so
 /// that the [`PlaneGrid`]'s `z = 0` plane *is* `plane`.
 ///
-/// Composed the same way the old pure-translation guess was — `pose ∘ shift`
-/// per camera, feeding the unmodified `metric`/`warp` API — but with the
-/// measured orientation rather than camera0's inherited one.
-///
-/// The frame's own axes are pinned deterministically: `z` is the plane
-/// normal, `x` is camera0's own `x` projected into the plane, `y = z × x`.
-/// Seeding from camera0 keeps the bird's-eye view in roughly the orientation
-/// camera0 sees, so the gallery asset does not flip or spin when the estimate
-/// shifts slightly.
+/// The library's frame of the plane, moved to where camera0's optical axis pierces the plane,
+/// so that a grid about the origin is centred on what camera0 looks at.
 fn plane_shift(pose0: &Pose3, plane: &TargetPlane) -> Pose3 {
-    let ez = plane.n.normalize();
-    let seed = Vec3f::new(1.0, 0.0, 0.0);
-    let ex = (seed - ez * seed.dot(&ez)).normalize();
-    let ey = ez.cross(&ex);
-    // Origin: where camera0's optical axis pierces the plane, so the grid
-    // stays centred on what camera0 is actually looking at.
-    let origin = Vec3f::new(0.0, 0.0, plane.axis_standoff());
-    let rot = Rotation3::from_matrix_unchecked(Matrix3::from_columns(&[ex, ey, ez]));
-    let cam0_from_plane = Pose3::from_parts(
-        Translation3::from(origin),
-        UnitQuaternion::from_rotation_matrix(&rot),
-    );
-    pose0.inverse() * cam0_from_plane
+    let cam0_from_plane = Plane3 {
+        n: plane.n,
+        d: -plane.d,
+    }
+    .reference_from_plane();
+    let pierced = cam0_from_plane.inverse() * Point3f::new(0.0, 0.0, plane.axis_standoff());
+    pose0.inverse() * cam0_from_plane * Pose3::translation(pierced.x, pierced.y, 0.0)
 }
 
 /// `(standoff_mm, axis_gap_mm)`: the z-coordinate (along camera0's own axis,
@@ -568,17 +550,11 @@ fn estimate_target_plane(
         let shift = plane_shift(&cams[0].1, &plane);
         let shifted: Vec<(CameraModel, Pose3)> =
             cams.iter().map(|(c, p)| (*c, p * shift)).collect();
-        let grid = footprint_grid(
-            &shifted[0].0,
-            &shifted[0].1,
-            raws[0].width(),
-            raws[0].height(),
-            grid_w,
-        )?;
-        let (rect, masks) = rectify_all(&shifted, raws, &grid)?;
+        let grid = footprint_grid(&shifted[0], &raws[0], grid_w)?;
+        let views = mosaic(&shifted, raws, &grid, UNCOVERED_FILL)?.views;
 
         let (corrs, tracked, shift_p50) =
-            collect_correspondences(&shifted, &grid, &rect, &masks, window, search);
+            collect_correspondences(&shifted, &grid, &views, window, search);
         if corrs.len() < MIN_INLIERS {
             bail!(
                 "round {}: only {} of {tracked} lattice windows tracked between the two \
@@ -657,10 +633,8 @@ fn sweep_tilt(
             let shift = plane_shift(&cams[0].1, &candidate);
             let shifted: Vec<(CameraModel, Pose3)> =
                 cams.iter().map(|(c, p)| (*c, p * shift)).collect();
-            let Ok((rect, masks)) = rectify_all(&shifted, raws, &grid) else {
-                continue;
-            };
-            let (score, failed) = sweep_score(&grid, &rect, &masks);
+            let views = mosaic(&shifted, raws, &grid, UNCOVERED_FILL)?.views;
+            let (score, failed) = sweep_score(&grid, &views);
             untracked += failed;
             let Some(score) = score else {
                 continue;
@@ -711,7 +685,7 @@ fn found_inside(d: &Displacement) -> bool {
 /// Median, not mean: a window that lands on the target's blank border tracks
 /// badly no matter how right the plane is, and should not drag a good
 /// candidate down.
-fn sweep_score(grid: &PlaneGrid, rect: &[Image<u8>], masks: &[Vec<u8>]) -> (Option<f32>, usize) {
+fn sweep_score(grid: &PlaneGrid, views: &[MosaicView<u8>]) -> (Option<f32>, usize) {
     let half = 0.5 * SWEEP_WINDOW_PX;
     let mut scores = Vec::with_capacity(9);
     let mut failed = 0usize;
@@ -719,8 +693,8 @@ fn sweep_score(grid: &PlaneGrid, rect: &[Image<u8>], masks: &[Vec<u8>]) -> (Opti
         for gx in 1..4 {
             let cx = gx as f32 * grid.w as f32 / 4.0;
             let cy = gy as f32 * grid.h as f32 / 4.0;
-            if !window_covered(grid, &masks[0], cx, cy, half)
-                || !window_covered(grid, &masks[1], cx, cy, half)
+            if !window_covered(grid, views[0].mask.data(), cx, cy, half)
+                || !window_covered(grid, views[1].mask.data(), cx, cy, half)
             {
                 continue;
             }
@@ -737,7 +711,7 @@ fn sweep_score(grid: &PlaneGrid, rect: &[Image<u8>], masks: &[Vec<u8>]) -> (Opti
                 refine: Refine::None,
                 min_score: None,
             };
-            let found = displacement(rect[0].as_view(), rect[1].as_view(), &cfg);
+            let found = displacement(&views[0].image, &views[1].image, &cfg);
             match found.ok().filter(found_inside).and_then(|d| d.score) {
                 Some(score) => scores.push(score),
                 None => failed += 1,
@@ -751,7 +725,7 @@ fn sweep_score(grid: &PlaneGrid, rect: &[Image<u8>], masks: &[Vec<u8>]) -> (Opti
     (Some(scores[scores.len() / 2]), failed)
 }
 
-/// Tracks a lattice of windows from `rect[0]` into `rect[1]` and turns each
+/// Tracks a lattice of windows from the first view into the second and turns each
 /// accepted match into a [`RayCorr`].
 ///
 /// Returns `(correspondences, windows_attempted, median_tracked_shift_px)`.
@@ -760,8 +734,7 @@ fn sweep_score(grid: &PlaneGrid, rect: &[Image<u8>], masks: &[Vec<u8>]) -> (Opti
 fn collect_correspondences(
     shifted: &[(CameraModel, Pose3)],
     grid: &PlaneGrid,
-    rect: &[Image<u8>],
-    masks: &[Vec<u8>],
+    views: &[MosaicView<u8>],
     window: f32,
     search: i32,
 ) -> (Vec<RayCorr>, usize, f32) {
@@ -788,8 +761,8 @@ fn collect_correspondences(
             // Both cameras must actually cover the window; a window half
             // outside camera0's footprint is mostly `UNCOVERED_FILL` and
             // would correlate against the fill, not the target.
-            if !window_covered(grid, &masks[0], cx, cy, half)
-                || !window_covered(grid, &masks[1], cx, cy, half)
+            if !window_covered(grid, views[0].mask.data(), cx, cy, half)
+                || !window_covered(grid, views[1].mask.data(), cx, cy, half)
             {
                 continue;
             }
@@ -806,7 +779,7 @@ fn collect_correspondences(
                 refine: Refine::LucasKanade { iters: 5 },
                 min_score: Some(MIN_WINDOW_SCORE),
             };
-            let Ok(d) = displacement(rect[0].as_view(), rect[1].as_view(), &cfg) else {
+            let Ok(d) = displacement(&views[0].image, &views[1].image, &cfg) else {
                 continue;
             };
             let Some(shift) = d.shift.filter(|_| found_inside(&d)) else {
@@ -977,199 +950,22 @@ fn reprojection_px(c: &RayCorr, r: &Matrix3<f64>, t: &Vector3<f64>, v: &Vector3<
 /// job is to make a threshold and a printed residual legible.
 const FOCAL1_PX: f64 = 21343.4;
 
-// ── Grid and rectification ─────────────────────────────────────────────
+// ── Grid ───────────────────────────────────────────────────────────────
 
-/// A [`PlaneGrid`] covering camera0's own footprint on the plane (`pose`'s
-/// `z = 0`), plus [`FOOTPRINT_MARGIN`].
-///
-/// The footprint is the quadrilateral camera0's four image corners cut out of
-/// the plane, not a `standoff × cx/fx` half-width: once the plane is tilted
-/// (and on this dataset it is, substantially), that rectangle-around-the-axis
-/// shortcut is wrong on both extent and centre.
-fn footprint_grid(
-    camera: &CameraModel,
-    pose: &Pose3,
-    img_w: usize,
-    img_h: usize,
-    target_w: usize,
-) -> Result<PlaneGrid> {
-    let inv = pose.inverse(); // plane-from-camera
-    let c = inv * Point3f::origin();
-    let (mut min_x, mut min_y) = (f32::MAX, f32::MAX);
-    let (mut max_x, mut max_y) = (f32::MIN, f32::MIN);
-    let corners = [
-        (0.0, 0.0),
-        (img_w as f32 - 1.0, 0.0),
-        (0.0, img_h as f32 - 1.0),
-        (img_w as f32 - 1.0, img_h as f32 - 1.0),
-    ];
-    for (px, py) in corners {
-        let nrm = undistort_pixel(camera, Point2f::new(px, py));
-        if !nrm.x.is_finite() {
-            bail!("the lens model cannot place the camera's corner pixel");
-        }
-        let dir = inv.rotation * Vec3f::new(nrm.x, nrm.y, 1.0);
-        if dir.z.abs() < 1e-6 {
-            bail!("camera corner ray is parallel to the estimated target plane");
-        }
-        let s = -c.z / dir.z;
-        if s <= 0.0 {
-            bail!("camera corner ray meets the estimated target plane behind the camera");
-        }
-        let p = c + dir * s;
-        min_x = min_x.min(p.x);
-        max_x = max_x.max(p.x);
-        min_y = min_y.min(p.y);
-        max_y = max_y.max(p.y);
-    }
-
-    let (cx, cy) = (0.5 * (min_x + max_x), 0.5 * (min_y + max_y));
-    let half_x = 0.5 * (max_x - min_x) * FOOTPRINT_MARGIN;
-    let half_y = 0.5 * (max_y - min_y) * FOOTPRINT_MARGIN;
-    let mm_per_px = (2.0 * half_x) / target_w as f32;
-    if !mm_per_px.is_finite() || mm_per_px <= 0.0 {
-        bail!("degenerate footprint on the estimated target plane");
-    }
-    let h = ((2.0 * half_y) / mm_per_px).round().max(1.0) as usize;
+/// The [`PlaneGrid`] covering camera0's own footprint on the plane (`z = 0` of its pose), plus
+/// [`FOOTPRINT_MARGIN`].
+fn footprint_grid(cam0: &(CameraModel, Pose3), raw: &Image<u8>, w: usize) -> Result<PlaneGrid> {
+    let size = (raw.width(), raw.height());
+    let grid = PlaneGrid::covering(&[*cam0], &[size], FOOTPRINT_MARGIN, w)?;
     // A plane so oblique that the footprint quadrilateral runs away would
     // produce a grid of absurd height; fail loudly rather than allocate it.
-    if h > 4 * target_w {
+    if grid.h > 4 * w {
         bail!(
             "footprint aspect {:.1} is implausible — the estimated plane is nearly edge-on to camera0",
-            h as f32 / target_w as f32
+            grid.h as f32 / w as f32
         );
     }
-    Ok(PlaneGrid {
-        origin_mm: Point2f::new(cx - half_x, cy - half_y),
-        mm_per_px,
-        w: target_w,
-        h,
-    })
-}
-
-/// One rectified view per camera, each with its own validity mask (255 =
-/// this camera covers that grid pixel).
-type Rectified = (Vec<Image<u8>>, Vec<Vec<u8>>);
-
-/// Rectifies every camera onto `grid`, returning the images and their
-/// validity masks.
-fn rectify_all(
-    shifted: &[(CameraModel, Pose3)],
-    raws: &[Image<u8>],
-    grid: &PlaneGrid,
-) -> Result<Rectified> {
-    let mut rectified = Vec::with_capacity(shifted.len());
-    let mut masks = Vec::with_capacity(shifted.len());
-    for ((camera, pose), raw) in shifted.iter().zip(raws) {
-        let map: Map = plane_grid_map(camera, pose, grid);
-        let mut dst = vec![UNCOVERED_FILL; grid.w * grid.h];
-        let mut mask = vec![0u8; grid.w * grid.h];
-        map.apply_with_mask(
-            raw.as_view(),
-            &mut dst,
-            &mut mask,
-            Interp::Bilinear,
-            BorderMode::Constant(UNCOVERED_FILL),
-        )
-        .context("apply_with_mask")?;
-        rectified.push(Image::from_vec(grid.w, grid.h, dst).expect("valid image"));
-        masks.push(mask);
-    }
-    Ok((rectified, masks))
-}
-
-// ── Seam metric: ZNCC over the jointly-valid overlap ────────────────────
-
-/// Zero-mean normalized cross-correlation between two rectified views over
-/// the pixels both cover — `None` when the overlap is empty or one side is
-/// flat there (no contrast, so no correlation is defined).
-///
-/// This replaces an earlier `max − min` raw-intensity statistic that
-/// saturated on this hard-edged target and needed a paragraph of excuses; see
-/// this file's doc comment.
-fn overlap_zncc(
-    a: &Image<u8>,
-    b: &Image<u8>,
-    mask_a: &[u8],
-    mask_b: &[u8],
-) -> Option<(f32, usize)> {
-    let idx: Vec<usize> = (0..mask_a.len())
-        .filter(|&i| mask_a[i] == 255 && mask_b[i] == 255)
-        .collect();
-    if idx.len() < 2 {
-        return None;
-    }
-    let n = idx.len() as f64;
-    let (mut sa, mut sb) = (0.0f64, 0.0f64);
-    for &i in &idx {
-        sa += a.data()[i] as f64;
-        sb += b.data()[i] as f64;
-    }
-    let (ma, mb) = (sa / n, sb / n);
-    let (mut num, mut va, mut vb) = (0.0f64, 0.0f64, 0.0f64);
-    for &i in &idx {
-        let da = a.data()[i] as f64 - ma;
-        let db = b.data()[i] as f64 - mb;
-        num += da * db;
-        va += da * da;
-        vb += db * db;
-    }
-    let denom = (va * vb).sqrt();
-    if denom <= 0.0 {
-        return None;
-    }
-    Some(((num / denom) as f32, idx.len()))
-}
-
-// ── Compositing: nearest-camera-centre priority, no blending ─────────────
-//
-// Intentionally duplicated from `tests/mosaic.rs` rather than shared — see
-// this file's own doc comment. Kept in lock-step: any change to the rule
-// here should be mirrored there (and vice versa).
-
-fn composite_nearest_camera(
-    g: &PlaneGrid,
-    cams: &[(CameraModel, Pose3)],
-    rectified: &[Image<u8>],
-    masks: &[Vec<u8>],
-) -> (Image<u8>, Vec<u8>) {
-    let n = g.w * g.h;
-    let mut out = vec![UNCOVERED_FILL; n];
-    let mut source_id = vec![255u8; n];
-
-    for gy in 0..g.h {
-        let y_mm = g.origin_mm.y + gy as f32 * g.mm_per_px;
-        for gx in 0..g.w {
-            let i = gy * g.w + gx;
-            let x_mm = g.origin_mm.x + gx as f32 * g.mm_per_px;
-            let p_ref = Point3f::new(x_mm, y_mm, 0.0);
-
-            let mut best: Option<(f32, usize)> = None;
-            for (c, (camera, pose)) in cams.iter().enumerate() {
-                if masks[c][i] != 255 {
-                    continue;
-                }
-                let p_cam = pose * p_ref;
-                let normalized = Point2f::new(p_cam.x / p_cam.z, p_cam.y / p_cam.z);
-                let px = distort_pixel(camera, normalized);
-                let pp = Point2f::new(camera.intrinsics.cx, camera.intrinsics.cy);
-                let d = (px - pp).norm();
-                if best.is_none_or(|(bd, _)| d < bd) {
-                    best = Some((d, c));
-                }
-            }
-
-            if let Some((_, c)) = best {
-                out[i] = rectified[c].data()[i];
-                source_id[i] = c as u8;
-            }
-        }
-    }
-
-    (
-        Image::from_vec(g.w, g.h, out).expect("valid image"),
-        source_id,
-    )
+    Ok(grid)
 }
 
 // ── I/O ────────────────────────────────────────────────────────────────
