@@ -243,16 +243,34 @@ fn flat(i: &Raster, f: &Frame) -> Reading {
     }))
 }
 /// A grid of half pixels on the plane, `W` by `W`, about the camera's axis.
+const GRID: PlaneGrid = PlaneGrid {
+    origin_mm: Point2f::new(-80.0, -80.0),
+    mm_per_px: 4.0,
+    w: W,
+    h: W,
+};
 fn birds_eye(i: &Raster, f: &Frame) -> Reading {
-    let grid = PlaneGrid {
-        origin_mm: Point2f::new(-80.0, -80.0),
-        mm_per_px: 4.0,
-        w: W,
-        h: W,
-    };
-    read(i, f, &plane_grid_map(&over(f), &facing(), &grid), |x, y| {
+    read(i, f, &plane_grid_map(&over(f), &facing(), &GRID), |x, y| {
         (38.0 + 0.5 * x, 34.0 + 0.5 * y)
     })
+}
+
+/// The same grid from [`mosaic`], with one camera.
+fn one_view(i: &Raster, f: &Frame) -> Reading {
+    let cameras = [(over(f), facing())];
+    let (values, seen) = on_any_depth!(i, |v| {
+        let out = mosaic(&cameras, &[v], &GRID, Default::default()).expect("a mosaic");
+        let values: Vec<f32> = out.image.data().iter().map(|v| v.to_f32()).collect();
+        (values, out.source)
+    });
+    Reading::of(
+        (values.iter().zip(seen.data()).enumerate())
+            .filter(|(_, (_, source))| **source == 0)
+            .map(|(k, (&v, _))| {
+                let at = f.at(38.0 + 0.5 * (k % W) as f32, 34.0 + 0.5 * (k / W) as f32);
+                Feature::at(at).with(Unit::Level, v)
+            }),
+    )
 }
 
 /// A source position is rounded about four times, and the levels read there move with it.
@@ -261,6 +279,7 @@ pub const IMAGES: &[OnImage] = &[
     //       operator                     scene     reach run        shift     scale  turn      gain   offset   depth  stride tiny   poison
     OnImage("metric::undistort_map",      &TEXTURE, 18, flat,        [Ulps(4), DRAWN, Ulps(4), Exact, Ulps(2), Exact, Exact, Exact, BLENDED]),
     OnImage("metric::plane_grid_map",     &TEXTURE, 18, birds_eye,   [Ulps(4), DRAWN, AXES,     Exact, Ulps(2), WHOLE, Exact, Exact, BLENDED]),
+    OnImage("metric::mosaic",             &TEXTURE, 18, one_view,    [Ulps(4), DRAWN, AXES,     Exact, Ulps(2), WHOLE, Exact, Exact, BLENDED]),
 ];
 const DRAWN: Claim = No("it reads pixels, and the scene is drawn anew at each size");
 const AXES: Claim = No("the grid has the plane's axes, which a turned image does not turn");
@@ -272,6 +291,14 @@ pub const NOT_IN_A_TABLE: &[(&str, &str)] = &[
     (
         "metric::ray_plane_intersect",
         "a formula in millimetres: `a_ray_meets_the_plane_at_any_unit`",
+    ),
+    (
+        "metric::fit_line_on_plane",
+        "a fit to the points of `metric::pixel_to_plane`: `accuracy/on_plane.rs`",
+    ),
+    (
+        "metric::fit_circle_on_plane",
+        "a fit to the points of `metric::pixel_to_plane`: `accuracy/on_plane.rs`",
     ),
     (
         "metric::pose_from_matrix",

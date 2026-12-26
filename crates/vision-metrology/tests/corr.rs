@@ -8,7 +8,7 @@ use nalgebra::Vector2;
 use vision_metrology::corr::{
     CorrConfig, CorrMatch, CorrMetric, CorrPixel, CorrSearchTuning, CorrTemplate,
     CorrTemplateConfig, CorrTemplateTuning, Displacement, DisplacementConfig, DisplacementStatus,
-    Refine, displacement, find, find_topk,
+    Refine, displacement, find, find_topk, masked_zncc,
 };
 use vision_metrology::{Error, Image, ImageView, Point2f, Rect2f};
 use vm_primitives::wrap_angle;
@@ -1052,4 +1052,56 @@ fn a_sharp_edge_does_not_fix_a_position() {
         wrong[1] += usize::from(m.fixed && far(m.position - Point2f::new(47.5, 47.5)));
     }
     assert!(wrong[0] <= 1 && wrong[1] <= 1, "{wrong:?} of 60 are fixed");
+}
+
+/// `b` is `gain · a + offset` with noise of `s` grey levels, so the correlation is
+/// `gain · d / hypot(gain · d, s)`, where `d` is the deviation of `a`. Nothing outside the masks
+/// may count.
+#[test]
+fn masked_zncc_is_the_correlation_under_the_masks() {
+    let size = 200;
+    let a = Image::from_fn(size, size, |x, y| 40.0 * normal(x, y, 1));
+    // The masks have 100 columns and 160 rows in common.
+    let on_a = Image::from_fn(size, size, |x, _| if x < 150 { 255 } else { 0u8 });
+    let on_b = Image::from_fn(size, size, |x, y| u8::from(x >= 50 && y < 160));
+    let compare = |b: &Image<f32>| {
+        let got = masked_zncc(&a, b, Some(&on_a.as_view()), Some(&on_b.as_view()));
+        let got = got.expect("one size");
+        assert_eq!(got.pixels, 100 * 160);
+        got.zncc
+    };
+    for (gain, offset, s) in [
+        (1.0, 0.0, 0.0),
+        (0.2, 900.0, 0.0),
+        (-3.0, 5.0, 0.0),
+        (1.0, 0.0, 40.0),
+        (0.5, -70.0, 60.0),
+        (0.0, 0.0, 10.0),
+    ] {
+        let b = Image::from_fn(size, size, |x, y| {
+            if on_a.data()[y * size + x] == 0 || on_b.data()[y * size + x] == 0 {
+                return 1e4 * normal(x, y, 3);
+            }
+            gain * a.data()[y * size + x] + offset + s * normal(x, y, 2)
+        });
+        let want = f64::from(gain * 40.0) / f64::from((gain * 40.0).hypot(s));
+        let got = compare(&b).expect("contrast");
+        // 16000 pixels leave 1 / √16000 = 0.008 on a correlation of 0.
+        let within = if s == 0.0 { 1e-6 } else { 0.03 };
+        assert!(
+            (got - want).abs() < within,
+            "{gain}, {offset}, {s}: {got} != {want}"
+        );
+    }
+    // 0.1 is no sum of powers of two, so a mean of it is rounded.
+    assert_eq!(compare(&Image::new_fill(size, size, 0.1)), None);
+
+    let small = Image::<f32>::zeros(size, size - 1);
+    assert!(matches!(
+        masked_zncc(&a, &small, None, None),
+        Err(Error::SizeMismatch { .. })
+    ));
+    let nothing = Image::zeros(size, size);
+    let none = masked_zncc(&a, &a, Some(&nothing.as_view()), None).expect("one size");
+    assert_eq!((none.pixels, none.zncc), (0, None));
 }

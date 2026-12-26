@@ -245,7 +245,7 @@ not distributed.
 | [bead](evidence/bead.md) | Bead tracking: accuracy, ends, convergence, concrete cracks |
 | [edge-tracker](evidence/edge-tracker.md) | Single-edge tracking on open and closed curves |
 | [curve](evidence/curve.md) | Curve length, frames, projection, offsets |
-| [pose-and-rig](evidence/pose-and-rig.md) | Pose from point pairs, planar rigs |
+| [pose-and-rig](evidence/pose-and-rig.md) | Mosaics, pose from point pairs, planar rigs |
 | [registration](evidence/registration.md) | Masked translation and similarity |
 | [correlation](evidence/correlation.md) | Template search by correlation: recall over size, blur and rotation |
 | [matching](evidence/matching.md) | Matching and measuring can ends |

@@ -16,12 +16,13 @@ const AHEAD: [[f64; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
 
 /// A mosaic of two flat 320×240 images under two cameras 160 mm apart, `z` mm from the plane.
 fn mosaic(f: f64, k1: f64, z: f64, grid: Value) -> Result<MosaicResponse, String> {
-    mosaic_of((320, 240), f, k1, AHEAD, z, grid)
+    mosaic_of((320, 240), 80.0, f, k1, AHEAD, z, grid)
 }
 
-/// The same for images of `w`×`h` and cameras turned by `r`.
+/// The same for images of `w`×`h` and cameras turned by `r`, `apart` mm to either side.
 fn mosaic_of(
     (w, h): (u32, u32),
+    apart: f64,
     f: f64,
     k1: f64,
     r: [[f64; 3]; 3],
@@ -39,7 +40,7 @@ fn mosaic_of(
     };
     let doc = json!({
         "intrinsic": {"camera0": intrinsic, "camera1": intrinsic},
-        "extrinsic": {"camera0": extrinsic(80.0), "camera1": extrinsic(-80.0)},
+        "extrinsic": {"camera0": extrinsic(apart), "camera1": extrinsic(-apart)},
     });
     let calibration = calibrate(state, doc.to_string().into_bytes());
     let mut png = Vec::new();
@@ -84,7 +85,8 @@ fn a_lens_that_sees_no_image_border_gets_a_mosaic() {
 #[test]
 fn the_fitted_grid_holds_all_that_a_wide_lens_sees() {
     for k1 in [-0.15_f64, -0.2, -0.25] {
-        let m = mosaic_of((1280, 1024), 600.0, k1, AHEAD, 500.0, json!({})).expect("a fitted grid");
+        let m = mosaic_of((1280, 1024), 80.0, 600.0, k1, AHEAD, 500.0, json!({}))
+            .expect("a fitted grid");
         let camera = CameraModel {
             intrinsics: PinholeIntrinsics {
                 fx: 600.0,
@@ -130,10 +132,20 @@ fn a_view_across_the_horizon_is_fitted_by_its_border() {
         [sr, cr * ct, -cr * st],
         [0.0, st, ct],
     ];
-    let m = mosaic_of((320, 240), 150.0, 0.0, turn, 500.0, json!({})).expect("a fitted grid");
+    let m = mosaic_of((320, 240), 80.0, 150.0, 0.0, turn, 500.0, json!({})).expect("a fitted grid");
     let span = f64::from(m.mm_per_px) * m.width as f64;
     // 8.808 m from the image borders, margin included; 40×40 samples over the images give 712 m.
     assert!((8_800.0..8_815.0).contains(&span), "{span} mm");
+}
+
+/// As in the browser server. An image of one column sees a line, which has no grid.
+#[test]
+fn a_fitted_grid_is_at_most_2000_px_high() {
+    let fit = |size| mosaic_of(size, 0.0, 450.0, 0.0, AHEAD, 500.0, json!({}));
+    let m = fit((40, 400)).expect("a fitted grid");
+    assert_eq!((m.width, m.height), (800, 2000));
+    let error = fit((1, 240)).expect_err("a line");
+    assert!(error.contains("pass a full grid"), "{error}");
 }
 
 #[test]

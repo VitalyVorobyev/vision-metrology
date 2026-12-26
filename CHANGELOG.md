@@ -19,6 +19,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   deviation on real parts, and the size of the defects that are found. The lab README has a screenshot.
 - **Lengths and heights on real images**, against flat targets, in [the evidence](docs/evidence/physical.md): a flat board seen
   by two cameras, and a laser stripe seen by six. A test runs locate, measure, convert to millimetres and decide on two real crops.
+- **A line or a circle in millimetres from its fit in the image:** `metric::fit_line_on_plane` and
+  `fit_circle_on_plane` map the edge points that the pixel fit used and fit them again on the plane. The settings
+  stay in pixels. Also in Python.
+- **`metric::mosaic` draws several calibrated cameras on one grid**, each pixel from the camera that reads it nearest
+  to its principal point, and says which one. `PlaneGrid::covering` finds the grid,
+  `Plane3::reference_from_plane` is the pose of a plane's own frame, and `corr::masked_zncc` says how well two views agree.
+  Also in Python.
+- **`Measured::with_allowance`** adds in quadrature, before `Tolerance::check`, what the standard deviation does not
+  hold. Also in Python.
 - The [performance guide](docs/performance.md) starts with the accuracy in ordinary conditions.
 
 ### Changed
@@ -36,6 +45,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`InspectConfig::min_images` is 10 by default, up from 3**, in Rust and Python. The spread of a few images is
   often far too small by chance: with the default limits, 4.9% of the pixels of a good part were marked after
   3 images and 1.0% after 5. After 10 it is 0.10%. `Inspection::judged` counts the pixels that were judged.
+- Lab: both apps take the mosaic, the fit on a plane and the verdict with an allowance from the library. Results stay
+  the same.
+- Lab: the browser server answers 422 for a mosaic of more than 255 cameras, for a grid origin that is not finite, and
+  for images that see only a line of the plane. A grid that it fits itself is at most 2000 px high, as in the desktop app.
 - Lab: the backend needs Python 3.11 or newer, which the fixed versions of Pillow need. The
   `vision-metrology` wheel still runs on 3.10.
 - The [bead guide](docs/bead.md) is shorter. How the tracker works is on the

@@ -64,13 +64,77 @@ for a point beyond it, the maps below leave it empty, and a pixel that no direct
 the fold reaches has no position. If that happens inside your image, the calibration does not cover the
 whole field: calibrate again with targets near the border.
 
-**Convert points, then fit.** A circle seen at an angle is an ellipse in the image, and its
-centre is not the image of the circle's centre. Measure edge points in pixels, convert each
-one, and fit in millimetres. [Dimensions and tolerances](dimensions.md) goes on from there.
-
 **The plane must be the surface you measure.** On a part of height `h`, measured with a
 plane at its base, distances come out too long by about `h / Z`, where `Z` is the distance
 from the camera to the base. For a part 5 mm high seen from 400 mm that is about 1.3%.
+
+## A line or a circle in millimetres
+
+**Convert points, then fit.** A circle seen at an angle is an ellipse in the image, and its
+centre is not the image of the circle's centre. `fit_circle_on_plane` and `fit_line_on_plane` take the
+edge points and the fit in pixels, map the points that this fit used, and fit them again on the plane.
+
+```rust
+use vision_metrology::fit::{FitConfig, RobustLoss, fit_circle};
+use vision_metrology::metric::{
+    CameraModel, PinholeIntrinsics, Plane3, Pose3, fit_circle_on_plane, plane_to_pixel,
+};
+use vision_metrology::{Point2f, Vec3f};
+
+let camera = CameraModel {
+    intrinsics: PinholeIntrinsics { fx: 1500.0, fy: 1500.0, cx: 640.0, cy: 480.0, skew: 0.0 },
+    ..Default::default()
+};
+// A plane 400 mm away, tilted by 40°, with a hole of 30 mm radius.
+let pose = Pose3::new(Vec3f::new(0.0, 0.0, 400.0), Vec3f::new(0.7, 0.0, 0.0));
+let rim: Vec<Point2f> = (0..36)
+    .map(|i| {
+        let (sin, cos) = (i as f32 * 10f32.to_radians()).sin_cos();
+        let mm = Point2f::new(12.0 + 30.0 * cos, 30.0 * sin);
+        plane_to_pixel(&camera, &pose, mm).expect("in view")
+    })
+    .collect();
+
+// No loss in the image, where the rim is an ellipse. The loss is 0.5 px, on the plane too.
+let in_image = fit_circle(&rim, &FitConfig::default())?;
+let cfg = FitConfig { loss: RobustLoss::Tukey { c: 0.5 }, ..FitConfig::default() };
+let hole = fit_circle_on_plane(&camera, &pose, &Plane3::xy(), &rim, &in_image, &cfg)?;
+assert!((hole.model.radius - 30.0).abs() < 1e-3);
+assert!((hole.model.center - Point2f::new(12.0, 0.0)).norm() < 1e-3);
+# Ok::<(), vision_metrology::Error>(())
+```
+
+```python
+import numpy as np
+import vision_metrology as vm
+
+camera = vm.CameraModel(vm.PinholeIntrinsics(1500, 1500, 640, 480))
+c, s = np.cos(0.7), np.sin(0.7)
+pose = np.array([[1, 0, 0, 0], [0, c, -s, 0], [0, s, c, 400], [0, 0, 0, 1.0]])  # tilted by 40°
+
+t = np.linspace(0, 2 * np.pi, 36, endpoint=False)
+mm = np.stack([12 + 30 * np.cos(t), 30 * np.sin(t)], axis=1)
+rim = vm.plane_to_pixel(camera, pose, mm)  # the edge points, in pixels
+
+in_image = vm.fit_circle(rim)
+tukey = vm.FitConfig(loss="tukey", loss_scale=0.5)
+hole = vm.fit_circle_on_plane(camera, pose, vm.Plane3.xy(), rim, in_image, tukey)
+print(round(hole.r, 3), round(in_image.r / 1500 * 400, 1))  # 30.0 26.6: the ellipse in the image misleads
+```
+
+- **The settings are in pixels**, and are converted with the size of a pixel on the plane. The result is in millimetres.
+- **A robust loss in the image can drop good points** where the view is tilted or the lens bends an edge: the shape
+  is not a circle or a line there. Then use it on the plane only, as here.
+- **The covariance is that of the fit on the plane**, from the residuals there. Nothing is carried over from
+  the pixels. Equal noise in pixels is unequal on a tilted plane, so it is
+  [approximate](evidence/dimensions.md#a-tilted-plane). An error of the calibration or of the plane is not in it.
+- **On real images `sigma` can be far too small**: for the pitch of a printed board it was
+  [0.19 of the scatter](evidence/physical.md#table-set-lengths) of the same distance over repeated images. Add an
+  [allowance](dimensions.md#what-the-standard-deviation-covers) before you check a tolerance.
+- **Do not measure at a grazing view.** From about 80° of tilt the rays of many points can miss the plane, and a fit
+  through the few that are left can be far off and still say `Converged`: compare `n_used` with the number of points.
+
+[Dimensions and tolerances](dimensions.md) goes on from there.
 
 ## A traced curve in millimetres
 
@@ -135,7 +199,9 @@ or a plane with a non-finite value, a zero focal length or a zero normal.
 
 For `Plane3::xy()`, the plane `z = 0`, the result is the reference frame's own `(x, y)`. For
 any other plane the axes lie in that plane, with the origin at its point nearest to the
-reference origin. Distances are right either way.
+reference origin. Distances are right either way. `Plane3::reference_from_plane` is the pose of these
+axes. `plane_to_pixel` and the maps below know only `z = 0`: give them
+`pose * plane.reference_from_plane()` to use another plane.
 
 ## Rectify an image
 
@@ -172,6 +238,69 @@ lies at `origin_mm + mm_per_px * (c, r)`.
 Measure in the original image and convert the points. A rectified image has been
 interpolated, which blurs edges unevenly; it is for display, for mosaics, and for matching a
 part whose perspective changes across the view.
+
+## Several cameras on one plane
+
+`mosaic` draws the images of several calibrated cameras on one grid. `PlaneGrid::covering` finds the grid.
+
+```rust
+use vision_metrology::Image;
+use vision_metrology::corr::masked_zncc;
+use vision_metrology::metric::{CameraModel, PinholeIntrinsics, PlaneGrid, Pose3, mosaic};
+
+let camera = CameraModel {
+    intrinsics: PinholeIntrinsics { fx: 800.0, fy: 800.0, cx: 319.5, cy: 239.5, skew: 0.0 },
+    ..Default::default()
+};
+// Two cameras 200 mm apart and 400 mm above the plane. Each sees 320 × 240 mm of stripes.
+let cameras = [-100.0, 100.0].map(|x| (camera, Pose3::translation(-x, 0.0, 400.0)));
+let images = [-100.0, 100.0].map(|x| {
+    Image::from_fn(640, 480, |u, _| {
+        let mm = x + (u as f32 - 319.5) * 0.5;
+        (128.0 + 100.0 * (0.2 * mm).sin()) as u8
+    })
+});
+
+let grid = PlaneGrid::covering(&cameras, &[(640, 480); 2], 0.02, 1000)?;
+let table = mosaic(&cameras, &images, &grid, 0)?;
+// Left from camera 0, right from camera 1.
+assert_eq!(table.source.as_view().row(200)[100], 0);
+assert_eq!(table.source.as_view().row(200)[900], 1);
+
+// Do the two views agree where both see the plane?
+let (a, b) = (&table.views[0], &table.views[1]);
+let same = masked_zncc(&a.image, &b.image, Some(&a.mask.as_view()), Some(&b.mask.as_view()))?;
+assert!(same.zncc.expect("contrast") > 0.99);
+# Ok::<(), vision_metrology::Error>(())
+```
+
+```python
+import numpy as np
+import vision_metrology as vm
+
+camera = vm.CameraModel(vm.PinholeIntrinsics(800, 800, 319.5, 239.5))
+cameras, images = [], []
+for x in (-100, 100):  # two cameras, 200 mm apart
+    pose = np.eye(4)
+    pose[:3, 3] = [-x, 0, 400]
+    mm = x + (np.arange(640) - 319.5) * 0.5
+    stripes = (128 + 100 * np.sin(0.2 * mm)).astype(np.uint8)
+    cameras.append((camera, pose))
+    images.append(np.tile(stripes, (480, 1)))
+
+grid = vm.PlaneGrid.covering(cameras, [(640, 480)] * 2, margin=0.02, w=1000)
+table = vm.mosaic(cameras, images, grid)
+print(table.source[200, 100], table.source[200, 900])  # 0 1
+
+a, b = table.views
+print(vm.masked_zncc(a.image, b.image, a.mask, b.mask).zncc > 0.99)  # True
+```
+
+- **Each pixel comes from one camera**, the one that reads it closest to its own principal point. `source` names it, and is 255
+  where no camera sees the plane. Nothing is blended, so a difference in exposure shows as a seam.
+- **The plane must be the surface.** Off it, each camera shows a point at another place. The ZNCC of the
+  overlap is near 1 on the right plane and falls off it. A surface without texture has none.
+- **Check `grid.h` and `grid.mm_per_px`** where a camera looks along the plane: its footprint has no end.
 
 ## Load a calibration
 

@@ -14,7 +14,7 @@
 //! | Corner and angle of two lines | [`line_line_intersection`], [`line_line_angle`] |
 //! | Orientation of an edge | [`parallelism`], [`perpendicularity`] |
 //! | Diameter | [`diameter`] |
-//! | Pass or fail | [`Tolerance::check`] |
+//! | Pass or fail | [`Tolerance::check`], after [`Measured::with_allowance`] |
 //!
 //! # What the standard deviation says
 //! It is the random error of the points carried through the fit and the dimension, to first
@@ -69,7 +69,7 @@ pub use orientation::{Orientation, parallelism, perpendicularity};
 pub use tolerance::{Tolerance, Verdict};
 
 use nalgebra::Matrix2;
-use vm_primitives::{Circle2f, Ellipse2f, OrientedRect2f, Point2f, Slot2f};
+use vm_primitives::{Circle2f, Ellipse2f, Error, OrientedRect2f, Point2f, Slot2f};
 
 use crate::fit::Fit;
 
@@ -94,6 +94,24 @@ impl Measured {
             // `if` and not `max`, which would turn a NaN into a perfect 0.
             sigma: variance.map(|v| if v < 0.0 { 0.0 } else { v.sqrt() }),
         }
+    }
+
+    /// The same value with `allowance` added to its standard deviation, in quadrature.
+    ///
+    /// An allowance is one standard deviation of an error that `sigma` does not hold, such as the
+    /// light on an edge or the calibration, in the same units. Add it before
+    /// [`Tolerance::check`]. A value without a `sigma` stays without one.
+    ///
+    /// # Errors
+    /// [`Error::InvalidConfig`] for a negative or non-finite `allowance`.
+    pub fn with_allowance(self, allowance: f64) -> Result<Self, Error> {
+        if !(allowance.is_finite() && allowance >= 0.0) {
+            return Err(Error::InvalidConfig(
+                "an allowance must be finite and not negative",
+            ));
+        }
+        let sigma = self.sigma.map(|sigma| sigma.hypot(allowance));
+        Ok(Self { sigma, ..self })
     }
 }
 

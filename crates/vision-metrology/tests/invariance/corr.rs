@@ -138,6 +138,31 @@ fn translation(i: &Raster, f: &Frame) -> Reading {
     }
 }
 
+/// How well the image agrees with the one before it, about the content's centre.
+fn agreement(i: &Raster, f: &Frame) -> Reading {
+    let r = window(f, 14.0);
+    let on = vision_metrology::Image::from_fn(i.w, i.h, |x, y| {
+        let inside = |v: usize, from: f32, size: f32| (from..from + size).contains(&(v as f32));
+        u8::from(inside(x, r.x, r.width) && inside(y, r.y, r.height))
+    });
+    let (a, mask) = (before(i, f), on.as_view());
+    let got = match (&a.pixels, &i.pixels) {
+        (Pixels::U8(p), Pixels::U8(q)) => masked_zncc(a.view(p), i.view(q), Some(&mask), None),
+        (Pixels::U16(p), Pixels::U16(q)) => masked_zncc(a.view(p), i.view(q), Some(&mask), None),
+        (Pixels::F32(p), Pixels::F32(q)) => masked_zncc(a.view(p), i.view(q), Some(&mask), None),
+        _ => unreachable!("both have one type"),
+    };
+    match got {
+        Err(e) => Reading::refused(e),
+        Ok(m) => Reading::of(m.zncc.map(|v| {
+            let centre = Feature::at(f.at(CENTRE.0, CENTRE.1));
+            centre
+                .with(Unit::Plain, v)
+                .with(Unit::Plain, m.pixels as f64)
+        })),
+    }
+}
+
 /// The shift is the same to the bit, and placing it at the window rounds it once. The
 /// estimator stops at an update of 0.005 px, wherever its last step came from.
 #[rustfmt::skip]
@@ -147,8 +172,10 @@ pub const TABLE: &[OnImage] = &[
     OnImage("corr::displacement (peak)",           &TEXTURE, 18, |i, f| shift_of(i, f, Refine::None),                               [Ulps(1), FIXED, Ulps(1), Ulps(1), Ulps(1), U8_ONLY, Exact, Exact, U8_ONLY]),
     OnImage("corr::find",                          &TEXTURE, 18, |i, f| matches(i, f, None),                                        [Ulps(1), FIXED, Ulps(1), Ulps(1), Ulps(1), Exact,   Exact, Exact, Exact]),
     OnImage("corr::find_topk",                     &TEXTURE, 18, |i, f| matches(i, f, Some(1)),                                     [Ulps(1), FIXED, Ulps(1), Ulps(1), Ulps(1), Exact,   Exact, Exact, Exact]),
+    OnImage("corr::masked_zncc",                   &TEXTURE, 18, agreement,                                                         [Exact,   REDRAWN, Ulps(1), Ulps(1), Ulps(1), Exact,  Exact, Exact, Exact]),
     OnImage("corr::TranslationEstimator",          &TEXTURE, 18, translation,                                                       [WHOLE,   FIXED, Px(0.005), Ulps(1), Ulps(1), Exact,   Exact, Exact, Exact]),
 ];
+const REDRAWN: Claim = No("it reads pixels, and the scene is drawn anew at each size");
 const WHOLE: Claim = No("it registers whole images, so a larger one brings other evidence");
 
 #[test]

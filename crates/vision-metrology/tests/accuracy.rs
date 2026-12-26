@@ -101,6 +101,10 @@ mod objects;
 #[path = "accuracy/verdicts.rs"]
 mod verdicts;
 
+// Fits in millimetres on a tilted plane against the true shape and their own spread.
+#[path = "accuracy/on_plane.rs"]
+mod on_plane;
+
 // Coupled pairing's walls on the bead fixture's hard cases.
 #[path = "accuracy/bead_coupled.rs"]
 mod bead_coupled;
