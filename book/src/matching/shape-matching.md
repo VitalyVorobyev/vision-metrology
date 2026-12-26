@@ -6,7 +6,7 @@ and dramatic monotonic illumination changes.
 
 <figure>
   <img src="../assets/showcase-shape-matching.png" alt="Pads of a Raspberry Pi Pico 2 board, with a cross on the one that was missed" width="640" />
-  <figcaption>The cyan rectangle teaches one pad. A score cutoff of 0.65, chosen on this photo, finds 42 of the 43 labelled pads within 5 px, the taught one included, and nothing else. Green dots are the model at each pose, amber crosses the positions, and the rose cross is the pad that was missed.</figcaption>
+  <figcaption>The cyan rectangle teaches one pad. A score cutoff of 0.65, chosen on this photo, finds 42 of the 43 labelled pads within 5 px, the taught one included, and nothing else. Green dots are the model at each pose, amber crosses the positions, and the rose cross is the pad that was missed. The labels are approximate, so the places are checked to 2 px.</figcaption>
 </figure>
 
 ## Illumination-Invariant Direction Similarity

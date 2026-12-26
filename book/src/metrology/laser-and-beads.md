@@ -56,7 +56,7 @@ When inspecting an adhesive bead, solder seam, or weld trace along an expected n
 
 <figure>
   <img src="../assets/showcase-bead.png" alt="A concrete crack with its tracked walls and centreline" width="640" />
-  <figcaption>A concrete crack, turned by 90°, tracked from a prior up to 16 px off (dashed cyan). All of the centreline (green) lies on the hand-drawn mask of the crack (white), 1.1 px from its middle in the median. Of the 392 wall points, 57 lie outside the mask (rose), where another edge was taken. The mask is about twice as wide as the crack, so it cannot check the width.</figcaption>
+  <figcaption>A concrete crack, turned by 90°, tracked from a prior up to 16 px off (dashed cyan). All of the centreline (green) lies on the hand-drawn mask of the crack (white), 1.1 px from its middle in the median. Of the 392 wall points, 57 lie outside the mask (rose), where another edge was taken. The mask is about twice as wide as the crack, so it cannot check the width, and it checks the place to 4 px only.</figcaption>
 </figure>
 
 1. **Arc-length stationing (`spacing`):** resamples the `prior` polyline into stations spaced by

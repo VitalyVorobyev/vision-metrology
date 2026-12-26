@@ -15,14 +15,14 @@ is missing. Green is what the library found, and rose is what it missed or got w
 
 <table>
 <tr>
-<td width="33%"><img src="docs/assets/showcase-shape-matching.png" alt="Pads of a Raspberry Pi Pico 2 board, with a cross on the one that was missed"><br><strong>Shape matching:</strong> one pad taught (cyan), 42 of 43 found, none extra, with a score cutoff chosen on this photo</td>
+<td width="33%"><img src="docs/assets/showcase-shape-matching.png" alt="Pads of a Raspberry Pi Pico 2 board, with a cross on the one that was missed"><br><strong>Shape matching:</strong> one pad taught (cyan), 42 of 43 found, none extra, with a score cutoff chosen on this photo; places checked to 2 px</td>
 <td width="33%"><img src="docs/assets/showcase-calipers.png" alt="Two lengths between squares of a printed board"><br><strong>Lengths:</strong> 2.70 mm in the print reads 2.697 to 2.701 mm. The scale comes from the same print</td>
-<td width="33%"><img src="docs/assets/showcase-contours.png" alt="Traces of a circuit board outlined by fitted lines and arcs"><br><strong>Contours:</strong> 99% of the outlines read from the photo followed within 2 px, 3 false pieces, trace widths to 0.4 px (rms)</td>
+<td width="33%"><img src="docs/assets/showcase-contours.png" alt="Traces of a circuit board outlined by fitted lines and arcs"><br><strong>Contours:</strong> 99% of the outlines followed within 2 px, 3 false pieces, trace widths to 0.4 px (rms). An AI model read the outlines and widths from the photo</td>
 </tr>
 <tr>
-<td width="33%"><img src="docs/assets/showcase-lsd.png" alt="Seven straight edges of an Arduino Uno board, covered by segments except for some gaps"><br><strong>Line segments:</strong> 81% of seven straight edges covered, 0.2 px off on average</td>
-<td width="33%"><img src="docs/assets/showcase-blobs.png" alt="Holes of the pads of a circuit board in boxes, with six other regions"><br><strong>Blobs:</strong> chosen by area alone, 41 of 43 pad holes and 6 other regions (amber)</td>
-<td width="33%"><img src="docs/assets/showcase-bead.png" alt="A concrete crack with its tracked walls and centreline inside the outline of a mask"><br><strong>Bead tracking:</strong> all of the centreline lies on the hand-drawn mask of the crack (white), 1.1 px from its middle in the median</td>
+<td width="33%"><img src="docs/assets/showcase-lsd.png" alt="Seven straight edges of an Arduino Uno board, covered by segments except for some gaps"><br><strong>Line segments:</strong> 81% of seven straight edges covered, 0.2 px off on average, checked to 0.5 px</td>
+<td width="33%"><img src="docs/assets/showcase-blobs.png" alt="Holes of the pads of a circuit board in boxes, with six other regions"><br><strong>Blobs:</strong> chosen by area alone, 41 of 43 pad holes and 6 other regions (amber); places checked to 4 px</td>
+<td width="33%"><img src="docs/assets/showcase-bead.png" alt="A concrete crack with its tracked walls and centreline inside the outline of a mask"><br><strong>Bead tracking:</strong> all of the centreline lies on the hand-drawn mask of the crack (white), 1.1 px from its middle in the median, checked to 4 px</td>
 </tr>
 <tr>
 <td width="33%"><img src="docs/assets/showcase-registration.png" alt="Two frames and their difference before and after registration"><br><strong>Registration:</strong> a simulated shift recovered to 0.11 px</td>

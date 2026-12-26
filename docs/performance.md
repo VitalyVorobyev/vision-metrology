@@ -10,43 +10,47 @@ the headline numbers. The full tables, settings and failure analysis are in the
   or drawn by hand, so they test robustness, not subpixel accuracy. Reduced photographs are
   the exception: the shift between two reductions is known exactly.
 - **Timings** use one thread on an Apple M4 Pro in release mode. They depend on the image
-  and the settings, so each row names its scene. All were measured in one session on an
+  and the settings, so each row names its scene. They were measured on an
   otherwise idle machine, except the comparisons with libblur, and shape matching: other work ran beside
   it, which makes its times about 5% too long.
 
 ## What is proven
 
 - **Proven:** a number against truth that does not come from this library, on real images that chose no setting.
-- **Partly:** on real images, but the truth is approximate, the images chose a setting, or only a part of the task was checked.
+- **Partly:** on real images, but the truth is approximate, the second image was computed from the first, the images chose a setting,
+  or only a part of the task was checked.
 - **Not proven:** on simulated or drawn data only, or real images say otherwise.
+
+No task is fully proven.
 
 | Task | Verdict | Data | Result | What is missing |
 |---|---|---|---|---|
-| Find a textured patch again, to a fraction of a pixel | **Proven** | 96 patches of 16 public photographs, reduced so that the shift is known | [0.005 px](evidence/reduced-photographs.md#correlation-before-and-after) with the subpixel phase; 0.8% at another place | Two exposures of one scene, and scenes that repeat the patch |
-| Find a taught part | **Partly** | Private can ends in six folders; one circuit board | [256 of 256](evidence/matching.md#real-data-shape-matching) frames; [42 of 43 pads](evidence/pcb.md#pcb-examples) | Labelled poses, hidden parts, several boards |
+| Find a textured patch again, to a fraction of a pixel | **Partly** | 96 patches of 16 public photographs. The second image is computed from the same photo, so the shift is known | [0.005 px](evidence/reduced-photographs.md#correlation-before-and-after) with the subpixel phase; 0.8% at another place | Two exposures of one scene, and scenes that repeat the patch |
+| Find a taught part | **Partly** | Private can ends in six folders; one circuit board | [256 of 256](evidence/matching.md#real-data-shape-matching) frames; [42 of 43 pads](evidence/pcb.md#pcb-examples). Models of few points match in [wrong places](evidence/reduced-photographs.md#what-it-shows), at a median score of 0.98 | Labelled poses, hidden parts, several boards |
 | Measure a length in millimetres | **Partly** | 30 images of a printed board | [1.35 mm: 0.03 µm off](evidence/physical.md#table-set-lengths), spread 2.8 µm. A white square reads 7 µm too wide | A certified size: scale and truth are the same print. Edges above the plane |
 | Repeat a dimension on a real part | **Partly** | 35 private pressed parts under three lights | [0.11 to 0.21 px](evidence/repeatability.md) on 8 of 10 lengths, up to 0.77 px on the others | A part of certified size |
-| Trust the stated standard deviation | **Not proven** | The same parts; the printed board | [Too small for 6 of 12](evidence/repeatability.md#is-the-stated-sigma-right) dimensions, by up to 2.8 times. It is right for [independent noise](evidence/dimensions.md) | What all calipers read alike: [add an allowance](dimensions.md#what-the-standard-deviation-covers) |
-| Trace outlines as lines and arcs | **Partly** | A part of one photo, outlines read from it | [99% within 2 px](evidence/pcb.md#outlines-and-widths-of-traces), 68 right pieces and 3 false; widths 0.38 px rms | Other photos, solder joints, whether the pieces connect |
+| Trust the stated standard deviation | **Not proven** | The same parts; the printed board | [Too small for 6 of 12](evidence/repeatability.md#is-the-stated-sigma-right) dimensions, by up to 2.8 times, and [about 5 times](evidence/physical.md#table-set-lengths) on the board. It is right for [independent noise](evidence/dimensions.md) | What all calipers read alike: [add an allowance](dimensions.md#what-the-standard-deviation-covers) |
+| Trace outlines as lines and arcs | **Partly** | A part of one photo; an AI model, not a person, read the outlines and widths from it | [99% within 2 px](evidence/pcb.md#outlines-and-widths-of-traces), 68 right pieces and 3 false; widths 0.38 px rms, where two readings differ by 0.37 px | Labels by a person, other photos, solder joints, whether the pieces connect |
 | Find straight edges as segments | **Partly** | Seven edges of one photo | [81% covered](evidence/pcb.md#straight-edges), 0.21 px off | Ends, false segments, other photos |
-| Follow a bead or a crack | **Partly** | 8680 public cracks with hand-drawn masks | [85% of the calls](evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks) lock | The width, and a real bead of adhesive |
+| Follow a bead or a crack | **Partly** | 8680 public cracks with hand-drawn masks | [85% of the calls](evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks) lock. Of the others 91% still report good support, 0.5 or more | The width, and a real bead of adhesive |
 | Follow one edge | **Partly** | Straight and round edges on reduced photographs | [0.012 and 0.003 px](evidence/reduced-photographs.md#reduced-4-times-lens-noise-of-1-grey-level) with the phase | Wrong locks on real images |
 | Pick parts by blob analysis | **Not proven** | One photo, which chose the threshold and the area | [41 of 43 pad holes, 6 extra](evidence/pcb.md#pad-holes-as-blobs) | Labelled regions in uneven light, and parts that touch |
-| Find defective parts | **Partly** | 107 private parts | [AUC 0.099 higher](evidence/surface.md#good-and-defective-parts) than with one good part | Where the defect is |
-| Register two frames | **Partly** | Two private sequences; reduced photographs | [6 to 27%](evidence/registration.md#real-data-masked-translation) of the pairs accepted; [0.009 px](evidence/reduced-photographs.md#what-it-shows) on parts at low noise, and no result on 34% of the patches | A real motion that is known |
+| Find defective parts | **Partly** | 107 private parts | [Missed](evidence/surface.md#good-and-defective-parts) 1 to 15 of 28 defective parts of one product, by light, and 12 of 33 of the other; false alarms on 0 to 3 of 22 or 24 good ones. AUC 0.099 higher than with one good part | Where the defect is |
+| Register two frames | **Partly** | Two private sequences; reduced photographs | [6 to 27%](evidence/registration.md#real-data-masked-translation) of the pairs accepted; [0.009 px](evidence/reduced-photographs.md#what-it-shows) on parts at low noise, and no result on 34% of the patches. At a noise of 3 grey levels 43% of the answers on images of the eye are over 0.5 px off. With a background clipped to black or white, shifts of [drawn scenes](../CHANGELOG.md#unreleased) are good to about 0.04 px (rms) only | A real motion that is known |
 | Join cameras to a mosaic | **Partly** | One pair of cameras | [1 µm short](evidence/physical.md#table-set-heights-and-mosaic) over 1.35 mm across the seam | A plane whose height is known from elsewhere |
 | Read a height from a laser stripe | **Partly** | 117 profiles of a flat plate | [0.003 mm off, spread 0.08 mm](evidence/physical.md#laser-set); 1.4% false points | A known height, and shiny surfaces |
 | Measure steps, gaps, beads and volumes on profiles | **Not proven** | Simulated scans | [Gap to 0.04 mm, step to 0.001 mm](#accuracy-envelopes) (bias) | Scans of parts with known heights |
 
 ## Speed
 
-On photographs:
+On photographs. All but the 2-D edges and the line segments are the times of the
+[examples](https://vitalyvorobyev.github.io/vision-metrology/performance/), which have the date and the commit of each:
 
 | Operation | Scene | Time |
 |---|---|---:|
 | Shape matching, full 360° | 43 pads on a circuit board, 960×720, score 0.65 | 37.6 ms |
 | 2-D edges | Traces on a circuit board, 960×699 | 4.7 ms |
-| Contours | The same photo: edges, graph, lines and arcs | 23.4 ms |
+| Contours | The same photo: edges, graph, lines and arcs | 23.8 ms |
 | Line segments | Arduino board, 960×720, 1167 segments, with an angle tolerance of 15° and a density of 0.6 | 16.2 ms |
 | Calipers and circle fit | 48 calipers on the far rim of a bearing's bore | 0.32 ms |
 | Bead tracking | A crack in concrete, 197 stations | 1.1 ms |
@@ -228,8 +232,8 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 |---|---|---|
 | [Shape matching on a circuit board](evidence/pcb.md#pcb-examples) | 42 of 43 pads, no extras | One board. The score cutoff of 0.65 was chosen on it; at 0.70, 38 are found |
 | [Contours on a circuit board](evidence/pcb.md#pcb-examples) | Every probe on traces and bores covered; 50 of 72 on a reflective solder rim. One chain follows 66 to 72 of 72 positions on three mounting holes, and 48 on the fourth | Two photos, probes within 2.5 px |
-| [Outlines and widths of traces](evidence/pcb.md#outlines-and-widths-of-traces) | 99% of the outlines within 2 px, 68 right pieces and 3 false. Widths: rms error 0.38 px, mean −0.25 px | A part of one photo without solder joints; labels from the photo, good to about 0.4 px for a width |
-| [Straight edges](evidence/pcb.md#straight-edges) | Segments cover 81% of seven edges, 63 to 98% of each, 0.21 px off on average | One photo, edges read by eye, within 1.5 px |
+| [Outlines and widths of traces](evidence/pcb.md#outlines-and-widths-of-traces) | 99% of the outlines within 2 px, 68 right pieces and 3 false. Widths: rms error 0.38 px, mean −0.25 px | A part of one photo without solder joints; labels read from it by an AI model, not a person, whose two readings of a width differ by 0.37 px |
+| [Straight edges](evidence/pcb.md#straight-edges) | Segments cover 81% of seven edges, 63 to 98% of each, 0.21 px off on average, checked to 0.5 px | One photo, edges read by eye, within 1.5 px |
 | [Template search on reduced photographs](evidence/reduced-photographs.md) | `corr::find` errs by 0.005 px with the subpixel phase, and turned copies by 0.004 px and 0.005°; 0.8% and 1.8% are over 0.5 px off, at another place | 16 held-out public photographs of parts, 96 patches, reduced 4 times, noise of 1 grey level |
 | [Calipers on reduced photographs](evidence/reduced-photographs.md) | 0.005 px with the phase on clean edges, as on synthetic ones | The same photographs of parts, 199 edges |
 | [Shape matching on can ends](evidence/matching.md#real-data-shape-matching) | 256 of 256 frames, median ZNCC 0.913–0.971 | Six private folders, each with its own model and contrast setting |

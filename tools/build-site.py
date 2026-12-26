@@ -97,7 +97,8 @@ def render_task_cards(tasks: list[dict[str, Any]]) -> str:
         timing = "<span class=\"fps\">not timed</span>"
         if "median_ms" in item:
             timing = f"""<span class="ms">{html.escape(format_ms(float(item["median_ms"])))}</span>
-        <span class="fps">{html.escape(format_fps(float(item["fps"])))}</span>"""
+        <span class="fps">{html.escape(format_fps(float(item["fps"])))}</span>
+        <span class="fps">{html.escape(str(item["measured"]))}</span>"""
         source_credit = str(item["source_credit"])
 
         img_src = f"./img/{html.escape(image, quote=True)}"
@@ -185,6 +186,28 @@ def render_accuracy_table(title: str, count: int) -> str:
         )
     rows.append("</tbody></table></div></div>")
     return "\n".join(rows)
+
+
+# The rows of "On photographs" in the performance guide, and the tasks whose time they repeat.
+GUIDE_TIMES = {
+    "Shape matching, full 360°": "shape-matching",
+    "Contours": "contours",
+    "Calipers and circle fit": "outliers",
+    "Bead tracking": "bead",
+    "Masked translation": "registration",
+}
+
+
+def check_guide_times(tasks: list[dict[str, Any]]) -> None:
+    guide = (REPO / "docs" / "performance.md").read_text(encoding="utf-8")
+    section = guide.split("On photographs", 1)[1].split("On synthetic frames", 1)[0]
+    times = {t["id"]: float(t["median_ms"]) for t in tasks if "median_ms" in t}
+    for row, task in GUIDE_TIMES.items():
+        found = re.search(rf"^\| {re.escape(row)} \|.*\| ([0-9.]+) ms \|$", section, re.M)
+        digits = len(found[1].partition(".")[2]) if found else 0
+        if not found or float(found[1]) != round(times[task], digits):
+            print(f"ERROR: performance.md, {row}: not the {times[task]} ms of {task}", file=sys.stderr)
+            sys.exit(1)
 
 
 PERFORMANCE_HTML_TEMPLATE = """<!doctype html>
@@ -451,7 +474,7 @@ PERFORMANCE_HTML_TEMPLATE = """<!doctype html>
   <h2 id="benchmarks">Example tasks</h2>
   <p class="section-lead">
     Each card shows the processed output image (click to open full resolution), input dimensions,
-    median single-thread execution time where one was taken, and the measured result. What each number is compared with is in
+    median single-thread execution time with its date and commit, where one was taken, and the measured result. What each number is compared with is in
     <a href="{perf_doc_url}#what-is-proven">what is proven</a>.
   </p>
   {task_cards_html}
@@ -459,6 +482,7 @@ PERFORMANCE_HTML_TEMPLATE = """<!doctype html>
   <h2 id="scaling">Resolution scaling (VGA vs SXGA)</h2>
   <p class="section-lead">
     Single-thread median times comparing 640&times;480 (VGA) and 1280&times;1024 (SXGA, 4.27&times; pixel count) frames.
+    Measured {scaling_measured}.
   </p>
   {scaling_table_html}
 
@@ -584,6 +608,7 @@ def main() -> None:
     tasks: list[dict[str, Any]] = list(report["tasks"])
     scaling: list[dict[str, Any]] = list(report["scaling"])
 
+    check_guide_times(tasks)
     perf_dir = out_dir / "performance"
     perf_img_dir = perf_dir / "img"
     perf_img_dir.mkdir(parents=True, exist_ok=True)
@@ -599,6 +624,7 @@ def main() -> None:
         host=html.escape(str(report["host"])),
         task_count=len(tasks),
         task_cards_html=render_task_cards(tasks),
+        scaling_measured=html.escape(str(report["scaling_measured"])),
         scaling_table_html=render_scaling_table(scaling),
         ordinary_table_html=render_accuracy_table("Accuracy in ordinary conditions", 1),
         accuracy_table_html=render_accuracy_table("Accuracy envelopes", 2),

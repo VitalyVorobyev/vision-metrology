@@ -84,5 +84,5 @@ For straight geometric segments directly from the gradient field, without buildi
 
 <figure>
   <img src="../assets/showcase-lsd.png" alt="Seven straight edges of an Arduino Uno board, covered by segments except for some gaps" width="640" />
-  <figcaption>Seven straight edges that were read from the photo without looking at the segments. <code>LsdDetector</code> at full resolution, with segments of 10 px or more, covers 81% of them within 1.5 px (green), 63% of the worst and 98% of the best, and lies 0.21 px off on average. Rose is not covered. The photo has 1124 segments, most of them on traces and print.</figcaption>
+  <figcaption>Seven straight edges that were read from the photo without looking at the segments. <code>LsdDetector</code> at full resolution, with segments of 10 px or more, covers 81% of them within 1.5 px (green), 63% of the worst and 98% of the best, and lies 0.21 px off on average, checked to 0.5 px. Rose is not covered. The photo has 1124 segments, most of them on traces and print.</figcaption>
 </figure>

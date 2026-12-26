@@ -7,7 +7,8 @@ use vision_metrology::prelude::*;
 use vision_metrology::relate::{Measured, Verdict};
 
 use crate::bench::{Clock, TaskBenchmark};
-use crate::claim::claim;
+use crate::claim::{claim, moves};
+
 use crate::draw::{
     AMBER, BACKGROUND, CYAN, Figure, GREEN, HEIGHT, ROSE, WIDTH, gray_to_rgb, grid, save_asset,
 };
@@ -48,24 +49,25 @@ pub fn run_shape_matching(clock: &Clock) -> Result<TaskBenchmark> {
     for &p in &report.missed {
         fig.cross(p, 16.0, 5.0, ROSE);
     }
-    // Wrong on purpose: a search that is too strict, and all matches 6 px beside the pads.
+    // Wrong on purpose: a search that is too strict, and all matches moved.
     let strict = ShapeSearchConfig {
         min_score: Some(0.8),
         ..search_cfg.clone()
     };
     let strict = matcher.find(&photo.luma, &model, &strict)?;
-    let mut beside = matches.clone();
-    for m in &mut beside {
-        m.position.x += 6.0;
-    }
+    let mut wrong = vec![("a cutoff of 0.80", pcb::evaluate(&strict, &truth))];
+    wrong.extend(moves(2.0).map(|(way, by)| {
+        let mut moved = matches.clone();
+        moved.iter_mut().for_each(|m| m.position += by);
+        (way, pcb::evaluate(&moved, &truth))
+    }));
     claim(
         "pads",
-        |r: &pcb::PadReport| r.hits == 42 && r.extra == 0 && r.worst_deg < 8.0,
+        |r: &pcb::PadReport| {
+            r.hits == 42 && r.extra == 0 && r.worst_deg < 4.0 && r.offset.norm() < 1.0
+        },
         &report,
-        &[
-            ("a cutoff of 0.80", pcb::evaluate(&strict, &truth)),
-            ("6 px beside", pcb::evaluate(&beside, &truth)),
-        ],
+        &wrong,
     )?;
     save_asset(&fig.canvas, "showcase-shape-matching.png")?;
 
@@ -79,7 +81,7 @@ pub fn run_shape_matching(clock: &Clock) -> Result<TaskBenchmark> {
         pixel_format: "u8".into(),
         task: "Teach one castellated edge pad from an ROI and locate every matching instance across full 360° orientation on a Raspberry Pi Pico 2 board.".into(),
         output_summary: format!(
-            "{} of {} labelled pads within 5 px, the taught one included, and {} extra. The score cutoff of {:.2} was chosen on this photo",
+            "{} of {} labelled pads within 5 px, the taught one included, and {} extra. The labels check the place to 2 px. The score cutoff of {:.2} was chosen on this photo",
             report.hits,
             truth.len(),
             report.extra,
@@ -303,9 +305,14 @@ pub fn run_contours_and_primitives(clock: &Clock) -> Result<TaskBenchmark> {
     let narrow = fitted(&FilterWorkspace::new().erode_gray(&photo.luma, 1)?);
     let narrow: Vec<_> = narrow.iter().map(traces::points).collect();
     let thinned: Vec<_> = pieces.iter().step_by(2).cloned().collect();
-    let shift = Vec2f::new(3.0, 0.0);
-    let shifted = pieces.iter().map(|p| p.iter().map(|q| q + shift).collect());
-    let shifted: Vec<Vec<Point2f>> = shifted.collect();
+    let mut wrong = vec![
+        ("traces 2 px narrower", labels.score(&narrow)?),
+        ("every other piece left out", labels.score(&thinned)?),
+    ];
+    for (way, by) in moves(1.0) {
+        let moved = pieces.iter().map(|p| p.iter().map(|q| q + by).collect());
+        wrong.push((way, labels.score(&moved.collect::<Vec<Vec<Point2f>>>())?));
+    }
     claim(
         "traces",
         |r: &traces::Report| {
@@ -317,11 +324,7 @@ pub fn run_contours_and_primitives(clock: &Clock) -> Result<TaskBenchmark> {
                 && rms < 0.5
         },
         &report,
-        &[
-            ("traces 2 px narrower", labels.score(&narrow)?),
-            ("every other piece left out", labels.score(&thinned)?),
-            ("3 px beside", labels.score(&shifted)?),
-        ],
+        &wrong,
     )?;
 
     // Calipers across the same stations check the fits, but they are no truth: they are ours too.
@@ -385,7 +388,7 @@ pub fn run_contours_and_primitives(clock: &Clock) -> Result<TaskBenchmark> {
         pixel_format: "u8".into(),
         task: "Trace the outlines of copper as fitted lines and arcs, and measure the width of the traces, in a part of the photo without solder joints. The time is for the whole photo.".into(),
         output_summary: format!(
-            "{:.0}% of the outlines read by eye followed within 2 px, {} false pieces: two reflections, and a bit of rim that the reading left out. {} widths: rms error {rms:.2} px, mean {mean:+.2} px, where two readings by eye differ by 0.37 px",
+            "{:.0}% of the outlines followed within 2 px, {} false pieces: two reflections, and a bit of rim that the reading left out. {} widths: rms error {rms:.2} px, mean {mean:+.2} px, where two readings differ by 0.37 px. An AI model, not a person, read the outlines and widths from the photo",
             100.0 * report.covered,
             report.wrong.len(),
             report.widths.len(),
@@ -425,22 +428,26 @@ pub fn run_lsd(clock: &Clock) -> Result<TaskBenchmark> {
         .filter(|s| s.length > 60.0)
         .cloned()
         .collect();
-    let mut beside = segments.clone();
-    for s in &mut beside {
-        let off = s.normal * 1.2;
-        (s.p1, s.p2) = (s.p1 + off, s.p2 + off);
+    let mut wrong = vec![("segments over 60 px only", measure(&long))];
+    for (way, by) in [
+        ("0.5 px along the normals", 0.5),
+        ("0.5 px against them", -0.5),
+    ] {
+        let mut beside = segments.clone();
+        for s in &mut beside {
+            let off = s.normal * by;
+            (s.p1, s.p2) = (s.p1 + off, s.p2 + off);
+        }
+        wrong.push((way, measure(&beside)));
     }
     claim(
         "board edges",
         |f: &Follow| {
             let floors = lines::EDGES.map(|e| e.3);
-            f.covered.iter().zip(floors).all(|(n, floor)| *n >= floor) && f.mean < 0.6
+            f.covered.iter().zip(floors).all(|(n, floor)| *n >= floor) && f.mean < 0.3
         },
         &result,
-        &[
-            ("segments over 60 px only", measure(&long)),
-            ("1.2 px beside", measure(&beside)),
-        ],
+        &wrong,
     )?;
 
     let mut fig = Figure::new(&photo.rgb, (0, 40), 1.0, 0.6, (WIDTH, HEIGHT));
@@ -466,7 +473,7 @@ pub fn run_lsd(clock: &Clock) -> Result<TaskBenchmark> {
         pixel_format: "u8".into(),
         task: "Find seven straight edges of a board as line segments of 10 px or more. The edges were read by eye without looking at the segments.".into(),
         output_summary: format!(
-            "{covered} of 707 points on the edges covered, {:.2} px off on average; from {}% to {}% of an edge. {} segments in the photo, most on traces and print",
+            "{covered} of 707 points on the edges covered, {:.2} px off on average, checked to 0.5 px; from {}% to {}% of an edge. {} segments in the photo, most on traces and print",
             result.mean,
             result.covered.iter().min().unwrap_or(&0) * 100 / 101,
             result.covered.iter().max().unwrap_or(&0) * 100 / 101,

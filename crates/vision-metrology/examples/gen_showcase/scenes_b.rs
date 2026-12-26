@@ -8,7 +8,7 @@ use vision_metrology::measure::BeadPolarity;
 use vision_metrology::prelude::*;
 
 use crate::bench::{Clock, TaskBenchmark};
-use crate::claim::claim;
+use crate::claim::{claim, moves};
 use crate::draw::{
     AMBER, BACKGROUND, CYAN, Figure, GREEN, HEIGHT, ROSE, WHITE, WIDTH, gray_to_rgb, grid,
     save_asset,
@@ -43,13 +43,15 @@ pub fn run_blobs(clock: &Clock) -> Result<TaskBenchmark> {
         missed: Vec<Point2f>,
         mean: f32,
         worst: f32,
+        offset: Vec2f,
     }
     impl std::fmt::Debug for Count {
         fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
             let found = self.owner.iter().flatten().count();
             let (missed, extra) = (self.missed.len(), self.owner.len() - found);
             write!(f, "{found} found, {missed} missed, {extra} extra, ")?;
-            write!(f, "{:.2} px off, at most {:.2}", self.mean, self.worst)
+            write!(f, "{:.2} px off, at most {:.2}, ", self.mean, self.worst)?;
+            write!(f, "all to one side by {:.2}", self.offset.norm())
         }
     }
     let count = |blobs: &[BlobFeatures]| {
@@ -61,8 +63,11 @@ pub fn run_blobs(clock: &Clock) -> Result<TaskBenchmark> {
         let errors = blobs.iter().zip(&owner);
         let errors: Vec<f32> = errors.filter_map(|(b, i)| i.map(|i| off(b, i))).collect();
         let missed = (0..pads.len()).filter(|i| !owner.contains(&Some(*i)));
+        let offsets = blobs.iter().zip(&owner);
+        let offsets = offsets.filter_map(|(b, i)| i.map(|i| b.centroid - pads[i].0));
         Count {
             missed: missed.map(|i| pads[i].0).collect(),
+            offset: offsets.sum::<Vec2f>() / errors.len().max(1) as f32,
             owner,
             mean: errors.iter().sum::<f32>() / errors.len().max(1) as f32,
             worst: errors.iter().copied().fold(0.0, f32::max),
@@ -71,17 +76,23 @@ pub fn run_blobs(clock: &Clock) -> Result<TaskBenchmark> {
     let result = count(&blobs);
     let found = result.owner.iter().flatten().count();
     let extra = blobs.len() - found;
+    let mut wrong = vec![
+        ("a threshold of 60", count(&holes(60))),
+        ("a threshold of 180", count(&holes(180))),
+    ];
+    wrong.extend(moves(4.0).map(|(way, by)| {
+        let mut moved = blobs.clone();
+        moved.iter_mut().for_each(|b| b.centroid += by);
+        (way, count(&moved))
+    }));
     claim(
         "holes",
         |c: &Count| {
             let found = c.owner.iter().flatten().count();
-            found >= 41 && c.owner.len() - found <= 7 && c.mean < 2.0
+            found >= 41 && c.owner.len() - found <= 6 && c.mean < 2.0
         },
         &result,
-        &[
-            ("a threshold of 60", count(&holes(60))),
-            ("a threshold of 180", count(&holes(180))),
-        ],
+        &wrong,
     )?;
 
     let scale = 4.0 / 3.0;
@@ -105,7 +116,7 @@ pub fn run_blobs(clock: &Clock) -> Result<TaskBenchmark> {
         pixel_format: "u8".into(),
         task: "Find the holes of the 43 edge pads as dark regions that something bright encloses, chosen by their area alone. Threshold and area were chosen on this photo.".into(),
         output_summary: format!(
-            "{found} of 43 holes and {extra} other regions, centres {:.1} px from the approximate labels on average. Area does not tell a pad's hole from another hole: use shape matching for that",
+            "{found} of 43 holes and {extra} other regions, centres {:.1} px from the approximate labels on average, which check the place to 4 px. Area does not tell a pad's hole from another hole: use shape matching for that",
             result.mean
         ),
         time,
@@ -152,15 +163,20 @@ pub fn run_bead_tracking(clock: &Clock) -> Result<TaskBenchmark> {
             (0.0..mask.width() as f32).contains(&x) && (0.0..mask.height() as f32).contains(&y);
         inside && mask.as_view().row(y as usize)[x as usize] > 0
     };
-    /// Share of a line on the mask, and how far from the middle of the mask, px, across the line.
+    /// Share of a line on the mask, how far from the middle of the mask, px, across the line, and to
+    /// which side in the median. The crack runs down the photo: `reach` is the share of the rows
+    /// between the ends of the prior that the line passes.
     #[derive(Debug)]
     struct Lock {
         share: f32,
         median: f32,
         p90: f32,
+        side: f32,
+        reach: f32,
     }
+    let (first, last) = (prior.points()[0].y, prior.points()[5].y);
     let lock = |line: &[Point2f]| {
-        let mut off: Vec<f32> = line
+        let mut side: Vec<f32> = line
             .windows(2)
             .map(|pair| {
                 let p = nalgebra::center(&pair[0], &pair[1]);
@@ -179,30 +195,42 @@ pub fn run_bead_tracking(clock: &Clock) -> Result<TaskBenchmark> {
                     }
                     t
                 };
-                0.5 * (end(-0.25) + end(0.25)).abs()
+                0.5 * (end(-0.25) + end(0.25))
             })
             .collect();
+        let mut off: Vec<f32> = side.iter().map(|s| s.abs()).collect();
         off.sort_by(f32::total_cmp);
+        side.sort_by(f32::total_cmp);
+        let rows = line.iter().map(|p| p.y.clamp(first, last));
+        let (top, bottom) = (
+            rows.clone().fold(last, f32::min),
+            rows.fold(first, f32::max),
+        );
         Lock {
+            side: side[side.len() / 2],
+            reach: (bottom - top) / (last - first),
             share: line.iter().filter(|p| on(**p)).count() as f32 / line.len() as f32,
             median: off[off.len() / 2],
             p90: off[off.len() * 9 / 10],
         }
     };
     let result = lock(&tracked.centerline);
-    let beside: Vec<Point2f> = tracked
-        .centerline
-        .iter()
-        .map(|p| p + Vec2f::new(6.0, 0.0))
-        .collect();
+    let half = &tracked.centerline[..tracked.centerline.len() / 2];
+    let mut wrong = vec![
+        ("the prior", lock(prior.resample(3.0)?.points())),
+        ("half of the track", lock(half)),
+    ];
+    wrong.extend(moves(4.0).map(|(way, by)| {
+        let moved: Vec<Point2f> = tracked.centerline.iter().map(|p| p + by).collect();
+        (way, lock(&moved))
+    }));
     claim(
         "crack",
-        |l: &Lock| l.share >= 0.97 && l.median < 1.5 && l.p90 < 4.0,
+        |l: &Lock| {
+            l.share >= 0.97 && l.median < 1.5 && l.p90 < 4.0 && l.side.abs() < 1.5 && l.reach > 0.98
+        },
         &result,
-        &[
-            ("the prior", lock(prior.resample(3.0)?.points())),
-            ("6 px beside", lock(&beside)),
-        ],
+        &wrong,
     )?;
 
     // Turned by 90°, so that the whole track fits.
@@ -257,7 +285,7 @@ pub fn run_bead_tracking(clock: &Clock) -> Result<TaskBenchmark> {
         pixel_format: "u8".into(),
         task: "Follow a crack in concrete from a coarse prior, and compare the centreline with the crack mask that the dataset publishes.".into(),
         output_summary: format!(
-            "From a prior up to {off:.0} px off: {:.0}% of the centreline on the mask, {:.1} px from its middle in the median and {:.1} px at 90%. {outside} of {walls} wall points lie outside the mask. It is about twice as wide as the crack, so it says nothing about the width",
+            "From a prior up to {off:.0} px off: {:.0}% of the centreline on the mask, {:.1} px from its middle in the median and {:.1} px at 90%. {outside} of {walls} wall points lie outside the mask. It is about twice as wide as the crack, so it says nothing about the width, and checks the place to 4 px",
             100.0 * result.share, result.median, result.p90
         ),
         time,

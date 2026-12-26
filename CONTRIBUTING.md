@@ -289,11 +289,14 @@ run instead of quietly changing a picture:
 - **A drawn or simulated figure says so in its caption**, with the error that the generator asserts.
 - **`claim` in `gen_showcase/claim.rs` holds the assertion.** Give it results that are wrong on purpose. The run stops when one passes.
 - **No caption says more than its assertion.** Look at the figure at full size before you commit it.
- Figures share one size and colour code and carry no text; see
+- **A caption says to how many pixels the figure is checked** where the truth is too coarse for its number.
+
+Figures share one size and colour code and carry no text; see
 `gen_showcase/draw.rs`. Charts hold their own text; see `gen_showcase/charts.rs`.
 
 Timings are machine-dependent and live only in `docs/assets/showcase-benchmarks.json`. A run keeps those that are there.
-Pass `-- --time` on an idle machine to measure them again.
+Pass `-- --time` on an idle machine to measure them again, with the date and the commit. Then copy the new times to the rows
+"On photographs" of the performance guide. `tools/build-site.py` stops when they differ.
 Follow the [offline fixture rules](tools/datasets/README.md#offline-examples).
 Run `cargo test --release -p vision-metrology --test real_images` for the
 annotated PCB checks and `cargo bench -p vision-metrology --bench real_pcb`

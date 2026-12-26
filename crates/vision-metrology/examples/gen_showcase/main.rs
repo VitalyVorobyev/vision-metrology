@@ -60,6 +60,7 @@ fn main() -> Result<()> {
         generated_by:
             "cargo run --release -p vision-metrology --example gen_showcase --all-features -- --time".into(),
         tasks,
+        scaling_measured: clock.scaling_measured(),
         scaling,
     };
 

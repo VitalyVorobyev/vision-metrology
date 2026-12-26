@@ -32,6 +32,8 @@ pub struct TaskBenchmark {
 pub struct Timing {
     pub median_ms: f64,
     pub fps: f64,
+    /// Date and commit.
+    pub measured: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -48,6 +50,8 @@ pub struct BenchmarkReport {
     pub profile: String,
     pub generated_by: String,
     pub tasks: Vec<TaskBenchmark>,
+    /// Date and commit of the rows below.
+    pub scaling_measured: String,
     pub scaling: Vec<ScalingRow>,
 }
 
@@ -78,13 +82,24 @@ impl Clock {
             return kept.tasks.iter().find(|t| t.id == id)?.time.clone();
         }
         let (median_ms, fps) = bench_median_ms(warmups, iters, f);
-        Some(Timing { median_ms, fps })
+        Some(Timing {
+            median_ms,
+            fps,
+            measured: today_and_commit(),
+        })
     }
 
     pub fn scaling(&self, real_sample: &Image<u8>) -> Result<Vec<ScalingRow>> {
         match &self.0 {
             Some(kept) => Ok(kept.scaling.clone()),
             None => run_scaling_sweep(real_sample),
+        }
+    }
+
+    pub fn scaling_measured(&self) -> String {
+        match &self.0 {
+            Some(kept) => kept.scaling_measured.clone(),
+            None => today_and_commit(),
         }
     }
 
@@ -204,6 +219,23 @@ fn run_scaling_sweep(real_sample: &Image<u8>) -> Result<Vec<ScalingRow>> {
             notes: "Pyramid level 1, region growing with NFA validation".into(),
         },
     ])
+}
+
+/// `dirty` marks a commit with changes on top.
+fn today_and_commit() -> String {
+    let run = |program: &str, args: &[&str]| {
+        let out = Command::new(program).args(args).output().ok()?;
+        let text = String::from_utf8(out.stdout).ok()?;
+        (out.status.success()).then(|| text.trim().to_string())
+    };
+    let at = ["-C", env!("CARGO_MANIFEST_DIR"), "describe"];
+    let commit = run(
+        "git",
+        &[&at[..], &["--always", "--dirty", "--exclude=*"]].concat(),
+    );
+    let unknown = || "unknown".to_string();
+    let date = run("date", &["+%F"]).unwrap_or_else(unknown);
+    format!("{date}, commit {}", commit.unwrap_or_else(unknown))
 }
 
 fn detect_host_label() -> String {

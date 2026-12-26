@@ -216,8 +216,8 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   ([edges and calipers](../evidence/edges-and-calipers.md)). A window that follows the response width, or a baseline subtracted
   before the centroid, would remove the need to choose it.
 - **Fitted contour pieces have no polarity, no covariance and no shared corners.** A width between two pieces needs all three: which side is
-  bright, how certain each edge is, and where two pieces meet. On the trace photo 321 of 393 consecutive pairs of lines meet within 10 px, so
-  corners could be their crossings.
+  bright, how certain each edge is, and where two pieces meet. On the trace photo 321 of 393 consecutive pairs of lines meet within 10 px
+  (audit of 2026-12-26, not repeated), so corners could be their crossings.
 
 ## Mosaic
 
@@ -266,9 +266,10 @@ moves results or meaning.
 
 ## Cross-correlation
 
-- **A search with rotation is slow for small templates on 5 MP images**: 175 to 1804 ms for templates under 96 px (provisional times).
+- **A search with rotation is slow for small templates on 5 MP images**: 175 to 1804 ms for templates under 96 px
+  (audit of 2026-12-26, not repeated).
 - **Two photometric Gauss-Newton loops do the same work**, in `corr/translation/refine.rs` and `corr/similarity/refine.rs`, about 120
-  lines. One loop over the motion model would serve both.
+  lines (audit of 2026-12-26, not repeated). One loop over the motion model would serve both.
 - **No page says which operator registers what.** `corr::find`, `corr::displacement`, `TranslationEstimator`, `SimilarityEstimator`,
   `matching` and `fit_rigid` overlap. A table by task would do.
 - **`TranslationEstimator`: the shift is ill-conditioned on a clipped background.** Where much of the image is exactly 0

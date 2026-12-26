@@ -7,7 +7,7 @@ reports the residuals of each fit.
 
 <figure>
   <img src="../assets/showcase-calipers.png" alt="Two lengths between like sides of the white squares of a printed board" width="640" />
-  <figcaption>Two lengths on a printed board, both 2.70 mm in the print. Calipers (cyan) read the points (amber) of like sides of two white squares. On two images the lengths are 2.697 to 2.701 mm. The scale comes from the same print, so this is no certified size, and the errors reach 3 times the stated standard deviation.</figcaption>
+  <figcaption>Two lengths on a printed board, both 2.70 mm in the print. Calipers (cyan) read the points (amber) of like sides of two white squares. On two images the lengths are 2.697 to 2.701 mm. The scale comes from the same print, so this is no certified size. The errors reach 10 times the standard deviation that the library states, and 3 times the one with an allowance of 0.04 px for each edge.</figcaption>
 </figure>
 
 ## Anatomy of a Caliper
