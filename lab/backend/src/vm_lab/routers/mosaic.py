@@ -40,6 +40,8 @@ _UNCOVERED_FILL = 30
 # resolution, and its margin on each side as a share of the footprint.
 _AUTO_TARGET_W = 800
 _AUTO_MARGIN = 0.02
+# The most pixels it is high, as `MosaicGridIn` allows and as in the desktop app.
+_AUTO_MAX_H = 2000
 # Palette for the `source_id` PNG; cycles if more cameras are requested.
 _PALETTE = [
     (80, 140, 255),
@@ -103,7 +105,7 @@ def _resolve_grid(req: MosaicRequest, cams: list[tuple[vm.CameraModel, np.ndarra
     origin = g.origin_mm if g.origin_mm is not None else auto.origin_mm
     mm_per_px = g.mm_per_px if g.mm_per_px is not None else auto.mm_per_px
     w = g.width if g.width is not None else auto.w
-    h = g.height if g.height is not None else auto.h
+    h = g.height if g.height is not None else min(auto.h, _AUTO_MAX_H)
     return vm.PlaneGrid(origin, mm_per_px, w, h)
 
 
