@@ -43,18 +43,18 @@ No task is fully proven.
 
 ## Speed
 
-On photographs. All but the 2-D edges and the line segments are the times of the
+On photographs. All but the 2-D edges are the times of the
 [examples](https://vitalyvorobyev.github.io/vision-metrology/performance/), which have the date and the commit of each:
 
 | Operation | Scene | Time |
 |---|---|---:|
-| Shape matching, full 360° | 43 pads on a circuit board, 960×720, score 0.65 | 37.6 ms |
-| 2-D edges | Traces on a circuit board, 960×699 | 4.7 ms |
-| Contours | The same photo: edges, graph, lines and arcs | 23.8 ms |
-| Line segments | Arduino board, 960×720, 1167 segments, with an angle tolerance of 15° and a density of 0.6 | 16.2 ms |
-| Calipers and circle fit | 48 calipers on the far rim of a bearing's bore | 0.32 ms |
-| Bead tracking | A crack in concrete, 197 stations | 1.1 ms |
-| Masked translation | A tabletop photo and its shifted copy, 480×320 | 17 ms |
+| Shape matching, full 360° | 43 pads on a circuit board, 960×720, score 0.65 | 36.9 ms |
+| 2-D edges | Traces on a circuit board, 960×699 | 2.8 ms |
+| Contours | The same photo: edges, graph, lines and arcs | 28.1 ms |
+| Line segments | Arduino board, 960×720, full resolution, 1124 segments | 28.5 ms |
+| Calipers and circle fit | 48 calipers on the far rim of a bearing's bore | 0.33 ms |
+| Bead tracking | A crack in concrete, 197 stations | 1.0 ms |
+| Masked translation | A tabletop photo and its shifted copy, 480×320 | 5.6 ms |
 
 On synthetic frames of 1280×1024:
 
@@ -67,7 +67,7 @@ On synthetic frames of 1280×1024:
 | Gaussian, σ 2 | an `f32` image | 1.33 ms |
 | Median, 3×3 | a `u8` image | 0.24 ms |
 | Bead tracking | 300 stations, 3 passes and the final stage | 2.7 ms |
-| Masked translation | with refinement and the regional check | 112 ms |
+| Masked translation | with refinement and the regional check | 33 ms |
 
 Edge detection costs more on a textured photo than on a clean frame, because its cost grows
 with the number of edges. All operators are in [speed](evidence/speed.md), and the filters are

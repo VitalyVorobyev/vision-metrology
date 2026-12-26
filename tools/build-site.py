@@ -192,6 +192,7 @@ def render_accuracy_table(title: str, count: int) -> str:
 GUIDE_TIMES = {
     "Shape matching, full 360°": "shape-matching",
     "Contours": "contours",
+    "Line segments": "lsd",
     "Calipers and circle fit": "outliers",
     "Bead tracking": "bead",
     "Masked translation": "registration",

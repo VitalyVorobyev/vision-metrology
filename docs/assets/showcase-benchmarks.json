@@ -13,9 +13,9 @@
       "pixel_format": "u8",
       "task": "Teach one castellated edge pad from an ROI and locate every matching instance across full 360° orientation on a Raspberry Pi Pico 2 board.",
       "output_summary": "42 of 43 labelled pads within 5 px, the taught one included, and 0 extra. The labels check the place to 2 px. The score cutoff of 0.65 was chosen on this photo",
-      "median_ms": 37.6,
-      "fps": 26.6,
-      "measured": "2026-12-24, commit 6b4da4f4",
+      "median_ms": 36.938,
+      "fps": 27.1,
+      "measured": "2026-12-26, commit 70b7ba00",
       "source_credit": "Raspberry Pi Pico 2 top view (Wikimedia Commons, CC0-1.0)"
     },
     {
@@ -28,6 +28,9 @@
       "pixel_format": "u8",
       "task": "Find a taught square of a printed board, measure from its side to the same side of the next white square but one with 7 calipers on each, and convert to millimetres with a calibration from other images.",
       "output_summary": "2.70 mm in the print, 2.6973 to 2.7012 mm measured on two images in two directions. The scale comes from the same print",
+      "median_ms": 0.963,
+      "fps": 1038.6,
+      "measured": "2026-12-26, commit 70b7ba00",
       "source_credit": "Printed board of the table set, by the maintainer of this repository"
     },
     {
@@ -40,9 +43,9 @@
       "pixel_format": "u8",
       "task": "Illustration: fit a circle to the far rim of a bearing's bore with 48 radial calipers and a Tukey loss, from a nominal circle a few pixels off. No size is claimed.",
       "output_summary": "44 of 48 edge points used, the others rejected; rms 0.15 px",
-      "median_ms": 0.321,
-      "fps": 3111.6,
-      "measured": "2026-12-22, commit 77454b9c",
+      "median_ms": 0.33,
+      "fps": 3030.7,
+      "measured": "2026-12-26, commit 70b7ba00",
       "source_credit": "FAG 6304 RSR ball bearing (Wikimedia Commons, CC-BY-4.0)"
     },
     {
@@ -55,9 +58,9 @@
       "pixel_format": "u8",
       "task": "Trace the outlines of copper as fitted lines and arcs, and measure the width of the traces, in a part of the photo without solder joints. The time is for the whole photo.",
       "output_summary": "99% of the outlines followed within 2 px, 3 false pieces: two reflections, and a bit of rim that the reading left out. 16 widths: rms error 0.38 px, mean -0.25 px, where two readings differ by 0.37 px. An AI model, not a person, read the outlines and widths from the photo",
-      "median_ms": 23.843,
-      "fps": 41.9,
-      "measured": "2026-12-22, commit 77454b9c",
+      "median_ms": 28.114,
+      "fps": 35.6,
+      "measured": "2026-12-26, commit 70b7ba00",
       "source_credit": "Labyrinthine PCB macro (quapan, Wikimedia Commons, CC-BY-2.0)"
     },
     {
@@ -70,6 +73,9 @@
       "pixel_format": "u8",
       "task": "Find seven straight edges of a board as line segments of 10 px or more. The edges were read by eye without looking at the segments.",
       "output_summary": "570 of 707 points on the edges covered, 0.21 px off on average, checked to 0.5 px; from 63% to 98% of an edge. 1124 segments in the photo, most on traces and print",
+      "median_ms": 28.543,
+      "fps": 35.0,
+      "measured": "2026-12-26, commit 70b7ba00",
       "source_credit": "Arduino Uno top view (Wikimedia Commons, CC0-1.0)"
     },
     {
@@ -82,9 +88,9 @@
       "pixel_format": "u8",
       "task": "Illustration: a 3×3 median, a white top-hat of radius 9 and a morphological gradient over a full frame.",
       "output_summary": "The median, then a top-hat and a gradient of it",
-      "median_ms": 2.471,
-      "fps": 404.7,
-      "measured": "2026-12-22, commit 77454b9c",
+      "median_ms": 2.664,
+      "fps": 375.4,
+      "measured": "2026-12-26, commit 70b7ba00",
       "source_credit": "Arduino Uno top view (Wikimedia Commons, CC0-1.0)"
     },
     {
@@ -97,6 +103,9 @@
       "pixel_format": "u8",
       "task": "Find the holes of the 43 edge pads as dark regions that something bright encloses, chosen by their area alone. Threshold and area were chosen on this photo.",
       "output_summary": "41 of 43 holes and 6 other regions, centres 1.7 px from the approximate labels on average, which check the place to 4 px. Area does not tell a pad's hole from another hole: use shape matching for that",
+      "median_ms": 6.344,
+      "fps": 157.6,
+      "measured": "2026-12-26, commit 70b7ba00",
       "source_credit": "Raspberry Pi Pico 2 top view (Wikimedia Commons, CC0-1.0)"
     },
     {
@@ -109,9 +118,9 @@
       "pixel_format": "u8",
       "task": "Follow a crack in concrete from a coarse prior, and compare the centreline with the crack mask that the dataset publishes.",
       "output_summary": "From a prior up to 16 px off: 100% of the centreline on the mask, 1.1 px from its middle in the median and 3.5 px at 90%. 57 of 392 wall points lie outside the mask. It is about twice as wide as the crack, so it says nothing about the width, and checks the place to 4 px",
-      "median_ms": 1.09,
-      "fps": 917.1,
-      "measured": "2026-12-22, commit 77454b9c",
+      "median_ms": 1.025,
+      "fps": 975.9,
+      "measured": "2026-12-26, commit 70b7ba00",
       "source_credit": "DamSegment Medium M(1) and its mask (Mendeley Data, CC-BY-4.0)"
     },
     {
@@ -124,9 +133,9 @@
       "pixel_format": "u8",
       "task": "Register a tabletop photograph and a simulated second frame across subpixel motion, gain/offset shift, read noise, and a masked-out foreground occluder with regional χ² validation.",
       "output_summary": "shift (+3.35, -1.90) px (err 0.114 px, ZNCC 0.99, 129482 px support)",
-      "median_ms": 17.11,
-      "fps": 58.4,
-      "measured": "2026-12-22, commit 77454b9c",
+      "median_ms": 5.617,
+      "fps": 178.0,
+      "measured": "2026-12-26, commit 70b7ba00",
       "source_credit": "HPatches i_objects frame 1 crop (MIT)"
     },
     {
@@ -139,48 +148,48 @@
       "pixel_format": "u8",
       "task": "Extract subpixel opposite-polarity centreline of a simulated laser stripe over a photo of machined steel, with speckle and an occluded gap.",
       "output_summary": "726 of 760 columns measured, rms error 0.12 px, worst 0.58 px",
-      "median_ms": 0.506,
-      "fps": 1978.0,
-      "measured": "2026-12-22, commit 77454b9c",
+      "median_ms": 0.473,
+      "fps": 2115.0,
+      "measured": "2026-12-26, commit 70b7ba00",
       "source_credit": "FAG 6304 RSR ball bearing (Wikimedia Commons, CC-BY-4.0) with a simulated stripe"
     }
   ],
-  "scaling_measured": "2026-12-22, commit 77454b9c",
+  "scaling_measured": "2026-12-26, commit 70b7ba00",
   "scaling": [
     {
       "op": "`filter::box_mean` (`u8`, r = 4)",
-      "vga_ms": 0.222,
-      "sxga_ms": 0.971,
+      "vga_ms": 0.226,
+      "sxga_ms": 0.976,
       "notes": "O(1)-per-pixel separable running sum, exact rounding"
     },
     {
       "op": "`filter::gaussian` (`u8` in, `f32` out, σ = 2.0)",
-      "vga_ms": 0.451,
-      "sxga_ms": 1.821,
+      "vga_ms": 0.466,
+      "sxga_ms": 2.006,
       "notes": "SIMD separable convolution into reusable workspace"
     },
     {
       "op": "`filter::median` (`u8`, 3×3, r = 1)",
-      "vga_ms": 0.074,
-      "sxga_ms": 0.24,
+      "vga_ms": 0.075,
+      "sxga_ms": 0.241,
       "notes": "Vectorized 3×3 sorting network, bit-exact"
     },
     {
       "op": "`filter::top_hat` (`u8`, r = 7)",
-      "vga_ms": 0.547,
-      "sxga_ms": 2.165,
+      "vga_ms": 0.532,
+      "sxga_ms": 2.04,
       "notes": "Separable van Herk–Gil-Werman open + subtract"
     },
     {
       "op": "`Edge2DDetector::detect` (`u8`, full frame)",
-      "vga_ms": 1.734,
-      "sxga_ms": 6.185,
+      "vga_ms": 1.271,
+      "sxga_ms": 4.589,
       "notes": "Steger/Devernay directional subpixel edgels"
     },
     {
       "op": "`LsdDetector::detect` (`u8`, full frame)",
-      "vga_ms": 3.189,
-      "sxga_ms": 12.191,
+      "vga_ms": 3.167,
+      "sxga_ms": 12.499,
       "notes": "Pyramid level 1, region growing with NFA validation"
     }
   ]
