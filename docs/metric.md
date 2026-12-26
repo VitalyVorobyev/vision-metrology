@@ -127,7 +127,12 @@ print(round(hole.r, 3), round(in_image.r / 1500 * 400, 1))  # 30.0 26.6: the ell
   is not a circle or a line there. Then use it on the plane only, as here.
 - **The covariance is that of the fit on the plane**, from the residuals there. Nothing is carried over from
   the pixels. Equal noise in pixels is unequal on a tilted plane, so it is
-  [approximate](evidence/dimensions.md#a-tilted-plane). An error of the calibration is not in it.
+  [approximate](evidence/dimensions.md#a-tilted-plane). An error of the calibration or of the plane is not in it.
+- **On real images `sigma` can be far too small**: for the pitch of a printed board it was
+  [0.19 of the scatter](evidence/physical.md#table-set-lengths) of the same distance over repeated images. Add an
+  [allowance](dimensions.md#what-the-standard-deviation-covers) before you check a tolerance.
+- **Do not measure at a grazing view.** From about 80° of tilt the rays of many points can miss the plane, and a fit
+  through the few that are left can be far off and still say `Converged`: compare `n_used` with the number of points.
 
 [Dimensions and tolerances](dimensions.md) goes on from there.
 

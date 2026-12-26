@@ -108,7 +108,7 @@ the edge, not noise.
 |---|---|---|
 | Noise of the image, independent from caliper to caliper | Yes | |
 | Calipers that share pixels | **No: `sigma` is too small**, by 1.1 side by side, 1.6 at half overlap, up to 2.6 at three quarters | Leave a gap of a third of the caliper's width, or two pixels |
-| A tilted camera: equal noise in pixels is unequal in millimetres | In part: for a length between two sides along the tilt `sigma` is 0.96, 0.86 and 0.79 of the spread at 20, 45 and 60°. For a full circle it is [0.95 to 1.11](evidence/dimensions.md#a-tilted-plane) at 45° | Look at the plane squarely |
+| A tilted camera: equal noise in pixels is unequal in millimetres | In part: for a length between two sides along the tilt `sigma` is 0.96, 0.86 and 0.79 of the spread at 20, 45 and 60°. For the centre of a full circle it is [0.95 along the tilt and 1.10 across it](evidence/dimensions.md#a-tilted-plane) at 45°, and 0.89 and 1.20 at 60° | Look at the plane squarely |
 | An edge that every caliper reads too far to one side: the light on a rounded or bevelled edge | No | Add an allowance |
 | Blur, shading, a bevel, the camera calibration, the height of the plane | No | Measure a part of known size |
 | An outlier that the fit kept, or a wrong edge | No | Check the fit first |

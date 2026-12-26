@@ -3289,8 +3289,8 @@ class PlaneGrid:
         footprint without an end**, and gives a grid that is very long or very coarse: check
         `h` and `mm_per_px` before you use it.
 
-        Raises `ConfigError` for a `w` of 0 or a bad `margin`, and `ValueError` when no camera
-        sees the plane, without a camera, or for another number of sizes than cameras."""
+        Raises `ConfigError` for a `w` of 0 or a bad `margin`, and `ValueError` when the cameras
+        see no area of the plane, without a camera, or for another number of sizes than cameras."""
 
 def pixel_to_plane(
     camera: CameraModel, pose: Pose3, plane: Plane3, pixels: PointsIn
@@ -3390,8 +3390,9 @@ def fit_circle_on_plane(
 
     `covariance` is that of the fit on the plane. The noise of a point is taken from the residuals
     there, as one value for all points. Equal noise in pixels is unequal in millimetres under a
-    tilted camera: the stated deviation is then somewhat too small along the tilt and too large
-    across it. An error of the calibration or of the plane is common to all points and is not in it.
+    tilted camera: the stated deviation of the centre of a full circle is then too small along the
+    tilt and too large across it, and that of an arc can be the other way round. An error of the
+    calibration or of the plane is common to all points and is not in it.
 
     Raises `ConfigError` for an invalid `config`, and `ValueError` when too few points reach the
     plane or `fit` used a point that `points` does not have."""

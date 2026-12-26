@@ -136,9 +136,12 @@ an image with lens distortion, 1500 px focal length and 400 mm away: 40 points w
 | 0° | 1.04 | 1.02 | 1.03 | 1.00 | 0.99 | 4.5–6.4 | 0.05 |
 | 25° | 1.01 | 1.04 | 1.03 | 1.00 | 0.99 | 4.7–6.7 | 0.06 |
 | 45° | 0.95 | 1.10 | 1.02 | 1.00 | 0.99 | 5.3–8.1 | 0.06 |
+| 60° | 0.89 | 1.20 | 1.02 | 1.00 | 0.99 | 6.7–11.0 | 0.08 |
 
-The bias is the noise of the mean. A pixel is 0.27 mm. The whole circle hides much of the effect, because its near
-and far sides share one centre; the square above shows more of it.
+The bias is the noise of the mean. A pixel is 0.27 mm. `tests/accuracy/on_plane.rs` holds the rows up to 45°.
+
+**The direction of the effect depends on the points.** Too small along the tilt and too large across it holds for a
+full circle. An arc of 90° can reverse it: one that starts across the tilt has 1.10 along it and 0.95 across at 60°.
 
 ## Overlapping calipers
 

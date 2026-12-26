@@ -24,8 +24,9 @@ use crate::fit::{Fit, FitConfig, RobustLoss, fit_circle, fit_line};
 /// [`Fit::covariance`] is that of the fit on the plane, in millimetres. The noise of a point is
 /// taken from the residuals there, as one value for all points, so nothing is carried over from
 /// the pixels. Equal noise in pixels is unequal in millimetres under a tilted camera: the stated
-/// deviation is then somewhat too small along the tilt and too large across it. An error of
-/// the calibration or of the plane is common to all points and is not in it.
+/// deviation of the centre of a full circle is then too small along the tilt and too large across it,
+/// and that of an arc can be the other way round. An error of the calibration or of the plane is
+/// common to all points and is not in it.
 ///
 /// [`Fit::inliers`] are indices into `points`. A point whose ray misses the plane is left out.
 ///

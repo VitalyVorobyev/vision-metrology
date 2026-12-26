@@ -47,6 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   3 images and 1.0% after 5. After 10 it is 0.10%. `Inspection::judged` counts the pixels that were judged.
 - Lab: both apps take the mosaic, the fit on a plane and the verdict with an allowance from the library. Results stay
   the same.
+- Lab: the browser server answers 422 for a mosaic of more than 255 cameras, for a grid origin that is not finite, and
+  for images that see only a line of the plane. A grid that it fits itself is at most 2000 px high, as in the desktop app.
 - Lab: the backend needs Python 3.11 or newer, which the fixed versions of Pillow need. The
   `vision-metrology` wheel still runs on 3.10.
 - The [bead guide](docs/bead.md) is shorter. How the tracker works is on the
