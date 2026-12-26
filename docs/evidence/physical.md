@@ -3,8 +3,8 @@
 Whether millimetres come out right on real images, from edges on a flat target and from a laser
 stripe. The tools are in [`tools/physical`](../../tools/physical/README.md).
 
-**This is not a certified size.** The scale of each camera and the truth come from the same printed
-target. An error of the whole print is invisible here, except where a mechanical stage or a robot
+**This is not a certified size.** The scale of each camera and the truth come from the same flat
+target. An error of the whole target is invisible here, except where a mechanical stage or a robot
 moved by a stated distance, and no record says how accurate those were.
 
 ## The rule
@@ -58,9 +58,9 @@ and +5 mm.
 22 poses of a head with six cameras and a laser, on a robot, over a resting plate. For each pose there is one image
 with the light on and one with the laser.
 
-- **Target.** The plate holds coded rings in a hexagonal lattice with a pitch of 8 mm. It is not the board
-  of 22 × 22 cells of 5.2 mm that the set's own configuration names. The robot's 20 mm steps are the independent
-  check.
+- **Target.** The plate shows coded rings in a hexagonal lattice, 8 mm from ring to ring. It is not the board
+  of 22 × 22 cells of 5.2 mm that the set's own configuration names. The study that `ringgrid` made of this target
+  calls it an e-reader display, which moves rows and columns of rings to whole display pixels. The robot's 20 mm steps are the independent check.
 - **Each camera and pose** is one trial. The pose is left out of everything that is fitted: the intrinsics (OpenCV,
   from the rings that `ringgrid` finds) and the light sheet (a robust plane through the stripe points of the other poses,
   lifted onto their target planes).
@@ -76,13 +76,27 @@ with the light on and one with the laser.
   0.3 mm), and coverage, the share of the columns with a point. The library states a σ for a straight piece of a
   `Profile`: it is compared with the error of the piece's middle.
 - **Added after scoring poses 2 and 14, before the others.** The sheet meets the viewing rays at only 9°, so a pixel
-  is 0.8 to 1.7 mm of height, and 0.3 mm is less than half a pixel. The errors are therefore also given in pixels, as the
+  is 0.5 to 1.0 mm of height, and 0.3 mm is less than a pixel. The errors are therefore also given in pixels, as the
   distance of the stripe from the row where the plate should show it, with the share over 3 px. The robust
-  radius of the straight piece is 1.4 mm, five times the scatter on these two poses.
+  radius of the straight piece is 0.81 mm, five times the scatter on these two poses.
 - **Heights against the robot.** Poses 0 to 5 differ by 20 mm along the axis of the tool and by no rotation. For
   neighbours, and for 0 and 5, both poses are left out, and the distance between their stripe points square to the
   plate is compared with the robot's step times the cosine between motion and normal. The same from the rings
   alone tells an error of the stripe from one of the cameras.
+
+**Corrected after scoring: the unit of the laser set.** The rings had been given to `ringgrid` with 8 mm as its *axial* pitch,
+which puts neighbours 8√3 = 13.86 mm apart. Every length of the set was therefore √3 too large. The first report took the misfit with
+the robot for an error of the robot's file; a review found the cause. The correction divides the ring positions by √3 and was
+checked against the robot, not against the errors of the stripe:
+
+- the detection of the rings and the stripe did not change, nor did the split;
+- the robust radius was frozen as 1.4 mm, five times the scatter. It is now 1.4/√3 = 0.81 mm, the same length on the plate and in pixels;
+- the limit for outliers stays at the 0.3 mm of the rule. It is now √3 times as many pixels, so fewer points are over it: 16.5 % instead of
+  31.4 %. It only counts and enters no fit;
+- the tool looks for the plate within 200 mm along the stripe. In the old unit that cut the plate short for two
+  cameras. All of it is now scored, 319 more lit columns of 61 220.
+
+The poses had been scored before, so this is a corrected result and not a new held-out one.
 
 ## Table set: lengths
 
@@ -148,45 +162,59 @@ of length for each millimetre, because the cameras look from 24° apart.
 
 ## Laser set
 
-117 trials at 20 poses. Three more had fewer than 12 rings. The frozen configuration ran a second time only to print more detail. The unit is the **millimetre of the plate**, if its pitch is 8 mm:
-[see below](#the-robot-does-not-confirm-the-scale).
+117 trials at 20 poses. Three more had fewer than 12 rings. The configuration ran three times: scored, repeated to print
+more detail, and repeated in the [corrected unit](#laser-set). Errors are in **mm**, if the rings are 8 mm apart: [see below](#what-the-robot-says).
 
 | Camera | Trials | Median error of a profile: mean | Its spread | Mean error of a profile: mean | Worst | Scatter in a profile | The same, px | Over 3 px | Coverage |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1 | 20 | −0.029 | 0.123 | −0.125 | 0.67 | 0.248 | 0.24 | 1.60 % | 94.0 % |
-| 2 | 20 | +0.002 | 0.163 | −0.559 | 5.60 | 0.327 | 0.27 | 1.01 % | 93.8 % |
-| 3 | 20 | +0.021 | 0.199 | +0.033 | 1.15 | 0.232 | 0.22 | 1.56 % | 94.5 % |
-| 4 | 19 | +0.003 | 0.117 | −0.061 | 0.76 | 0.287 | 0.22 | 2.28 % | 95.3 % |
-| 5 | 19 | +0.007 | 0.101 | −1.251 | 17.07 | 0.255 | 0.24 | 1.31 % | 92.9 % |
-| 6 | 19 | +0.012 | 0.093 | +0.083 | 0.72 | 0.284 | 0.24 | 0.49 % | 93.7 % |
-| **all** | 117 | **+0.003** | **0.139** | **−0.311** (−0.614 to −0.069) | 17.07 | 0.269 | 0.24 | 1.39 % | 94.0 % |
+| 1 | 20 | −0.017 | 0.071 | −0.072 | 0.39 | 0.143 | 0.24 | 1.60 % | 94.0 % |
+| 2 | 20 | +0.005 | 0.095 | −0.304 | 3.23 | 0.190 | 0.27 | 1.03 % | 92.9 % |
+| 3 | 20 | +0.012 | 0.115 | +0.019 | 0.66 | 0.134 | 0.22 | 1.56 % | 94.5 % |
+| 4 | 19 | +0.001 | 0.068 | −0.035 | 0.43 | 0.167 | 0.23 | 2.27 % | 95.3 % |
+| 5 | 19 | +0.007 | 0.062 | −0.718 | 9.85 | 0.147 | 0.24 | 1.40 % | 92.9 % |
+| 6 | 19 | +0.007 | 0.053 | +0.048 | 0.42 | 0.165 | 0.24 | 0.49 % | 93.7 % |
+| **all** | 117 | **+0.003** | **0.081** | **−0.176** (−0.351 to −0.035) | 9.85 | 0.155 | 0.24 | 1.40 % | 93.9 % |
 
-- **The stripe is good to a quarter of a pixel; the geometry makes that 0.1 to 0.4 mm.** The sheet meets the viewing rays at 9°. A pixel is
-  0.5 mm of height at the 57 near trials and 1.5 mm at the 60 far ones. The scatter is 0.09 and 0.39 mm, 0.19 and 0.27 px.
-  31 % of all points are over 0.3 mm off.
-- **A few false points ruin a mean.** 994 of the points are over 3 px off, and 892 of them lie where the laser does not reach the
+- **The stripe is good to a quarter of a pixel; the geometry makes that 0.05 to 0.23 mm.** The sheet meets the viewing rays at 9°. A pixel is
+  0.3 mm of height at the 57 near trials and 0.9 mm at the 60 far ones. The scatter is 0.05 and 0.23 mm, 0.19 and 0.26 px.
+  16.5 % of all points are over 0.3 mm off.
+- **A few false points ruin a mean.** 1012 of the points are over 3 px off, and 910 of them lie where the laser does not reach the
   plate, at the dark ends of the stripe. `min_lead` 3 does not keep these columns empty, as the
-  [guide says for clipped black](../laser.md#what-it-gets-wrong). They can lie anywhere in the image: one is 264 mm off. Take the median
+  [guide says for clipped black](../laser.md#what-it-gets-wrong). They can lie anywhere in the image: one is 252 mm off. Take the median
   or a robust fit, or limit the scan to the lit columns.
-- **Where the plate is lit the stripe is found**: 60 793 of 60 901 columns, and 102 of those points are over 3 px off.
-- **The worst medians** are 0.33 mm near and 0.64 mm far, 0.8 and 0.4 px. Three of the four worst near ones are at tilts over 30°.
+- **Where the plate is lit the stripe is found**: 61 112 of 61 220 columns, and 102 of those points are over 3 px off.
+- **The worst medians** are 0.19 mm near and 0.37 mm far, 0.8 and 0.4 px. Three of the four worst near ones are at tilts over 30°.
   The truth itself comes from blurred rings, so which part is the stripe's is not known.
-- **The missing tilt term costs nothing.** With the sensor's tilt in place of `p1` and `p2` the spread of the medians is 0.155 mm,
+- **The missing tilt term costs nothing.** With the sensor's tilt in place of `p1` and `p2` the spread of the medians is 0.090 mm,
   and the rings fit equally well, to 0.26 px.
 
 **Straight pieces.** `Profile::line` gave a fit in 83 trials. The other 34 were refused for a hole in the stripe, by the default `max_hole`.
-The middle of the piece is +0.026 mm off on average with a spread of 0.163 mm. The stated σ is 0.117 mm, **0.72 of the spread**, and 20 % of
+The middle of the piece is +0.016 mm off on average with a spread of 0.094 mm. The stated σ is 0.068 mm, **0.72 of the spread**, and 20 % of
 the errors are over 3 stated σ. Errors of the camera and the sheet are not in the σ.
 
-### The robot does not confirm the scale
+### What the robot says
 
-Poses 0 to 5 are 20 mm apart in the robot's file. The rings and the stripe both say 33.3, 35.7, 34.7, 35.1 and 37.1 mm, and 175.9 mm for the whole. All
-six cameras agree on each step to 0.14 mm (one σ), though each was calibrated alone. The rotations agree with the file to 0.7°.
+The height between two plates less the robot's step, in mm, as the mean of six cameras that were calibrated apart:
 
-No pitch explains it, since the steps are not even equal. The file does not describe these motions, for a reason that the data does not tell. So:
-- **there is no known height in this set**, and nothing confirms the 8 mm;
-- what remains is a comparison of the stripe with the rings: the distance between two plates by the stripe differs from that by the rings
-  by 0.07 mm RMS over 36 pairs, and by 0.2 mm at worst, over 33 to 176 mm.
+| Step | Stripe | Rings | Spread of the cameras (rings) |
+|---|---:|---:|---:|
+| 20 mm, poses 0 and 1 | −0.73 | −0.78 | 0.08 |
+| 20 mm, poses 1 and 2 | +0.61 | +0.61 | 0.07 |
+| 20 mm, poses 2 and 3 | +0.03 | +0.03 | 0.07 |
+| 20 mm, poses 3 and 4 | +0.27 | +0.27 | 0.06 |
+| 20 mm, poses 4 and 5 | +1.42 | +1.46 | 0.08 |
+| 100 mm, poses 0 and 5 | +1.54 | +1.55 | 0.34 |
+
+- **It supports the scale to about 2 %.** The 100 mm read 101.5 mm. A hand-eye fit over all poses, with the
+  size of the plate free, puts neighbouring rings 7.82 to 7.92 mm apart, by camera, and 7.81 to 7.92 mm without these six poses.
+  It leaves 1.3 to 1.6 mm and 0.3 to 0.4°. With 8 mm it leaves 1.4 to 1.8 mm.
+- **It chose the unit.** "8 mm" was read as the distance between neighbours because the robot rules out the other reading. So it
+  is a check on the remaining 2 %, and not on that choice.
+- **It is no gauge.** The steps miss by −0.8 to +1.5 mm, and since they miss in both directions no scale removes it. All cameras see
+  the same miss, by stripe and by rings, so it is not the noise of one camera or of the stripe. The robot's
+  file and the plate are common to all of them. The data does not tell which is wrong, and nothing states the accuracy of either.
+- **So no height is known to better than about 1.5 mm here.** What is finer compares the stripe with the rings: the distance
+  between two plates differs between them by 0.04 mm RMS over 36 pairs, and by 0.11 mm at worst, over 19 to 102 mm.
 
 ## In CI
 
@@ -198,9 +226,9 @@ The tolerance is three standard deviations on the calibration poses, 0.0164 mm, 
 
 ## What this does not show
 
-- **A certified size.** Scale and truth are one print. The calibration removes a scale error of the print from every number above.
-- **The accuracy of a height.** The stage and the robot were worse than the measurement, or did something else than their files say.
-- **Other surfaces.** Both targets are flat and printed. A machined, rounded or shiny edge has [larger errors](repeatability.md).
+- **A certified size.** Scale and truth are one target. The calibration removes a scale error of the target from every number above.
+- **The accuracy of a height.** The stage is off by 0.2 mm over 5 mm, and the robot or the plate by up to 1.5 mm over 20 mm.
+- **Other surfaces.** Both targets are flat: a print and a display. A machined, rounded or shiny edge has [larger errors](repeatability.md).
 - **A part above the plane.** Every length lies in the plane that was measured from the same board.
 
 ## Reproduce
@@ -211,4 +239,5 @@ The two sets belong to the maintainer and are not distributed.
 pip install -r tools/physical/requirements.txt      # and the bindings, from crates/vm-python
 python tools/physical/table.py TABLE --cache CACHE --split test
 python tools/physical/laser.py LASER --cache CACHE --split test
+python tools/physical/hand_eye.py LASER --cache CACHE
 ```

@@ -20,11 +20,11 @@ DEV = (2, 14)  # their images were looked at before the rule was written
 LIBRARY, TILTED = "f c k1 k2 p1 p2", "f c k1 k2 tilt"
 MIN_RINGS = 12
 OUTLIER = 0.3  # mm
-RING_RADIUS = 4.8  # mm
+RING_RADIUS = 4.8 / T.AXIAL  # mm
 STEP = 20.0  # mm, poses 0 to 5
 WILD = 3.0  # px: not the stripe
 # Five times the scatter of the points of a profile on poses 2 and 14.
-PIECE_LOSS = 1.4  # mm
+PIECE_LOSS = 1.4 / T.AXIAL  # mm; 1.4 when it was frozen, with every length √3 too large
 
 
 class Data:

@@ -12,7 +12,8 @@ import numpy as np
 PITCH = 1.35  # mm, table target; see docs/evidence/physical.md for where it comes from
 MARKER = 0.75  # side of a marker over the pitch
 SQUARES = 22
-RING_PITCH = 8.0  # mm, laser target
+RING_SPACING = 8.0  # mm between neighbouring rings of the laser target
+AXIAL = 3**0.5  # `ringgrid` calls 1/√3 of that distance the pitch
 TILE = 720  # width of one of the six images in a strip
 
 _NAME = re.compile(r"Cam(\d)_([+-][\d.]+)Rx([+-][\d.]+)Ry\+0\.0X\+0\.0Y([+-][\d.]+)Z\.png")
@@ -52,7 +53,7 @@ def rings(tile):
     """Ring centres `id`, `px` and `mm` in the image of one camera of the laser set."""
     import ringgrid
 
-    target = ringgrid.TargetLayout.coded_hex(RING_PITCH, 15, 14, 4.8, 3.2, 1.152)
+    target = ringgrid.TargetLayout.coded_hex(8.0, 15, 14, 4.8, 3.2, 1.152)
     config = ringgrid.DetectConfig(target)
     config.scale = ringgrid.AdaptiveScale()
     config.circle_refinement = ringgrid.CircleRefinementMethod.PHOTOMETRIC
@@ -60,7 +61,8 @@ def rings(tile):
     found = [m for m in found if m.id is not None and m.board_xy_mm is not None]
     ids = np.array([m.id for m in found], int)
     px = np.array([m.center for m in found], float).reshape(-1, 2)
-    mm = np.array([m.board_xy_mm for m in found], float).reshape(-1, 2)
+    # Neighbours are 8√3 apart in that layout. Its proportions are what the detector needs.
+    mm = np.array([m.board_xy_mm for m in found], float).reshape(-1, 2) * RING_SPACING / (8.0 * AXIAL)
     return dict(zip(("id", "px", "mm"), _consistent(ids, px, mm, 6.0)))
 
 

@@ -791,7 +791,7 @@
       "used_by": [
         "tools/physical/laser.py"
       ],
-      "notes": "22 poses of a head with six cameras and a laser over a plate of coded rings (hexagonal, pitch 8 mm as stated), 4320x540 for the six cameras, one image with the light and one with the laser. Its configuration names another target, and its robot poses do not fit the images. Poses 2 and 14 are development, the others are spent."
+      "notes": "22 poses of a head with six cameras and a laser over a plate of coded rings (hexagonal, 8 mm between neighbours, on a display), 4320x540 for the six cameras, one image with the light and one with the laser. Its configuration names another target, and its robot poses fit the images to about 1.5 mm. Poses 2 and 14 are development, the others are spent."
     }
   ]
 }

@@ -121,8 +121,8 @@ Each waits for its trigger. What stays outside the library is in
 
 - **Scans of parts with known heights.** The features of `profile` and the height maps were tested on
   rendered images only, except straight pieces on [a flat plate](../evidence/physical.md#laser-set). There
-  the stated σ is 0.72 of the error, but the robot's file does not fit the images, so no height is
-  known. No public set of laser scans has heights that were measured in another way. They
+  the stated σ is 0.72 of the error, but the robot's 20 mm steps miss by up to 1.5 mm, so no height is
+  known well enough. No public set of laser scans has heights that were measured in another way. They
   need a gauge block step, a gap and a volume on a real head, over several exposures and surfaces.
   Until then the operators are marked experimental. **Accept:** bias and stated over observed
   standard deviation on those parts, in `docs/evidence/`.
