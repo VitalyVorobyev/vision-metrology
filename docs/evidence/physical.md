@@ -119,7 +119,9 @@ twice that along the tilt.
 
 31 of 12 260 sides had no fit, and `gap` refused none.
 
-- **The scale transfers.** A length between like edges is right to 0.01 % on average at poses that did not calibrate.
+- **The depth agrees with the scale of the image.** A length is its size in pixels times the depth, and the depth comes from both cameras. The
+  two agree to 0.01 % on average at poses that did not calibrate. This says nothing about the true size of the board: the
+  same print set the scale of the cameras, so an error of the print cancels.
 - **Most of the spread belongs to the print.** One and the same distance, seen at different poses by both cameras, repeats to
   0.8 µm, or 0.06 px. Different distances differ by 2.7 µm, and the
   two cameras, whose lenses were solved apart, find the same differences: their means for one distance correlate by 0.97.
