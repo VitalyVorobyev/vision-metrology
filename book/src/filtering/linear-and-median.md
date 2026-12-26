@@ -45,7 +45,7 @@ Every path computes the **exact** square median `(2r + 1)^2 / 2` order statistic
 
 <figure>
   <img src="../assets/showcase-morphology.png" alt="Four panels of a circuit board: input, median, top-hat and gradient" width="640" />
-  <figcaption>Input and 3×3 median (top), white top-hat with radius 9 and morphological gradient of the median (bottom). The lower two are brightened for display.</figcaption>
+  <figcaption>Illustration: input and 3×3 median (top), white top-hat with radius 9 and morphological gradient of the median (bottom). The lower two are brightened for display.</figcaption>
 </figure>
 
 ### Rust: Zero-Allocation Workspace vs Free Functions

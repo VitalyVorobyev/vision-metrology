@@ -3,7 +3,8 @@
 //!
 //! Every figure uses the same colours: [`CYAN`] for what the caller supplies, [`GREEN`]
 //! for the result, [`AMBER`] for measured points and secondary results, [`ROSE`] for what
-//! was rejected or excluded. Figures carry no text; the captions explain them.
+//! was rejected, missed, false or excluded, and [`WHITE`] for a reference drawn beside the result.
+//! Figures carry no text; the captions explain them.
 
 use std::path::Path;
 
@@ -16,6 +17,7 @@ pub const GREEN: [u8; 3] = [61, 220, 132];
 pub const CYAN: [u8; 3] = [51, 198, 227];
 pub const AMBER: [u8; 3] = [242, 169, 61];
 pub const ROSE: [u8; 3] = [255, 107, 107];
+pub const WHITE: [u8; 3] = [255, 255, 255];
 pub const BACKGROUND: Rgb<u8> = Rgb([11, 20, 38]);
 
 /// Every showcase image has this size, so the README grid lines up.
@@ -127,6 +129,18 @@ impl Figure {
         let (x1, y1) = (r.x + r.width, r.y + r.height);
         let corners = [(r.x, r.y), (x1, r.y), (x1, y1), (r.x, y1)];
         self.polygon(&corners.map(|(x, y)| Point2f::new(x, y)), thickness, color);
+    }
+
+    /// A line with an arrow head at both ends.
+    pub fn arrow(&mut self, a: Point2f, b: Point2f, color: [u8; 3]) {
+        self.line(a, b, 2.4, color);
+        let along = (b - a).normalize() * (13.5 / self.scale);
+        let across = Vec2f::new(-along.y, along.x) * 0.45;
+        for (tip, back) in [(a, along), (b, -along)] {
+            for side in [across, -across] {
+                self.line(tip, tip + back + side, 2.4, color);
+            }
+        }
     }
 
     /// Dashes of `dash` output pixels.

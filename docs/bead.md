@@ -6,8 +6,11 @@ centreline, the width at every station along it, and the statistics that say how
 
 ![A concrete crack with its tracked walls and centreline](assets/showcase-bead.png)
 
-The dashed cyan line is the coarse prior, the amber dots are the walls found at each
-station, and green is the smoothed centreline.
+A crack in concrete, turned by 90°. The dashed cyan line is the coarse prior, up to 16 px off. Green is the smoothed centreline, and all of
+it lies on the [hand-drawn mask](evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks) of the crack (white), 1.1 px from its middle in
+the median. The dots are the walls found at each station: amber on the mask, and rose for the 57 of 392 outside it, where another edge
+was taken. The mask is about twice as wide as the crack, so it cannot check the width, and it checks the place
+to 4 px only.
 
 ## When to use it
 

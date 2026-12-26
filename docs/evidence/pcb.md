@@ -56,6 +56,69 @@ The upper boundary continues around the bend and the lower boundary stays
 separate along the straight run. Both bore contours close without branches.
 A junction marks connected image edges. Reflections also produce junctions.
 
+### Outlines and widths of traces
+
+![Traces of a circuit board outlined by fitted lines and arcs, with stations where their width is measured](../assets/showcase-contours.png)
+
+**The task:** follow the outlines of the copper as lines and arcs, and give the width of a trace at 16 stations, in the part
+[643, 10, 231, 154] (x, y, width, height) of the trace photo. The part was chosen without solder joints, whose reflections have no
+single outline.
+
+**The truth** is [traces.json](../../tools/inspection/traces.json): 40 outlines and 16 widths that an AI model, not a person, read by eye
+from enlarged crops, before any result of the library was drawn on this part. A second reading differs by 0.72 px (rms) for an
+outline, 1.44 px at worst, and by 0.37 px for a width. An outline is where copper turns into its dark border.
+
+| | Result | The figure fails |
+|---|---:|---:|
+| Outlines followed within 2 px, by a piece within 25° of their direction | 99.2% | under 98% |
+| Right pieces / false pieces | 68 / 3 | over 3 false |
+| Stations with both edges | 16 of 16 | under 16 |
+| Width: mean error / rms error | −0.25 / 0.38 px | from 0.35 / 0.5 px |
+
+- **The false pieces** are a bright spot in one via, a reflection on a rim, and a bit of rim that the reading left out.
+- **The error of a width is as large as the difference between two readings**, so the labels cannot say which part of it is the library's.
+  Calipers of the library on the same stations agree with the fits to 0.16 px (rms). They are a cross-check, not the truth.
+- **What the numbers do not show:** short straight runs beside a via are often fitted as shallow arcs, and corners stay open by a pixel or
+  two. The kind of a piece and its ends are not scored.
+- **Without the library:** where the grey value crosses half its height, the same 16 widths differ from the labels by −0.16 px on average and 0.18 px
+  rms, and the 40 outlines by 0.76 px rms. A second such check, by another reviewer, gave −0.18, 0.32 and 0.73 px. The scripts are not kept.
+- **Wrong results fail:** traces 2 px narrower, every other piece left out, and all pieces moved by 1 px up, down, left or right. An error common
+  to all widths shows only from 0.1 px narrower or 0.6 px wider.
+
+### Straight edges
+
+![Seven straight edges of an Arduino board, covered by segments except for some gaps](../assets/showcase-lsd.png)
+
+Seven straight edges of the [Arduino board](../assets/sources/arduino_uno.png) were read by eye from an enlarged copy, without looking at the
+segments. `LsdDetector` runs at full resolution with segments of 10 px or more. A point of an edge is covered when a segment runs along it within 1.5 px.
+
+| Edge | Points covered, of 101 |
+|---|---:|
+| Board: top / bottom / left | 89 / 92 / 99 |
+| Bar beside "Digital": top / bottom | 84 / 77 |
+| Bar beside "Power": top / bottom | 65 / 64 |
+
+In all 81% are covered, and the segments lie 0.21 px off on average. The gaps are where the print or the light breaks the edge. The photo has 1124 segments, most of
+them on traces and print, and nothing says which of those are right. Segments over 60 px alone fail the check, and so do all segments moved by 0.5 px.
+
+### Pad holes as blobs
+
+![Holes of the pads in boxes, with six other regions and two misses](../assets/showcase-blobs.png)
+
+The task is that of the pads above, by blob analysis: dark regions of 90 to 180 px that something bright encloses, after a threshold
+of 110 and an opening. The threshold and the area were chosen on this photo.
+
+| Threshold | Found, of 43 | Extra | Centre error, mean / worst |
+|---|---:|---:|---:|
+| 110 | 41 | 6 | 1.7 / 3.5 px |
+| 60 | 0 | 5 | |
+| 180 | 29 | 7 | 0.9 / 1.9 px |
+
+The extra regions are two holes of the USB connector, one letter and three berries of the logo. They have the area of a hole, so no threshold
+removes them. The labels are approximate: 1.6 px of the centre error is common to all holes. So it says
+little about the centroid, and only a move of 4 px or more shows in every direction. Blob analysis fits
+[regions that stand apart](../regions.md). To pick one kind of part out of a crowded scene, use shape matching.
+
 ### Contour continuity
 
 At each reference position, a graph point within 2.5 px counts once.
@@ -191,6 +254,30 @@ Larger candidate sets can require more scratch. Switching the same matcher
 from a two-level model to one level required six requests (11.1 MB), and
 returning to two levels took two requests (0.69 MB). Repeating each model
 without a depth change needed only the output allocation.
+
+## The figures
+
+`gen_showcase` draws the figures of the guides and checks each number that a caption states. It also checks that a wrong
+result would fail.
+
+| Figure | Truth | Result | Wrong results that fail |
+|---|---|---|---|
+| Shape matching | Approximate labels of 43 pads | 42 within 5 px, none extra | A cutoff of 0.80; all matches moved by 2 px |
+| Length | 2.70 mm in the [print](physical.md#in-ci) | 2.6973 to 2.7012 mm; the taught square 0.5 px off its corners at most | The plane of the other image, 10 mm off; the place in the taught image |
+| Contours, segments, blobs | [Labels](#outlines-and-widths-of-traces) read from the photos | Above | Above |
+| Crack | The [hand-drawn mask](bead.md#real-data-bead-tracking-on-damsegment-cracks) of DamSegment | All of the centreline on the mask, 1.1 px from its middle in the median and 3.5 px at 90% | The prior, 69% on the mask; half of the track; the track moved by 4 px |
+| Registration, simulated | A shift of (3.40, −1.80) px | (3.35, −1.90) px, 0.11 px off; 18% of the difference is left | No shift |
+| Laser stripe, simulated | The drawn stripe | rms 0.12 px, worst 0.58 px, 726 of 760 columns | A stripe 0.2 px beside |
+| Dimensions, drawn | 70.02 × 43.98 mm, a hole of 12.10 mm | 70.019, 43.975 and 12.092 mm | A hole of 12.0 or 12.2 mm |
+| Regions, drawn | Four washers, two of them whole and clean | 4 and 2 | The light left uneven: 5 regions |
+| Surface, drawn | A scratch and a stain | 2 regions, and none on a good part | The parts 2 px beside the reference |
+| Profiles, simulated | A gap of 1.0 mm, a step of 0.3 mm | 1.001 and 0.299 mm | The two swapped |
+
+The other figures are illustrations. Of the crack's 392 wall points, 57 lie outside the mask, where another edge was taken.
+The mask is about twice as wide as the crack, so it cannot check the width. Its middle
+lies a pixel or two from the crack, so a track moved by 3 px up passes.
+
+*Moved* is up, down, left or right.
 
 ## Search score and pose limits
 

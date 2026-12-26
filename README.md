@@ -10,27 +10,28 @@ and report the result in millimetres through a camera calibration.
 
 [Start with a width measurement](#measure-a-width) in Rust or Python, or [browse the guides](#guides).
 
+**[What is proven](docs/performance.md#what-is-proven)** says, task by task, which results were checked on real images, and what
+is missing. Green is what the library found, and rose is what it missed or got wrong.
+
 <table>
 <tr>
-<td width="33%"><img src="docs/assets/showcase-shape-matching.png" alt="Castellated pads located on a Raspberry Pi Pico 2 board"><br><strong>Shape matching:</strong> one pad taught (cyan), 42 of 43 found</td>
-<td width="33%"><img src="docs/assets/showcase-calipers.png" alt="Calipers and a circle fitted to the bore of a ball bearing"><br><strong>Calipers and fits:</strong> a bore circle that rejects bad edge points (rose)</td>
-<td width="33%"><img src="docs/assets/showcase-contours.png" alt="Circuit board traces outlined by fitted lines and arcs"><br><strong>Contours:</strong> traces as fitted lines (green) and arcs (amber)</td>
+<td width="33%"><img src="docs/assets/showcase-shape-matching.png" alt="Pads of a Raspberry Pi Pico 2 board, with a cross on the one that was missed"><br><strong>Shape matching:</strong> one pad taught (cyan), 42 of 43 found, none extra, with a score cutoff chosen on this photo; places checked to 2 px</td>
+<td width="33%"><img src="docs/assets/showcase-calipers.png" alt="Two lengths between squares of a printed board"><br><strong>Lengths:</strong> 2.70 mm in the print reads 2.697 to 2.701 mm. The scale comes from the same print</td>
+<td width="33%"><img src="docs/assets/showcase-contours.png" alt="Traces of a circuit board outlined by fitted lines and arcs"><br><strong>Contours:</strong> 99% of the outlines followed within 2 px, 3 false pieces, trace widths to 0.4 px (rms). An AI model read the outlines and widths from the photo</td>
 </tr>
 <tr>
-<td width="33%"><img src="docs/assets/showcase-lsd.png" alt="Line segments found on an Arduino Uno board"><br><strong>Line segments:</strong> straight edges over a whole board</td>
-<td width="33%"><img src="docs/assets/showcase-morphology.png" alt="Input, median, top-hat and gradient of a circuit board"><br><strong>Filters:</strong> input, median, top-hat and gradient</td>
-<td width="33%"><img src="docs/assets/showcase-blobs.png" alt="Bright regions of a circuit board with oriented boxes"><br><strong>Blobs:</strong> bright regions with their oriented boxes</td>
+<td width="33%"><img src="docs/assets/showcase-lsd.png" alt="Seven straight edges of an Arduino Uno board, covered by segments except for some gaps"><br><strong>Line segments:</strong> 81% of seven straight edges covered, 0.2 px off on average, checked to 0.5 px</td>
+<td width="33%"><img src="docs/assets/showcase-blobs.png" alt="Holes of the pads of a circuit board in boxes, with six other regions"><br><strong>Blobs:</strong> chosen by area alone, 41 of 43 pad holes and 6 other regions (amber); places checked to 4 px</td>
+<td width="33%"><img src="docs/assets/showcase-bead.png" alt="A concrete crack with its tracked walls and centreline inside the outline of a mask"><br><strong>Bead tracking:</strong> all of the centreline lies on the hand-drawn mask of the crack (white), 1.1 px from its middle in the median, checked to 4 px</td>
 </tr>
 <tr>
-<td width="33%"><img src="docs/assets/showcase-bead.png" alt="A concrete crack with its tracked walls and centreline"><br><strong>Bead tracking:</strong> both walls and the centreline of a crack</td>
-<td width="33%"><img src="docs/assets/showcase-registration.png" alt="Two frames and their difference before and after registration"><br><strong>Registration:</strong> the difference before and after a masked subpixel shift</td>
-<td width="33%"><img src="docs/assets/showcase-laser.png" alt="A laser stripe with its centreline and the error per column"><br><strong>Laser profiles:</strong> a simulated stripe, and its error per column</td>
+<td width="33%"><img src="docs/assets/showcase-registration.png" alt="Two frames and their difference before and after registration"><br><strong>Registration:</strong> a simulated shift recovered to 0.11 px</td>
+<td width="33%"><img src="docs/assets/showcase-laser.png" alt="A laser stripe with its centreline and the error per column"><br><strong>Laser profiles:</strong> a simulated stripe, 0.12 px off (rms) and 0.58 px at worst</td>
+<td width="33%"><img src="docs/assets/showcase-morphology.png" alt="Input, median, top-hat and gradient of a circuit board"><br><strong>Filters:</strong> illustration of a median, a top-hat and a gradient</td>
 </tr>
 </table>
 
-The pad search uses a score threshold of 0.65 chosen on this image.
-[See the measurements and limitations](docs/evidence/pcb.md#pcb-examples)
-and [image credits](docs/assets/ATTRIBUTION.md).
+[How the figures were measured](docs/evidence/pcb.md#the-figures) and [image credits](docs/assets/ATTRIBUTION.md).
 
 ## Measure a width
 

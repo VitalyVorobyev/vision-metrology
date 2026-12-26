@@ -71,7 +71,7 @@ puts the image on an endless plane of value $c$, and both steps of a composite r
 
 <figure>
   <img src="../assets/showcase-morphology.png" alt="Four panels of a circuit board: input, median, top-hat and gradient" width="640" />
-  <figcaption>Input and 3×3 median (top), white top-hat with radius 9 and morphological gradient of the median (bottom). The lower two are brightened for display.</figcaption>
+  <figcaption>Illustration: input and 3×3 median (top), white top-hat with radius 9 and morphological gradient of the median (bottom). The lower two are brightened for display.</figcaption>
 </figure>
 
 ### Recipe: Flat-Field Background Removal with `top_hat` / `black_hat`

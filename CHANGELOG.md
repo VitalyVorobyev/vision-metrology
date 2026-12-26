@@ -28,7 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Also in Python.
 - **`Measured::with_allowance`** adds in quadrature, before `Tolerance::check`, what the standard deviation does not
   hold. Also in Python.
-- The [performance guide](docs/performance.md) starts with the accuracy in ordinary conditions.
+- The [performance guide](docs/performance.md) starts with [what is proven](docs/performance.md#what-is-proven), task by task, and the accuracy
+  in ordinary conditions.
+- **Figures that measure.** Each figure from a real photo states a number against labels, a print or a published mask, and the generator refuses
+  results that are wrong on purpose. Outlines and widths of traces on a board photo are new labels. Figures that prove nothing
+  say "Illustration".
 - **`CoarseMethod::NearBrightest`: laser stripes with a lit target in view**, in Python and the npm package
   `search_half_width`. Since 0.4.4 the whole line is searched for a stripe, and the edges of a visible target are taken for one
   where there is none: on 52% of the columns of a real target. Near the brightest spot it is 5%, less than in
@@ -91,6 +95,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   largest of them, and one hot pixel set the white level. It is now the 999th.
 - The documentation of `FitConfig::tol` said that it is in pixels. It is in the unit of the points, and the
   documentation says what to set for points in millimetres or metres.
+- **The bearing figure showed the far rim of the bore**, not the bore. A length on a printed board takes its place, and the bearing stays as an example of
+  rejected outliers.
 
 ### Removed
 

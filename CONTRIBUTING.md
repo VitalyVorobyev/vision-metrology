@@ -281,12 +281,22 @@ photographs in `docs/assets/sources/`, from drawn scenes and from tables in `doc
 cargo run --release -p vision-metrology --example gen_showcase --all-features
 ```
 
-Re-run it and commit the results when a change alters what a figure shows. Each scene
-asserts what its caption says, so a behaviour change fails the run instead of quietly
-changing a picture. Figures share one size and colour code and carry no text; see
+Re-run it and commit the results when a change alters what a figure shows. A behaviour change fails the
+run instead of quietly changing a picture:
+
+- **A figure from a real photo asserts a number against truth that does not come from the library**, such as labels read from the
+  photo before looking at the result, and its caption states that number. Otherwise the caption says "Illustration".
+- **A drawn or simulated figure says so in its caption**, with the error that the generator asserts.
+- **`claim` in `gen_showcase/claim.rs` holds the assertion.** Give it results that are wrong on purpose. The run stops when one passes.
+- **No caption says more than its assertion.** Look at the figure at full size before you commit it.
+- **A caption says to how many pixels the figure is checked** where the truth is too coarse for its number.
+
+Figures share one size and colour code and carry no text; see
 `gen_showcase/draw.rs`. Charts hold their own text; see `gen_showcase/charts.rs`.
 
-Timings are machine-dependent and live only in `docs/assets/showcase-benchmarks.json`.
+Timings are machine-dependent and live only in `docs/assets/showcase-benchmarks.json`. A run keeps those that are there.
+Pass `-- --time` on an idle machine to measure them again, with the date and the commit. Then copy the new times to the rows
+"On photographs" of the performance guide. `tools/build-site.py` stops when they differ.
 Follow the [offline fixture rules](tools/datasets/README.md#offline-examples).
 Run `cargo test --release -p vision-metrology --test real_images` for the
 annotated PCB checks and `cargo bench -p vision-metrology --bench real_pcb`

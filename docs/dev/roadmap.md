@@ -40,7 +40,8 @@ The motion models are not expanded further. Registration must not depend on the 
 object: callers mask it out, and a test checks that an object moving relative to its
 substrate is flagged, not absorbed as motion.
 
-**What the evidence supports today.** *Validated* means covered within the named test
+**What the evidence supports today**, by family of operators. The performance guide has the same
+[by task](../performance.md#what-is-proven), for users. *Validated* means covered within the named test
 conditions. *Limited* means that a specific missing check matters to real use.
 
 | Family | Assessment and basis | Missing acceptance case |
@@ -50,17 +51,17 @@ conditions. *Limited* means that a specific missing check matters to real use.
 | 1-D and 2-D edges | Validated for synthetic phase, blur and noise sweeps, and calipers for the phase on reduced photographs. Precision depends on estimator | Absolute position on real edges, with a calibrated stage |
 | Calipers and models | Limited by placement-dependent spacing. Strip and phase suites provide analytic truth | Verify repeatability under clipping and obliquity |
 | Shape matching and scale | Limited. Synthetic pose sweeps and the pad checks separate localization from recall. Models of few points match wrongly on photographs, and `constraint` shows it | Independent labelled poses, occlusion and score inflation at reduced scale |
-| Contour graph and primitives | Limited. Connectivity fixtures and synthetic fillets cannot certify topology on reflections | Label true junctions, breaks and loops separately from raw intensity edges |
-| LSD | Limited. Synthetic edges across angle, blur and noise, plus hand-placed probes on one board photo | Endpoints and orientation on independent images, split and merge rates, false alarms on texture |
-| Thresholds, masks, CCL, watershed, boundaries, grey features | Validated against their definitions on synthetic masks and images, and for boundary geometry. Gallery regions include connectors | Instance masks for touching parts, holes and uneven illumination |
+| Contour graph and primitives | Limited. Outlines and widths of traces on [a part of one photo](../evidence/pcb.md#outlines-and-widths-of-traces). Connectivity fixtures and synthetic fillets cannot certify topology on reflections | Label true junctions, breaks and loops separately from raw intensity edges |
+| LSD | Limited. Synthetic edges across angle, blur and noise, plus [seven edges of one photo](../evidence/pcb.md#straight-edges), 81% covered | Endpoints and orientation on independent images, split and merge rates, false alarms on texture |
+| Thresholds, masks, CCL, watershed, boundaries, grey features | Validated against their definitions on synthetic masks and images, and for boundary geometry. By area alone, [41 of 43 pad holes and 6 other regions](../evidence/pcb.md#pad-holes-as-blobs) | Instance masks for touching parts, holes and uneven illumination |
 | Comparison with a learned reference | Limited. Known defects on drawn parts, and held-out good and defective parts of two private products | Defects marked by place, and good and defective parts recorded in one session |
 | Line, circle, ellipse and pose fits | Validated on synthetic noise, contamination, partial arcs, eccentric ellipses and pose trials, at 5–3000 px and up to 8000 px from the origin | Compare with calibrated targets |
-| Dimensions and their σ | Validated on synthetic points and images: propagation against 3000 repeated fits. Limited to independent random errors: on [real parts](../evidence/repeatability.md) σ is 0.35 to 1.7 times the error | A part of certified size, to compare the stated σ with the real error |
+| Dimensions and their σ | Limited. Propagation is validated against 3000 repeated fits on synthetic points and images, for independent random errors. On [real parts](../evidence/repeatability.md#is-the-stated-sigma-right) σ is too small for 6 of 12 dimensions, 0.36 to 1.38 times the error, and on a [printed board](../evidence/physical.md#table-set-lengths) 0.19 times | A part of certified size, to compare the stated σ with the real error |
 | Curves and offsets | Validated for tested analytic geometry and invalid spans. Folds remain in the output | Verify downstream rejection at self-crossings and ambiguous nearest points |
 | Bead and single-edge tracking | Limited. Phase and rival tests, public crack results and prior-dependent capture range | Score wrong locks at fixed coverage with independently paired walls. Support alone cannot certify a lock |
 | Correlation and registration | Template search validated on synthetic texture, and for its precision on reduced photographs. It loses copies where the scene repeats the template. Translation limited by texture, mask support and band-pass covariance. Local similarity remains experimental | Calibrate false acceptance on new motion and illumination sequences |
-| Warp, calibration, mosaic and rig pose | Validated for tested mapping, validity masks and synthetic geometry. On one real pair of cameras a length across the seam is [2 µm short](../evidence/physical.md#table-set-heights-and-mosaic) over 2.7 mm, on the plane that the same images gave | A seam over a plane whose height is known from elsewhere |
-| Laser extraction and profile | Limited. Synthetic stripe, gap, axis and ray-plane checks. [Real stripes on a flat plate](../evidence/physical.md#laser-set): 0.24 px of scatter, and false points where there is no light | Real saturated and reflective scans with verified heights across pixel types |
+| Warp, calibration, mosaic and rig pose | Limited. Validated for tested mapping, validity masks and synthetic geometry. On one real pair of cameras a length across the seam is [2 µm short](../evidence/physical.md#table-set-heights-and-mosaic) over 2.7 mm, on the plane that the same images gave | A seam over a plane whose height is known from elsewhere |
+| Laser extraction and profile | Limited. Synthetic stripe, gap, axis and ray-plane checks. [Real stripes on a flat plate](../evidence/physical.md#laser-set): 0.24 px of scatter, 1.4% false points, nearly all where there is no light | Real saturated and reflective scans with verified heights across pixel types |
 | Profile features and height maps | Limited, experimental. Rendered scans with noise, speckle, saturation, shadows and reflections: the stated σ holds, and points that are wrong together do not show | Scans of parts with known heights |
 
 ---

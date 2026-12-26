@@ -31,6 +31,8 @@ pub struct PadReport {
     pub missed: Vec<Point2f>,
     pub extra: usize,
     pub worst_px: f32,
+    /// The mean offset of the hits from the labels, px: how far all of them lie to one side.
+    pub offset: Vec2f,
     pub worst_deg: f32,
 }
 
@@ -50,9 +52,11 @@ pub fn evaluate(matches: &[ShapeMatch], targets: &[(Point2f, f32)]) -> PadReport
         let (p, deg) = targets[target];
         result.hits += 1;
         result.worst_px = result.worst_px.max((m.position - p).norm());
+        result.offset += m.position - p;
         let err = (m.angle().to_degrees() - deg + 180.).rem_euclid(360.) - 180.;
         assert!(err.is_finite());
         result.worst_deg = result.worst_deg.max(err.abs());
     }
+    result.offset /= result.hits.max(1) as f32;
     result
 }

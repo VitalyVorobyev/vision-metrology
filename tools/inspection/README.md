@@ -59,6 +59,16 @@ shares the gallery's three-level shape model, search settings and scoring.
 The [gate](check.py) is specific to the three development fixtures. Define
 separate expectations for other suites.
 
+## Outlines and widths
+
+[traces.json](traces.json) holds outlines and widths of traces in a part of `pcb_traces.png`, with how they were read and how far two
+readings differ. The contour figure and its [table](../../docs/evidence/pcb.md#outlines-and-widths-of-traces) are scored against it.
+
+- `outlines`: lines as lists of [x, y] points, and circles as centre, radius, and the start and sweep in degrees from image +x, clockwise on screen.
+- `widths`: the left and right edge of a trace in one row, and the trace's angle in degrees. The width is square to the trace.
+
+Read new labels before you draw a result of the library on that part, read them twice, and record the difference.
+
 ## Ordered boundary probes
 
 ```bash

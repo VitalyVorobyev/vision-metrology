@@ -10,8 +10,9 @@ image → matching: locate → measure: calipers at the pose → metric: edge po
 
 ![A plate with a hole: its outline, length and height in green, the hole and its diameter in red](assets/showcase-dimensions.png)
 
-The plate of the example, found at a new place and angle. Cyan are the calipers, amber the edge points. The
-length and the height are within their limits, green. The hole is 12.092 mm, more than its limit of 12.05, red.
+The drawn plate of the example, found at a new place and angle. Cyan are the calipers, amber the edge points. The
+length and the height are within their limits, green, and within 0.01 mm of the drawing. The hole was drawn 12.10 mm wide and measures
+12.092 mm, more than its limit of 12.05, red.
 
 `part_dimensions` runs the whole chain on a drawn plate of known size, and checks its own
 numbers: [in Rust](../crates/vision-metrology/examples/part_dimensions.rs) and

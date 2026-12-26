@@ -1,6 +1,6 @@
 //! The figures of the guides on dimensions, regions, surfaces and profiles.
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result};
 use image::{Rgb, RgbImage, imageops};
 use vision_metrology::Vec3f;
 use vision_metrology::fit::{Fit, fit_rect};
@@ -12,6 +12,7 @@ use vision_metrology::profile::{
 };
 use vision_metrology::relate::{GapReference, MeasuredPoint, diameter, gap};
 
+use crate::claim::claim;
 use crate::draw::{
     AMBER, BACKGROUND, CYAN, Figure, GREEN, HEIGHT, ROSE, WIDTH, gray_to_rgb, grid, save_asset,
 };
@@ -71,9 +72,24 @@ pub fn dimensions() -> Result<()> {
     };
     let (length, height) = (width(&sides[0], &sides[2])?, width(&sides[1], &sides[3])?);
     let size = diameter(&hole).value;
-    println!("  plate {length:.3} by {height:.3}, hole {size:.3} mm");
-    // Limits of 0.05 mm about 70, 44 and 12 mm.
-    ensure!((length - 70.0).abs() < 0.05 && (height - 44.0).abs() < 0.05 && size > 12.05);
+    // The plate was drawn 70.02 by 43.98 mm, with a hole of 12.10 mm. A hole of the size in the
+    // drawing, 12 mm, and one 0.2 mm too large are wrong.
+    let holds = |s: &[f64; 3]| {
+        let drawn = [70.02, 43.98, 12.10];
+        s.iter()
+            .zip(drawn)
+            .all(|(s, drawn)| (s - drawn).abs() < 0.01)
+    };
+    let wrong = |hole: f64| [length, height, hole];
+    claim(
+        "drawn plate",
+        holds,
+        &[length, height, size],
+        &[
+            ("a hole of 12.0", wrong(12.0)),
+            ("a hole of 12.2", wrong(12.2)),
+        ],
+    )?;
 
     // The image without its lowest rows, 640 by 427 px.
     let mut fig = Figure::new(
@@ -118,23 +134,11 @@ pub fn dimensions() -> Result<()> {
     }
     // The dimensions run through the plate, clear of the hole.
     let on = |k: usize, l: usize, t: f32| corners[k] + (corners[l] - corners[k]) * t;
-    arrow(&mut fig, px(on(0, 3, 0.75)), px(on(1, 2, 0.75)), GREEN);
-    arrow(&mut fig, px(on(0, 1, 0.25)), px(on(3, 2, 0.25)), GREEN);
+    fig.arrow(px(on(0, 3, 0.75)), px(on(1, 2, 0.75)), GREEN);
+    fig.arrow(px(on(0, 1, 0.25)), px(on(3, 2, 0.25)), GREEN);
     let turn = pose.isometry.rotation.angle();
-    arrow(&mut fig, rim(turn), rim(turn + std::f32::consts::PI), ROSE);
+    fig.arrow(rim(turn), rim(turn + std::f32::consts::PI), ROSE);
     save_asset(&fig.canvas, "showcase-dimensions.png")
-}
-
-/// A line with an arrow head at both ends.
-fn arrow(fig: &mut Figure, a: Point2f, b: Point2f, color: [u8; 3]) {
-    fig.line(a, b, 2.4, color);
-    let along = (b - a).normalize() * 9.0;
-    let across = Vec2f::new(-along.y, along.x) * 0.45;
-    for (tip, back) in [(a, along), (b, -along)] {
-        for side in [across, -across] {
-            fig.line(tip, tip + back + side, 2.4, color);
-        }
-    }
 }
 
 /// The washers of the regions guide: the image, its light taken out, the mask, and the result.
@@ -156,17 +160,37 @@ pub fn regions() -> Result<()> {
     });
     let flat = Image::from_fn(320, 240, |x, _| (200.0 * light(x)).round() as u8);
     let even = ShadingCorrection::from_flat(&flat, None, 10.0)?.apply(&image)?;
-    let mask = threshold_hysteresis(&even, 65.0, 75.0, Connectivity::C8)?;
-    let mask = open_binary(&mask, &StructuringElement::Disk(2));
-    let all = label_components(&mask, Connectivity::C8);
-    let whole = remove_border_regions(&all);
-    let gray = gray_features(&whole, &even, &GrayFeatureConfig::default())?;
-    let clean = gray
-        .iter()
-        .filter(|g| g.contrast.is_some_and(|c| c > 60.0))
-        .map(|g| g.label);
-    let clean = keep_regions(&whole, clean);
-    ensure!((all.count(), whole.count(), clean.count()) == (4, 3, 2));
+    /// The mask, all regions in it, and the bright washers that the border does not cut.
+    struct Chosen {
+        mask: Image<u8>,
+        all: LabelMap,
+        clean: LabelMap,
+    }
+    let choose = |image: &Image<u8>| -> Result<Chosen> {
+        let mask = threshold_hysteresis(image, 65.0, 75.0, Connectivity::C8)?;
+        let mask = open_binary(&mask, &StructuringElement::Disk(2));
+        let all = label_components(&mask, Connectivity::C8);
+        let whole = remove_border_regions(&all);
+        let gray = gray_features(&whole, image, &GrayFeatureConfig::default())?;
+        let clean = gray
+            .iter()
+            .filter(|g| g.contrast.is_some_and(|c| c > 60.0))
+            .map(|g| g.label);
+        let clean = keep_regions(&whole, clean);
+        Ok(Chosen { mask, all, clean })
+    };
+    let Chosen { mask, all, clean } = choose(&even)?;
+    let raw = choose(&image)?;
+    // Four washers were drawn: one is dark, and one goes on outside the picture.
+    claim(
+        "drawn washers",
+        |counts| *counts == (4, 2),
+        &(all.count(), clean.count()),
+        &[(
+            "the light left uneven",
+            (raw.all.count(), raw.clean.count()),
+        )],
+    )?;
 
     // The lower rows, so that the washer at the border is in the picture.
     let panel =
@@ -254,9 +278,24 @@ pub fn surface() -> Result<()> {
         Ok((labels, list))
     };
     let (good, bad) = (cut(101, false)?, cut(102, true)?);
-    ensure!(defects(&good)?.1.is_empty(), "a good part raised an alarm");
     let (labels, list) = defects(&bad)?;
-    ensure!(list.len() == 2, "expected a scratch and a stain: {list:?}");
+    let beside = |part: &(Image<u8>, Image<u8>)| {
+        let moved =
+            |img: &Image<u8>| Image::from_fn(w, h, |x, y| img.as_view().row(y)[(x + 2).min(w - 1)]);
+        (moved(&part.0), moved(&part.1))
+    };
+    claim(
+        "drawn defects",
+        |counts| *counts == (0, 2),
+        &(defects(&good)?.1.len(), list.len()),
+        &[(
+            "the parts 2 px beside",
+            (
+                defects(&beside(&good))?.1.len(),
+                defects(&beside(&bad))?.1.len(),
+            ),
+        )],
+    )?;
 
     let spread = reference.spread();
     let bright = Image::from_fn(w, h, |x, y| {
@@ -349,8 +388,12 @@ pub fn profiles() -> Result<()> {
         .flush
         .height
         .map_err(|why| anyhow::anyhow!(why.as_str()))?;
-    println!("  gap {gap:?}, flush {flush:?}");
-    ensure!((gap.value - GAP).abs() < 0.1 && (flush.value - FLUSH).abs() < 0.05);
+    claim(
+        "simulated scan",
+        |(gap, flush): &(f64, f64)| (gap - GAP).abs() < 0.03 && (flush - FLUSH).abs() < 0.03,
+        &(gap.value, flush.value),
+        &[("gap and step swapped", (flush.value, gap.value))],
+    )?;
     let blank = RgbImage::from_pixel(WIDTH, 190, BACKGROUND);
     let mut section = Figure::new(&blank, (0, 0), 1.0, 1.0, (WIDTH, 190));
     let at = |p: Point2f| Point2f::new((p.x + 16.0) * SCALE, 145.0 - p.y * 4.0 * SCALE);

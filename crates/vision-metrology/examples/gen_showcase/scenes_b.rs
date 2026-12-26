@@ -7,48 +7,103 @@ use vision_metrology::laser::{ColAccess, LaserExtractConfig, LaserExtractor, Sca
 use vision_metrology::measure::BeadPolarity;
 use vision_metrology::prelude::*;
 
-use crate::bench::{TaskBenchmark, bench_median_ms};
+use crate::bench::{Clock, TaskBenchmark};
+use crate::claim::{claim, moves};
 use crate::draw::{
-    AMBER, BACKGROUND, CYAN, Figure, GREEN, HEIGHT, ROSE, WIDTH, gray_to_rgb, grid, save_asset,
+    AMBER, BACKGROUND, CYAN, Figure, GREEN, HEIGHT, ROSE, WHITE, WIDTH, gray_to_rgb, grid,
+    save_asset,
 };
+use crate::pcb;
 use crate::photo::load_source;
 
-/// 6. Segmentation, Binary Morphology, Connected Components & Blob Features (`pico2_pcb.png`).
-pub fn run_blobs() -> Result<TaskBenchmark> {
+/// The holes of the pads of a board as blobs, from size alone (`pico2_pcb.png`).
+pub fn run_blobs(clock: &Clock) -> Result<TaskBenchmark> {
     let photo = load_source("pico2_pcb.png")?;
-    let (w, h) = (photo.luma.width(), photo.luma.height());
+    let pads = pcb::pads();
 
-    let se = StructuringElement::Disk(2);
-    let mut ws = FilterWorkspace::new();
-    let mut tophat = Image::empty();
-    let run_once = |ws: &mut FilterWorkspace, tophat: &mut Image<u8>| -> Vec<BlobFeatures> {
-        ws.top_hat_into(&photo.luma, 14, tophat).unwrap();
-        let bin = threshold_binary(&*tophat, 72);
-        let cleaned = open_binary(&bin, &se);
-        let ccl = label_components(&cleaned, Connectivity::C8);
-        blob_features(&ccl, 50)
+    // A pad is brighter than what is seen through its hole. The threshold and the limits of the
+    // area, a radius of 5.4 to 7.6 px, were chosen on this photo.
+    let holes = |threshold: u8| -> Vec<BlobFeatures> {
+        let bright = threshold_binary(&photo.luma, threshold);
+        let filled = fill_holes(&bright, Some(300), Connectivity::C8);
+        let holes = Image::from_fn(bright.width(), bright.height(), |x, y| {
+            filled.as_view().row(y)[x] - bright.as_view().row(y)[x]
+        });
+        let holes = open_binary(&holes, &StructuringElement::Disk(2));
+        let mut blobs = blob_features(&label_components(&holes, Connectivity::C8), 90);
+        blobs.retain(|b| b.pixel_count <= 180);
+        blobs
     };
+    let time = clock.time("blobs", 2, 12, || holes(110).len());
+    let blobs = holes(110);
 
-    let (median_ms, fps) = bench_median_ms(2, 12, || run_once(&mut ws, &mut tophat).len());
-    let blobs: Vec<BlobFeatures> = run_once(&mut ws, &mut tophat)
-        .into_iter()
-        .filter(|b| b.pixel_count <= 2500)
-        .collect();
-
-    let mut fig = Figure::new(&photo.rgb, (120, 112), 4.0 / 3.0, 0.6, (WIDTH, HEIGHT));
-    for b in &blobs {
-        fig.polygon(&b.min_area_rect.corners, 2.2, GREEN);
-        let axis = Vec2f::new(b.orientation.cos(), b.orientation.sin()) * b.semi_major;
-        fig.line(b.centroid - axis, b.centroid + axis, 2.0, AMBER);
+    /// The blobs lie many pixels apart, so the nearest pad is the only one within 5 px.
+    struct Count {
+        owner: Vec<Option<usize>>,
+        missed: Vec<Point2f>,
+        mean: f32,
+        worst: f32,
+        offset: Vec2f,
     }
-
-    let mean_solidity = if blobs.is_empty() {
-        0.0
-    } else {
-        blobs.iter().map(|b| b.solidity).sum::<f32>() / blobs.len() as f32
+    impl std::fmt::Debug for Count {
+        fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            let found = self.owner.iter().flatten().count();
+            let (missed, extra) = (self.missed.len(), self.owner.len() - found);
+            write!(f, "{found} found, {missed} missed, {extra} extra, ")?;
+            write!(f, "{:.2} px off, at most {:.2}, ", self.mean, self.worst)?;
+            write!(f, "all to one side by {:.2}", self.offset.norm())
+        }
+    }
+    let count = |blobs: &[BlobFeatures]| {
+        let off = |b: &BlobFeatures, i: usize| (b.centroid - pads[i].0).norm();
+        let owner = blobs
+            .iter()
+            .map(|b| (0..pads.len()).find(|&i| off(b, i) <= 5.0));
+        let owner: Vec<Option<usize>> = owner.collect();
+        let errors = blobs.iter().zip(&owner);
+        let errors: Vec<f32> = errors.filter_map(|(b, i)| i.map(|i| off(b, i))).collect();
+        let missed = (0..pads.len()).filter(|i| !owner.contains(&Some(*i)));
+        let offsets = blobs.iter().zip(&owner);
+        let offsets = offsets.filter_map(|(b, i)| i.map(|i| b.centroid - pads[i].0));
+        Count {
+            missed: missed.map(|i| pads[i].0).collect(),
+            offset: offsets.sum::<Vec2f>() / errors.len().max(1) as f32,
+            owner,
+            mean: errors.iter().sum::<f32>() / errors.len().max(1) as f32,
+            worst: errors.iter().copied().fold(0.0, f32::max),
+        }
     };
+    let result = count(&blobs);
+    let found = result.owner.iter().flatten().count();
+    let extra = blobs.len() - found;
+    let mut wrong = vec![
+        ("a threshold of 60", count(&holes(60))),
+        ("a threshold of 180", count(&holes(180))),
+    ];
+    wrong.extend(moves(4.0).map(|(way, by)| {
+        let mut moved = blobs.clone();
+        moved.iter_mut().for_each(|b| b.centroid += by);
+        (way, count(&moved))
+    }));
+    claim(
+        "holes",
+        |c: &Count| {
+            let found = c.owner.iter().flatten().count();
+            found >= 41 && c.owner.len() - found <= 6 && c.mean < 2.0
+        },
+        &result,
+        &wrong,
+    )?;
 
-    anyhow::ensure!(!blobs.is_empty() && mean_solidity.is_finite());
+    let scale = 4.0 / 3.0;
+    let mut fig = Figure::new(&photo.rgb, (120, 112), scale, 0.6, (WIDTH, HEIGHT));
+    for (b, owner) in blobs.iter().zip(&result.owner) {
+        let color = if owner.is_some() { GREEN } else { AMBER };
+        fig.polygon(&b.min_area_rect.corners, 2.6, color);
+    }
+    for &p in &result.missed {
+        fig.cross(p, 16.0, 5.0, ROSE);
+    }
     save_asset(&fig.canvas, "showcase-blobs.png")?;
 
     Ok(TaskBenchmark {
@@ -56,23 +111,24 @@ pub fn run_blobs() -> Result<TaskBenchmark> {
         title: "Thresholding, CCL & Blob Shape Features".into(),
         module: "segment + morph".into(),
         image: "showcase-blobs.png".into(),
-        width: w,
-        height: h,
+        width: photo.luma.width(),
+        height: photo.luma.height(),
         pixel_format: "u8".into(),
-        task: "Denoise, binarise bright gold pads and connectors, clean with binary opening, label 8-connected regions, and compute oriented bounding boxes and moments.".into(),
-        output_summary: format!("{} segmented regions (mean solidity {:.2})", blobs.len(), mean_solidity),
-        median_ms,
-        fps,
+        task: "Find the holes of the 43 edge pads as dark regions that something bright encloses, chosen by their area alone. Threshold and area were chosen on this photo.".into(),
+        output_summary: format!(
+            "{found} of 43 holes and {extra} other regions, centres {:.1} px from the approximate labels on average, which check the place to 4 px. Area does not tell a pad's hole from another hole: use shape matching for that",
+            result.mean
+        ),
+        time,
         source_credit: "Raspberry Pi Pico 2 top view (Wikimedia Commons, CC0-1.0)".into(),
     })
 }
 
-/// 7. Coupled Two-Boundary Bead Tracking on a real DamSegment concrete crack (`dam_crack.png`).
-pub fn run_bead_tracking() -> Result<TaskBenchmark> {
+/// A crack in concrete, tracked from a coarse prior, against the mask that DamSegment publishes
+/// for this image (`dam_crack.png`, `dam_crack_mask.png`).
+pub fn run_bead_tracking(clock: &Clock) -> Result<TaskBenchmark> {
     let photo = load_source("dam_crack.png")?;
-    let (w, h) = (photo.luma.width(), photo.luma.height());
-
-    // Coarse perturbed prior across the main diagonal concrete crack in Medium/M (1).jpg.
+    let mask = load_source("dam_crack_mask.png")?.luma;
     let prior = Curve::open(vec![
         Point2f::new(112.0, 148.0),
         Point2f::new(165.0, 232.0),
@@ -95,46 +151,128 @@ pub fn run_bead_tracking() -> Result<TaskBenchmark> {
     cfg.measure.max_obliquity_deg = 180.0;
 
     let mut tracker = BeadTracker::new(cfg)?;
-    let (median_ms, fps) = bench_median_ms(2, 12, || {
-        tracker
-            .track(&photo.luma, &prior, None)
-            .unwrap()
-            .samples
-            .len()
+    let time = clock.time("bead", 2, 12, || {
+        let bead = tracker.track(&photo.luma, &prior, None).unwrap();
+        bead.samples.len()
     });
     let tracked = tracker.track(&photo.luma, &prior, None)?;
 
-    let mut fig = Figure::new(&photo.rgb, (110, 270), 3.2, 0.85, (WIDTH, HEIGHT));
-    for win in prior.points().windows(2) {
-        fig.dashed(win[0], win[1], 10.0, 2.5, CYAN);
+    let on = |p: Point2f| {
+        let (x, y) = (p.x.round(), p.y.round());
+        let inside =
+            (0.0..mask.width() as f32).contains(&x) && (0.0..mask.height() as f32).contains(&y);
+        inside && mask.as_view().row(y as usize)[x as usize] > 0
+    };
+    /// Share of a line on the mask, how far from the middle of the mask, px, across the line, and to
+    /// which side in the median. The crack runs down the photo: `reach` is the share of the rows
+    /// between the ends of the prior that the line passes.
+    #[derive(Debug)]
+    struct Lock {
+        share: f32,
+        median: f32,
+        p90: f32,
+        side: f32,
+        reach: f32,
     }
-    fig.polyline(&tracked.centerline, 3.0, GREEN);
+    let (first, last) = (prior.points()[0].y, prior.points()[5].y);
+    let lock = |line: &[Point2f]| {
+        let mut side: Vec<f32> = line
+            .windows(2)
+            .map(|pair| {
+                let p = nalgebra::center(&pair[0], &pair[1]);
+                let along = (pair[1] - pair[0]).normalize();
+                let across = Vec2f::new(-along.y, along.x);
+                let hits = (-80..=80).map(|k| 0.25 * k as f32);
+                let hits: Vec<f32> = hits.filter(|&t| on(p + across * t)).collect();
+                // The stretch of the mask next to the line.
+                let Some(&near) = hits.iter().min_by(|a, b| a.abs().total_cmp(&b.abs())) else {
+                    return f32::INFINITY;
+                };
+                let end = |step: f32| {
+                    let mut t = near;
+                    while on(p + across * (t + step)) {
+                        t += step;
+                    }
+                    t
+                };
+                0.5 * (end(-0.25) + end(0.25))
+            })
+            .collect();
+        let mut off: Vec<f32> = side.iter().map(|s| s.abs()).collect();
+        off.sort_by(f32::total_cmp);
+        side.sort_by(f32::total_cmp);
+        let rows = line.iter().map(|p| p.y.clamp(first, last));
+        let (top, bottom) = (
+            rows.clone().fold(last, f32::min),
+            rows.fold(first, f32::max),
+        );
+        Lock {
+            side: side[side.len() / 2],
+            reach: (bottom - top) / (last - first),
+            share: line.iter().filter(|p| on(**p)).count() as f32 / line.len() as f32,
+            median: off[off.len() / 2],
+            p90: off[off.len() * 9 / 10],
+        }
+    };
+    let result = lock(&tracked.centerline);
+    let half = &tracked.centerline[..tracked.centerline.len() / 2];
+    let mut wrong = vec![
+        ("the prior", lock(prior.resample(3.0)?.points())),
+        ("half of the track", lock(half)),
+    ];
+    wrong.extend(moves(4.0).map(|(way, by)| {
+        let moved: Vec<Point2f> = tracked.centerline.iter().map(|p| p + by).collect();
+        (way, lock(&moved))
+    }));
+    claim(
+        "crack",
+        |l: &Lock| {
+            l.share >= 0.97 && l.median < 1.5 && l.p90 < 4.0 && l.side.abs() < 1.5 && l.reach > 0.98
+        },
+        &result,
+        &wrong,
+    )?;
+
+    // Turned by 90°, so that the whole track fits.
+    let turned = image::imageops::rotate270(&photo.rgb);
+    let top = photo.rgb.width() as f32 - 1.0;
+    let turn = |p: Point2f| Point2f::new(p.y, top - p.x);
+    let scale = 1.8;
+    let mut fig = Figure::new(&turned, (107, 178), scale, 0.85, (WIDTH, HEIGHT));
+    for contour in iso_contours(&mask, 128.0)? {
+        let outline: Vec<_> = contour.points.iter().map(|&p| turn(p)).collect();
+        fig.polyline(&outline, 1.2, WHITE);
+    }
+    for pair in prior.points().windows(2) {
+        fig.dashed(turn(pair[0]), turn(pair[1]), 8.0, 2.0, CYAN);
+    }
+    let centre: Vec<_> = tracked.centerline.iter().map(|&p| turn(p)).collect();
+    fig.polyline(&centre, 2.4, GREEN);
+    // The mask is about twice as wide as the crack, so a wall outside it is not on the crack.
+    let (mut walls, mut outside) = (0, 0);
     for s in &tracked.samples {
-        match &s.hit {
-            Ok(hit) => {
-                let (a, b) = (hit.pair.first.p, hit.pair.second.p);
-                // The walls lie on either side of the measured midpoint, a width apart.
-                let mid = s.point + s.normal * hit.offset;
-                let side = |p: Point2f| (p - mid).dot(&s.normal);
-                anyhow::ensure!(
-                    (side(b) - side(a) - hit.pair.width).abs() < 0.01
-                        && (side(a) + side(b)).abs() < 0.01,
-                    "walls {a:?} and {b:?} do not enclose {mid:?}"
-                );
-                fig.dot(a, 3.0, AMBER);
-                fig.dot(b, 3.0, AMBER);
-            }
-            Err(_) => fig.dot(s.point, 3.5, ROSE),
+        let Ok(hit) = &s.hit else {
+            fig.dot(turn(s.point), 3.0, ROSE);
+            continue;
+        };
+        for p in [hit.pair.first.p, hit.pair.second.p] {
+            walls += 1;
+            outside += usize::from(!on(p));
+            fig.dot(turn(p), 1.8, if on(p) { AMBER } else { ROSE });
         }
     }
-
-    let mean_w = tracked
-        .summary
-        .stats
-        .as_ref()
-        .map_or(0.0, |st| st.width_mean);
-    let support_pct = tracked.summary.support * 100.0;
-    anyhow::ensure!(support_pct >= 90. && (2.0..18.0).contains(&mean_w));
+    let nearest = |p: &Point2f| {
+        tracked
+            .centerline
+            .iter()
+            .map(|q| (p - q).norm())
+            .fold(f32::MAX, f32::min)
+    };
+    let off = prior.resample(3.0)?;
+    let off = off.points().iter().map(nearest).fold(0.0, f32::max);
+    println!(
+        "  {outside} of {walls} wall points lie outside the mask, the prior is up to {off:.1} px off"
+    );
     save_asset(&fig.canvas, "showcase-bead.png")?;
 
     Ok(TaskBenchmark {
@@ -142,19 +280,21 @@ pub fn run_bead_tracking() -> Result<TaskBenchmark> {
         title: "Bead & Crack Wall Tracking".into(),
         module: "measure::bead".into(),
         image: "showcase-bead.png".into(),
-        width: w,
-        height: h,
+        width: photo.luma.width(),
+        height: photo.luma.height(),
         pixel_format: "u8".into(),
-        task: "Lock onto a real concrete crack from a coarse perturbed prior using opposite-polarity strip calipers and regularised centreline refinement.".into(),
-        output_summary: format!("{} stations, {:.0}% support, mean width {:.1} px", tracked.samples.len(), support_pct, mean_w),
-        median_ms,
-        fps,
-        source_credit: "DamSegment Medium M(1) (Mendeley Data, CC-BY-4.0)".into(),
+        task: "Follow a crack in concrete from a coarse prior, and compare the centreline with the crack mask that the dataset publishes.".into(),
+        output_summary: format!(
+            "From a prior up to {off:.0} px off: {:.0}% of the centreline on the mask, {:.1} px from its middle in the median and {:.1} px at 90%. {outside} of {walls} wall points lie outside the mask. It is about twice as wide as the crack, so it says nothing about the width, and checks the place to 4 px",
+            100.0 * result.share, result.median, result.p90
+        ),
+        time,
+        source_credit: "DamSegment Medium M(1) and its mask (Mendeley Data, CC-BY-4.0)".into(),
     })
 }
 
-/// 8. Masked Subpixel Translation Registration under illumination shift & occlusion (`hpatches_objects_1.png`).
-pub fn run_registration() -> Result<TaskBenchmark> {
+/// Masked Subpixel Translation Registration under illumination shift & occlusion (`hpatches_objects_1.png`).
+pub fn run_registration(clock: &Clock) -> Result<TaskBenchmark> {
     let full = load_source("hpatches_objects_1.png")?;
     let (cw, ch) = (480usize, 320usize);
     let (crop_x, crop_y) = (180usize, 180usize);
@@ -211,7 +351,7 @@ pub fn run_registration() -> Result<TaskBenchmark> {
     let cfg = TranslationConfig::default();
     let mut est = TranslationEstimator::new();
     let mv = mask.as_view();
-    let (median_ms, fps) = bench_median_ms(2, 10, || {
+    let time = clock.time("registration", 2, 10, || {
         est.estimate(&ref_crop, &cur_shifted, Some(&mv), Some(&mv), None, &cfg)
             .unwrap()
             .shift
@@ -258,11 +398,14 @@ pub fn run_registration() -> Result<TaskBenchmark> {
     };
     let (before, rms_before) = residual(0.0, 0.0);
     let (after, rms_after) = residual(got.x, got.y);
-    anyhow::ensure!(
-        accepted && err < 0.25 && rms_after < 0.4 * rms_before,
-        "registration: {err} px, {:?}, residual {rms_before} to {rms_after}",
-        res.status
-    );
+    anyhow::ensure!(accepted, "registration: {:?}", res.status);
+    // The error of the shift, px, and what is left of the difference.
+    claim(
+        "simulated shift",
+        |&(err, left): &(f32, f64)| err < 0.15 && left < 0.4,
+        &(err, rms_after / rms_before),
+        &[("no shift", (true_dx.hypot(true_dy), 1.0))],
+    )?;
 
     let panel = |img: &Image<u8>, gain: f32, masked: bool| {
         let mut fig = Figure::new(
@@ -295,8 +438,7 @@ pub fn run_registration() -> Result<TaskBenchmark> {
         pixel_format: "u8".into(),
         task: "Register a tabletop photograph and a simulated second frame across subpixel motion, gain/offset shift, read noise, and a masked-out foreground occluder with regional χ² validation.".into(),
         output_summary: format!("shift ({:+.2}, {:+.2}) px (err {:.3} px, ZNCC {:.2}, {} px support)", got.x, got.y, err, score, res.support),
-        median_ms,
-        fps,
+        time,
         source_credit: "HPatches i_objects frame 1 crop (MIT)".into(),
     })
 }
@@ -311,8 +453,8 @@ fn xorshift32(s: &mut u32) -> f32 {
     (x & 0xFFFF) as f32 / 65535.0
 }
 
-/// 9. A simulated laser stripe over real machined metal (`bearing.png`).
-pub fn run_laser() -> Result<TaskBenchmark> {
+/// A simulated laser stripe over real machined metal (`bearing.png`).
+pub fn run_laser(clock: &Clock) -> Result<TaskBenchmark> {
     let bearing = load_source("bearing.png")?;
     let (w, h) = (760usize, 320usize);
 
@@ -382,7 +524,7 @@ pub fn run_laser() -> Result<TaskBenchmark> {
     };
 
     let mut extractor = LaserExtractor::new();
-    let (median_ms, fps) = bench_median_ms(3, 20, || {
+    let time = clock.time("laser", 3, 20, || {
         extractor
             .extract_line(&img, 0..w, &cfg, None)
             .unwrap()
@@ -391,15 +533,20 @@ pub fn run_laser() -> Result<TaskBenchmark> {
     });
     let points = extractor.extract_line(&img, 0..w, &cfg, None)?.points();
 
-    let mut worst = 0.0f32;
+    let (mut worst, mut sum2) = (0.0f32, 0.0f32);
     for p in &points {
         let expected = true_y(p.x as usize).context("spurious point in laser gap")?;
-        worst = worst.max((p.y - expected).abs());
+        let error = p.y - expected;
+        worst = worst.max(error.abs());
+        sum2 += error * error;
     }
-    anyhow::ensure!(
-        points.len() >= 710 && worst < 1.0,
-        "stripe error {worst} px"
-    );
+    let rms = (sum2 / points.len() as f32).sqrt();
+    claim(
+        "simulated stripe",
+        |&(n, rms, worst): &(usize, f32, f32)| n >= 710 && rms < 0.2 && worst < 1.0,
+        &(points.len(), rms, worst),
+        &[("0.2 px beside", (points.len(), rms.hypot(0.2), worst + 0.2))],
+    )?;
     // The frame with the extracted centreline, above its error against the simulated one.
     let scale = WIDTH as f32 / w as f32;
     let top = (h as f32 * scale).round() as u32;
@@ -416,13 +563,10 @@ pub fn run_laser() -> Result<TaskBenchmark> {
             fig.line(pair[0], pair[1], 2.4, GREEN);
         }
     }
-    let mut sum2 = 0.0;
     for p in &points {
         let error = p.y - true_y(p.x as usize).context("point in the gap")?;
-        sum2 += error * error;
         plot.dot(at(p.x, error), 1.8, AMBER);
     }
-    let rms = (sum2 / points.len() as f32).sqrt();
     let gap = |bottom: f32| Rect2f {
         x: 325.0,
         y: 0.0,
@@ -446,8 +590,7 @@ pub fn run_laser() -> Result<TaskBenchmark> {
         pixel_format: "u8".into(),
         task: "Extract subpixel opposite-polarity centreline of a simulated laser stripe over a photo of machined steel, with speckle and an occluded gap.".into(),
         output_summary: format!("{} of {w} columns measured, rms error {rms:.2} px, worst {worst:.2} px", points.len()),
-        median_ms,
-        fps,
+        time,
         source_credit: "FAG 6304 RSR ball bearing (Wikimedia Commons, CC-BY-4.0) with a simulated stripe".into(),
     })
 }

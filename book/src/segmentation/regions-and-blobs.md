@@ -151,8 +151,8 @@ let soft_edges = iso_contours(&probability, 0.5)?;
 `labels, n = vm.label_components(mask)`, then `vm.blob_features(labels, n, min_area=20)`.
 
 <figure>
-  <img src="../assets/showcase-blobs.png" alt="Bright regions of a circuit board with oriented boxes" width="640" />
-  <figcaption>Bright regions after a top-hat, a threshold and an opening, each with its smallest enclosing rectangle (green) and major axis (amber).</figcaption>
+  <img src="../assets/showcase-blobs.png" alt="Holes of the pads of a circuit board in boxes, with six other regions" width="640" />
+  <figcaption>The limit of blobs. Dark regions that something bright encloses, chosen by area alone: 41 of the 43 pad holes (green), 2 missed (rose) and 6 other regions (amber). The centres are 1.7 px from the approximate labels on average, which check the place to 4 px only. The threshold and the area were chosen on this photo. Area does not tell the hole of a pad from another hole: use <a href="../matching/shape-matching.md">shape matching</a> to pick one kind of part, and blobs to count and measure regions that already stand apart.</figcaption>
 </figure>
 
 | Feature / Field | Mathematical Definition | Interpretation |

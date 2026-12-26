@@ -6,7 +6,7 @@ partial dropouts without scanning the whole image wastefully.
 
 <figure>
   <img src="../assets/showcase-laser.png" alt="A laser stripe with its extracted centreline and the error per column" width="640" />
-  <figcaption>The centreline (green) of a simulated stripe over a photo of machined steel, and below it the error against the known stripe in each column. The dashed cyan lines are at ±0.5 px. Nothing is reported in the occluded gap (hatched).</figcaption>
+  <figcaption>The centreline (green) of a simulated stripe over a photo of machined steel, and below it the error against the known stripe in each column: 0.12 px rms, 0.58 px at worst. The dashed cyan lines are at ±0.5 px. Nothing is reported in the occluded gap (hatched).</figcaption>
 </figure>
 
 ## Opposite-Polarity Laser Extraction (`LaserExtractor`)
@@ -56,7 +56,7 @@ When inspecting an adhesive bead, solder seam, or weld trace along an expected n
 
 <figure>
   <img src="../assets/showcase-bead.png" alt="A concrete crack with its tracked walls and centreline" width="640" />
-  <figcaption>A concrete crack tracked from a coarse prior (dashed cyan): the walls found at each station (amber) and the smoothed centreline (green). Where the crack's edge crumbles, the walls scatter.</figcaption>
+  <figcaption>A concrete crack, turned by 90°, tracked from a prior up to 16 px off (dashed cyan). All of the centreline (green) lies on the hand-drawn mask of the crack (white), 1.1 px from its middle in the median. Of the 392 wall points, 57 lie outside the mask (rose), where another edge was taken. The mask is about twice as wide as the crack, so it cannot check the width, and it checks the place to 4 px only.</figcaption>
 </figure>
 
 1. **Arc-length stationing (`spacing`):** resamples the `prior` polyline into stations spaced by

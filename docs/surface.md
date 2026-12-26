@@ -13,7 +13,7 @@ of good parts, the library learns what they look like, and it marks where the ne
 ![A good part, the spread learned from 20 parts, a part with a scratch and a stain, and both marked](assets/showcase-surface.png)
 
 Drawn parts. Top left: a good part. Top right: the spread learned from 20 good parts, brightest along the
-edges. Bottom: a part with a scratch and a faint stain, and the two regions found on it.
+edges. Bottom: a part with a scratch and a faint stain, and the two regions found on it. On another good part nothing is found.
 
 ## From good images to a list of defects
 
