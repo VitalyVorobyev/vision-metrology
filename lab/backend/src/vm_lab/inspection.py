@@ -112,12 +112,6 @@ def _measured(d: DimensionIn, a: Feature, b: Feature | None) -> vm.Measured:
     return measured
 
 
-def _verdict(d: DimensionIn, measured: vm.Measured) -> str:
-    """`Tolerance.check` with the allowance added to the standard deviation, in quadrature."""
-    sigma = None if measured.sigma is None else math.hypot(measured.sigma, d.allowance)
-    return vm.Tolerance(d.lower, d.upper).check(vm.Measured(measured.value, sigma), d.k)
-
-
 def _dimension(recipe: Recipe, d: DimensionIn, features: dict[str, Feature | NotMeasured] | NotMeasured) -> DimensionResultOut:
     out = DimensionResultOut(
         name=d.name,
@@ -140,7 +134,8 @@ def _dimension(recipe: Recipe, d: DimensionIn, features: dict[str, Feature | Not
             if isinstance(operand, NotMeasured):
                 raise operand
         measured = _measured(d, operands[0], operands[1] if len(operands) > 1 else None)
-        out.verdict = _verdict(d, measured)
+        limits = vm.Tolerance(d.lower, d.upper)
+        out.verdict = limits.check(measured.with_allowance(d.allowance), d.k)
         out.value, out.sigma = measured.value, measured.sigma
         calipers = {obj.label: obj.n_calipers for obj in recipe.objects}
         out.fits = [

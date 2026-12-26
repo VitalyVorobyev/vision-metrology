@@ -1,20 +1,16 @@
 //! `mosaic`, `mosaic_image`, `mosaic_source_id` — native Rust counterpart of
 //! `lab/backend/src/vm_lab/routers/mosaic.py`.
 //!
-//! Composites calibrated cameras' rectified views of a plane using the **no-blending, nearest-camera-centre priority** rule: each pixel picks the valid
-//! camera whose reprojection lands closest to its principal point (ties broken by camera order).
+//! `metric::mosaic` takes each pixel from the camera that reads it closest to its principal point.
 
 use std::collections::HashMap;
 use std::io::Cursor;
 use std::sync::{Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
-use vision_metrology::metric::{
-    CameraModel, Plane3, PlaneGrid, Pose3, pixel_to_plane, plane_grid_map, plane_to_pixel,
-    undistort_pixel,
-};
-use vision_metrology::warp::Interp;
-use vm_primitives::{BorderMode, Point2f, Point3f, Vec3f};
+use vision_metrology::corr::masked_zncc;
+use vision_metrology::metric::{self, PlaneGrid};
+use vm_primitives::Point2f;
 
 use super::measure::plane_from;
 use crate::error::{AppError, AppResult, not_found};
@@ -22,8 +18,10 @@ use crate::state::AppState;
 use crate::types::PlaneIn;
 
 const UNCOVERED_FILL: u8 = 30;
-const BORDER_SAMPLES: usize = 40;
+/// The grid fitted to the cameras' footprints: its width in pixels, and its margin on each side
+/// as a share of the footprint.
 const AUTO_TARGET_W: usize = 800;
+const AUTO_MARGIN: f32 = 0.02;
 const PALETTE: [[u8; 3]; 6] = [
     [80, 140, 255],
     [255, 160, 60],
@@ -111,128 +109,6 @@ fn cache() -> &'static Mutex<MosaicStore> {
     MOSAIC_CACHE.get_or_init(|| Mutex::new(MosaicStore::default()))
 }
 
-/// The pose of the plane's own frame, whose axes are those `pixel_to_plane` reports
-/// coordinates in. `plane_grid_map` and `plane_to_pixel` know only `z = 0`, and in this frame
-/// the plane is that. `tests/mosaic.rs` holds the two together.
-fn reference_from_plane(plane: &Plane3) -> Pose3 {
-    let n = plane.n;
-    let seed = if n.x.abs() > 0.9 {
-        Vec3f::y()
-    } else {
-        Vec3f::x()
-    };
-    let u = (seed - n * seed.dot(&n)).normalize();
-    let mut pose = Pose3::face_towards(&Point3f::origin(), &Point3f::from(n), &n.cross(&u));
-    pose.translation.vector = n * -plane.d;
-    pose
-}
-
-/// Zero-mean normalised correlation of two views over the pixels that both cover.
-fn overlap(a: (&[u8], &[u8]), b: (&[u8], &[u8])) -> (usize, Option<f64>) {
-    let both = || {
-        a.0.iter()
-            .zip(b.0)
-            .zip(a.1.iter().zip(b.1))
-            .filter(|(_, masks)| *masks == (&255, &255))
-            .map(|((&x, &y), _)| (f64::from(x), f64::from(y)))
-    };
-    let n = both().count();
-    let (sum_a, sum_b) = both().fold((0.0, 0.0), |s, (x, y)| (s.0 + x, s.1 + y));
-    let (mean_a, mean_b) = (sum_a / n as f64, sum_b / n as f64);
-    let (mut ab, mut aa, mut bb) = (0.0, 0.0, 0.0);
-    for (x, y) in both().map(|(x, y)| (x - mean_a, y - mean_b)) {
-        ab += x * y;
-        aa += x * x;
-        bb += y * y;
-    }
-    let spread = (aa * bb).sqrt();
-    (n, (spread > 0.0).then_some(ab / spread))
-}
-
-/// The border pixel, or, where the lens model does not cover it, the last covered pixel on the
-/// way to it from the principal point. Only the lens counts here, not the horizon: samples
-/// from inside the image would lie anywhere up to infinity on a plane seen across it.
-fn covered(cam: &CameraModel, max: Point2f, border: Point2f) -> Point2f {
-    let k = &cam.intrinsics;
-    let (cx, cy) = (k.cx.max(0.0).min(max.x), k.cy.max(0.0).min(max.y));
-    let at = |t: f32| Point2f::new(cx + t * (border.x - cx), cy + t * (border.y - cy));
-    let seen = |t: f32| undistort_pixel(cam, at(t)).x.is_finite();
-    if seen(1.0) {
-        return border;
-    }
-    let (mut lo, mut hi) = (0.0, 1.0);
-    for _ in 0..20 {
-        let mid = 0.5 * (lo + hi);
-        if seen(mid) {
-            lo = mid;
-        } else {
-            hi = mid;
-        }
-    }
-    at(lo)
-}
-
-/// The grid that covers every camera's own image border on the plane, plus a small margin.
-/// Where the lens model does not reach the border, as with a strong barrel lens, the edge of
-/// what it covers counts.
-fn auto_fit_grid(
-    cams: &[(CameraModel, Pose3)],
-    shapes: &[(usize, usize)],
-) -> AppResult<(Point2f, f32, usize, usize)> {
-    let plane = Plane3::xy();
-    let mut min_x = f32::INFINITY;
-    let mut max_x = f32::NEG_INFINITY;
-    let mut min_y = f32::INFINITY;
-    let mut max_y = f32::NEG_INFINITY;
-    let mut any = false;
-
-    for ((cam, pose), &(w, h)) in cams.iter().zip(shapes.iter()) {
-        if w == 0 || h == 0 {
-            continue;
-        }
-        let max_u = (w - 1) as f32;
-        let max_v = (h - 1) as f32;
-        let at = |i: usize| i as f32 / (BORDER_SAMPLES - 1) as f32;
-        let border = (0..BORDER_SAMPLES).flat_map(|i| {
-            let (u, v) = (at(i) * max_u, at(i) * max_v);
-            [(u, 0.0), (u, max_v), (0.0, v), (max_u, v)]
-        });
-        for (u, v) in border {
-            let px = covered(cam, Point2f::new(max_u, max_v), Point2f::new(u, v));
-            let on_plane = pixel_to_plane(cam, pose, &plane, px);
-            let Some(pt) = on_plane.filter(|p| p.x.is_finite() && p.y.is_finite()) else {
-                continue;
-            };
-            min_x = min_x.min(pt.x);
-            max_x = max_x.max(pt.x);
-            min_y = min_y.min(pt.y);
-            max_y = max_y.max(pt.y);
-            any = true;
-        }
-    }
-
-    if !any {
-        return Err(AppError(
-            "none of the requested cameras sees the plane -- check the plane and the \
-             calibration, or pass a full grid: origin_mm, mm_per_px, width and height"
-                .to_string(),
-        ));
-    }
-
-    let margin_x = 0.02 * (max_x - min_x).max(1.0);
-    let margin_y = 0.02 * (max_y - min_y).max(1.0);
-    let x0 = min_x - margin_x;
-    let x1 = max_x + margin_x;
-    let y0 = min_y - margin_y;
-    let y1 = max_y + margin_y;
-
-    let width_mm = (x1 - x0).max(1e-6);
-    let mm_per_px = width_mm / AUTO_TARGET_W as f32;
-    let w = AUTO_TARGET_W;
-    let h = ((y1 - y0) / mm_per_px).round().max(1.0) as usize;
-    Ok((Point2f::new(x0, y0), mm_per_px, w, h))
-}
-
 fn percentile_linear(sorted: &[f64], p: f64) -> Option<f64> {
     if sorted.is_empty() {
         return None;
@@ -284,7 +160,7 @@ pub fn mosaic(state: &AppState, req: MosaicRequest) -> AppResult<MosaicResponse>
             .collect::<AppResult<Vec<_>>>()?
     };
 
-    let from_plane = reference_from_plane(&plane_from(&req.plane)?);
+    let from_plane = plane_from(&req.plane)?.reference_from_plane();
     let mut cams = Vec::with_capacity(req.cameras.len());
     let mut imgs = Vec::with_capacity(req.cameras.len());
     for (c, (camera, pose)) in req.cameras.iter().zip(cal_cameras) {
@@ -297,12 +173,20 @@ pub fn mosaic(state: &AppState, req: MosaicRequest) -> AppResult<MosaicResponse>
         (Some([x, y]), Some(mm_per_px), Some(w), Some(h)) => (Point2f::new(x, y), mm_per_px, w, h),
         _ => {
             let shapes: Vec<_> = imgs.iter().map(|i| (i.width(), i.height())).collect();
-            let (origin, mm_per_px, w, h) = auto_fit_grid(&cams, &shapes)?;
+            let auto = PlaneGrid::covering(&cams, &shapes, AUTO_MARGIN, AUTO_TARGET_W);
+            let auto = auto.map_err(|_| {
+                AppError(
+                    "none of the requested cameras sees the plane -- check the plane and the \
+                     calibration, or pass a full grid: origin_mm, mm_per_px, width and height"
+                        .to_string(),
+                )
+            })?;
             (
-                g.origin_mm.map_or(origin, |[x, y]| Point2f::new(x, y)),
-                g.mm_per_px.unwrap_or(mm_per_px),
-                g.width.unwrap_or(w),
-                g.height.unwrap_or(h),
+                g.origin_mm
+                    .map_or(auto.origin_mm, |[x, y]| Point2f::new(x, y)),
+                g.mm_per_px.unwrap_or(auto.mm_per_px),
+                g.width.unwrap_or(auto.w),
+                g.height.unwrap_or(auto.h),
             )
         }
     };
@@ -319,103 +203,55 @@ pub fn mosaic(state: &AppState, req: MosaicRequest) -> AppResult<MosaicResponse>
     };
 
     let n_pix = w * h;
-    let c_count = cams.len();
-    let mut rectified: Vec<Vec<u8>> = Vec::with_capacity(c_count);
-    let mut masks: Vec<Vec<u8>> = Vec::with_capacity(c_count);
-    let mut dists: Vec<Vec<f64>> = Vec::with_capacity(c_count);
-
-    for ((cam, pose), img) in cams.iter().zip(imgs.iter()) {
-        let map = plane_grid_map(cam, pose, &grid);
-        let mut dst = vec![0u8; n_pix];
-        let mut mask = vec![0u8; n_pix];
-        map.apply_with_mask(
-            img.as_view(),
-            &mut dst,
-            &mut mask,
-            Interp::Bilinear,
-            BorderMode::Constant(UNCOVERED_FILL),
-        )
-        .map_err(|e| AppError(format!("mosaic warp: {e}")))?;
-        rectified.push(dst);
-        masks.push(mask);
-
-        let (cx, cy) = (cam.intrinsics.cx as f64, cam.intrinsics.cy as f64);
-        let mut d_vec = vec![f64::INFINITY; n_pix];
-        for gy in 0..h {
-            let py_mm = origin.y + gy as f32 * mm_per_px;
-            for gx in 0..w {
-                let px_mm = origin.x + gx as f32 * mm_per_px;
-                if let Some(p) = plane_to_pixel(cam, pose, Point2f::new(px_mm, py_mm)) {
-                    d_vec[gy * w + gx] = (p.x as f64 - cx).hypot(p.y as f64 - cy);
-                }
-            }
-        }
-        dists.push(d_vec);
-    }
+    let views: Vec<_> = imgs.iter().map(|img| img.as_view()).collect();
+    let composed = metric::mosaic(&cams, &views, &grid, UNCOVERED_FILL)
+        .map_err(|e| AppError(format!("mosaic: {e}")))?;
+    let (views, source) = (&composed.views, composed.source.data());
 
     let mut overlaps = Vec::new();
-    for i in 0..c_count {
-        for j in i + 1..c_count {
-            let (pixels, zncc) = overlap((&rectified[i], &masks[i]), (&rectified[j], &masks[j]));
-            if pixels > 0 {
+    for (i, a) in views.iter().enumerate() {
+        for (j, b) in views.iter().enumerate().skip(i + 1) {
+            let (on_a, on_b) = (a.mask.as_view(), b.mask.as_view());
+            let agreement = masked_zncc(&a.image, &b.image, Some(&on_a), Some(&on_b))
+                .map_err(|e| AppError(format!("mosaic: {e}")))?;
+            if agreement.pixels > 0 {
                 overlaps.push(MosaicOverlapOut {
                     camera_a: req.cameras[i].camera_index,
                     camera_b: req.cameras[j].camera_index,
-                    pixels,
-                    zncc,
+                    pixels: agreement.pixels,
+                    zncc: agreement.zncc,
                 });
             }
         }
     }
 
-    let mut mosaic_buf = vec![UNCOVERED_FILL; n_pix];
+    // What the views show together, for display and for the seam statistics.
     let mut feather_buf = vec![UNCOVERED_FILL; n_pix];
-    let mut source_id_buf = vec![255u8; n_pix];
-    let mut per_cam_counts = vec![0usize; c_count];
-    let mut union_count = 0usize;
-    let mut overlap_count = 0usize;
+    let mut per_cam_counts = vec![0usize; views.len()];
+    let (mut union_count, mut overlap_count) = (0usize, 0usize);
     let mut disparities = Vec::new();
 
-    for idx in 0..n_pix {
-        let mut best_cam = usize::MAX;
-        let mut best_dist = f64::INFINITY;
-        let mut weight_sum = 0.0_f64;
-        let mut weighted_val = 0.0_f64;
-        let mut n_valid = 0usize;
-        let mut lo = f64::INFINITY;
-        let mut hi = f64::NEG_INFINITY;
-
-        for c in 0..c_count {
-            if masks[c][idx] == 255 {
+    for (idx, feather) in feather_buf.iter_mut().enumerate() {
+        let (mut weight_sum, mut weighted_val, mut n_valid) = (0.0_f64, 0.0_f64, 0usize);
+        let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+        for (view, count) in views.iter().zip(&mut per_cam_counts) {
+            if view.mask.data()[idx] == 255 {
                 n_valid += 1;
-                per_cam_counts[c] += 1;
-                let val = rectified[c][idx] as f64;
-                lo = lo.min(val);
-                hi = hi.max(val);
-                let d = dists[c][idx];
-                if d < best_dist || best_cam == usize::MAX {
-                    best_dist = d;
-                    best_cam = c;
-                }
-                let wt = if d.is_finite() { 1.0 / (d + 1.0) } else { 0.0 };
-                weight_sum += wt;
-                weighted_val += wt * val;
+                *count += 1;
+                let val = f64::from(view.image.data()[idx]);
+                (lo, hi) = (lo.min(val), hi.max(val));
+                let weight = 1.0 / (f64::from(view.off_axis.data()[idx]) + 1.0);
+                weight_sum += weight;
+                weighted_val += weight * val;
             }
         }
-
         if n_valid > 0 {
             union_count += 1;
-            mosaic_buf[idx] = rectified[best_cam][idx];
-            source_id_buf[idx] = best_cam as u8;
-            if weight_sum > 0.0 {
-                feather_buf[idx] = (weighted_val / weight_sum).round().clamp(0.0, 255.0) as u8;
-            } else {
-                feather_buf[idx] = mosaic_buf[idx];
-            }
-            if n_valid >= 2 {
-                overlap_count += 1;
-                disparities.push(hi - lo);
-            }
+            *feather = (weighted_val / weight_sum).round().clamp(0.0, 255.0) as u8;
+        }
+        if n_valid >= 2 {
+            overlap_count += 1;
+            disparities.push(hi - lo);
         }
     }
 
@@ -425,14 +261,14 @@ pub fn mosaic(state: &AppState, req: MosaicRequest) -> AppResult<MosaicResponse>
 
     let mut rgb = vec![0u8; n_pix * 3];
     for idx in 0..n_pix {
-        let sid = source_id_buf[idx];
+        let sid = source[idx];
         if sid == 255 {
             rgb[idx * 3] = 24;
             rgb[idx * 3 + 1] = 24;
             rgb[idx * 3 + 2] = 28;
         } else {
             let color = PALETTE[(sid as usize) % PALETTE.len()];
-            let k = mosaic_buf[idx] as f64 / 255.0;
+            let k = composed.image.data()[idx] as f64 / 255.0;
             for ch in 0..3 {
                 rgb[idx * 3 + ch] = (color[ch] as f64 * k).round().clamp(0.0, 255.0) as u8;
             }
@@ -440,7 +276,7 @@ pub fn mosaic(state: &AppState, req: MosaicRequest) -> AppResult<MosaicResponse>
     }
 
     let cached = CachedMosaic {
-        mosaic_png: encode_luma_png(w, h, mosaic_buf)?,
+        mosaic_png: encode_luma_png(w, h, composed.image.data().to_vec())?,
         feather_png: encode_luma_png(w, h, feather_buf)?,
         source_id_png: encode_rgb_png(w, h, rgb)?,
     };

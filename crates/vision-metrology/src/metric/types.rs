@@ -2,7 +2,10 @@
 //! a camera model, poses, and the plane types used to turn a pixel into a
 //! metric position.
 
+use nalgebra::{Isometry3, Rotation3, UnitQuaternion};
 use vm_primitives::{Error, Isometry3f, Point2f, Point3f, Vec3f};
+
+use super::project::plane_basis;
 
 /// Pinhole camera intrinsics, in pixels.
 ///
@@ -118,6 +121,26 @@ impl Plane3 {
             n: Vec3f::new(0.0, 0.0, 1.0),
             d: 0.0,
         }
+    }
+
+    /// The pose of the plane's own frame: it takes a point of the plane, `(x, y, 0)` in the
+    /// coordinates that [`pixel_to_plane`](super::pixel_to_plane) returns, to the reference
+    /// frame.
+    ///
+    /// [`plane_grid_map`](super::plane_grid_map), [`plane_to_pixel`](super::plane_to_pixel) and
+    /// [`mosaic`](super::mosaic) work on the plane `z = 0`. Give them
+    /// `pose * plane.reference_from_plane()` to work on this one.
+    ///
+    /// The origin is the point of the plane nearest to the reference origin. The `x` axis is the
+    /// reference `x` axis projected onto the plane, or the `y` axis where the normal is within
+    /// 26° of `x`, and `z` is the normal. For [`Plane3::xy`] it is the identity.
+    pub fn reference_from_plane(&self) -> Pose3 {
+        let length = self.n.cast::<f64>().norm();
+        let n = self.n.cast::<f64>() / length;
+        let (u, v) = plane_basis(&n);
+        let turn = Rotation3::from_basis_unchecked(&[u, v, n]);
+        let origin = n * (-f64::from(self.d) / length);
+        Isometry3::from_parts(origin.into(), UnitQuaternion::from_rotation_matrix(&turn)).cast()
     }
 }
 

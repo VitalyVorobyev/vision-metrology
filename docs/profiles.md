@@ -58,14 +58,13 @@ let (gap, flush) = (s.gap.expect("a gap"), s.flush.height.expect("side by side")
 println!("gap {:.3}, flush {:.3} ± {:.4}", gap.value, flush.value, flush.sigma.unwrap());
 
 // Random error, and an allowance of 0.004 mm for what it does not hold.
-let sigma = flush.sigma.map(|s| s.hypot(0.004));
+let total = flush.with_allowance(0.004)?;
 let limits = Tolerance { lower: Some(0.2), upper: Some(0.4) };
-assert_eq!(limits.check(Measured { sigma, ..flush }, 2.0)?, Verdict::Pass);
+assert_eq!(limits.check(total, 2.0)?, Verdict::Pass);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 ```python
-import math
 import numpy as np
 import vision_metrology as vm
 
@@ -82,7 +81,7 @@ print(round(vm.plane_step(plate, top).height.value, 2))  # 0.8
 
 volume = height_map.volume(plate, pad.astype(np.uint8))
 print(round(volume.net.value, 1), volume.missing_area)  # 16.0 0.0
-total = vm.Measured(volume.net.value, math.hypot(volume.net.sigma, 0.004 * volume.area))
+total = volume.net.with_allowance(0.004 * volume.area)
 print(vm.Tolerance(15.5, 16.5).check(total, k=2))  # pass
 ```
 

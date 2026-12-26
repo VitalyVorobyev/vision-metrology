@@ -73,7 +73,7 @@ def measure_seam(profile: vm.Profile) -> vm.Seam:
 def check(name: str, unit: str, measured: vm.Measured, allowance: float,
           nominal: float, off: float) -> None:
     assert measured.sigma is not None, name
-    total = vm.Measured(measured.value, math.hypot(measured.sigma, allowance))
+    total = measured.with_allowance(allowance)
     verdict = vm.Tolerance(nominal - off, nominal + off).check(total, k=2)
     print(f"{name:6} {total.value:.3f} ± {total.sigma:.3f} {unit}  "
           f"({nominal:.3f} ± {off})  {verdict}")

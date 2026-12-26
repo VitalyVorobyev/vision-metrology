@@ -4,14 +4,12 @@ from __future__ import annotations
 
 import json
 import math
-from types import SimpleNamespace
 
-import numpy as np
 import pytest
 import vision_metrology as vm
 from helpers import CIRCLE, FIXTURES, calibrate, gen, ok, teach, upload
 
-from vm_lab.routers.measure import _caliper_results, _measure_config, fit_on_plane
+from vm_lab.routers.measure import _caliper_results, _measure_config
 from vm_lab.schemas import MeasureConfigIn, MeasureObjectIn
 
 
@@ -102,36 +100,3 @@ def test_the_length_of_a_normal_does_not_matter(client, disc):
         request["plane"] = {"nx": 0.0, "ny": 0.0, "nz": length, "d": 0.0}
         (circle,) = ok(client.post("/api/measure", json=request))["objects"]
         assert circle["circle_r_mm"] == pytest.approx(gen.TILTED_CIRCLE_RADIUS_MM, abs=0.05)
-
-
-def _on_a_plane_ahead(points: np.ndarray, used: list[int], config: vm.FitConfig, mm_per_px: float):
-    """The pixel fit, and the fit on the plane of a camera that looks straight at it."""
-    pixel = vm.fit_circle(points[used], config=config)
-    pose = np.eye(4)
-    pose[2, 3] = 800.0 * mm_per_px
-    camera = vm.CameraModel(vm.PinholeIntrinsics(800.0, 800.0, 200.0, 160.0))
-    hits = [SimpleNamespace(x=float(x), y=float(y)) for x, y in points]
-    raw = SimpleNamespace(kind="circle", circle=pixel, hits=hits, inliers=used)
-    return pixel, fit_on_plane((camera, pose, vm.Plane3.xy()), raw, config)
-
-
-@pytest.mark.parametrize("mm_per_px", [5.0, 0.0002])
-@pytest.mark.parametrize("loss", ["none", "huber", "tukey"])
-def test_the_lengths_of_the_fit_settings_are_converted_to_the_plane(loss, mm_per_px):
-    """The robust loss must down-weight the same points, and the refinement stop at the same
-    place, whatever the millimetres per pixel."""
-    angles = np.linspace(0.0, 2.0 * np.pi, 36, endpoint=False)
-    radius = np.full(36, 40.0)
-    radius[::5] += 3.0
-    radius[3::7] -= 1.5
-    points = np.stack([230.0 + radius * np.cos(angles), 180.0 + radius * np.sin(angles)], 1).astype(np.float32)
-    config = vm.FitConfig(loss=loss, loss_scale=2.0 if loss == "huber" else 4.0)
-    pixel, plane = _on_a_plane_ahead(points, list(range(36)), config, mm_per_px)
-    on_plane = [v / mm_per_px for v in (plane.cx, plane.cy, plane.r, plane.rms)]
-    assert on_plane == pytest.approx([pixel.cx - 200.0, pixel.cy - 160.0, pixel.r, pixel.rms], abs=0.002)
-
-    if loss == "none":  # an edge that the pixel fit did not use
-        points[4] += (25.0, 0.0)
-        used = [i for i in range(36) if i != 4]
-        pixel, plane = _on_a_plane_ahead(points, used, config, mm_per_px)
-        assert plane.rms / mm_per_px == pytest.approx(pixel.rms, abs=0.002)

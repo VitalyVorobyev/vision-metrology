@@ -39,6 +39,12 @@ impl Map {
         self.height
     }
 
+    /// The source coordinate of every destination pixel, row by row.
+    #[cfg(feature = "metric")]
+    pub(crate) fn coords(&self) -> &[Point2f] {
+        &self.coords
+    }
+
     /// Build a map from an arbitrary per-pixel `dst → src` function.
     ///
     /// `f(x, y)` is called once per destination pixel with `x`/`y` equal to

@@ -222,6 +222,34 @@ fn a_verdict_keeps_clear_of_the_limits() {
     assert_eq!(upper.check(at(0.5, 0.1), 2.0), Ok(Fail));
 }
 
+/// An allowance of 0.4 on a sigma of 0.3 makes 0.5, and moves the verdict with it.
+#[test]
+fn an_allowance_widens_the_deviation() {
+    let limits = Tolerance {
+        lower: None,
+        upper: Some(11.0),
+    };
+    let measured = Measured {
+        value: 10.2,
+        sigma: Some(0.3),
+    };
+    assert_eq!(limits.check(measured, 2.0), Ok(Verdict::Pass));
+    let wider = measured.with_allowance(0.4).expect("a deviation");
+    near(wider.value, 10.2);
+    near(wider.sigma.expect("a sigma"), 0.5);
+    assert_eq!(limits.check(wider, 2.0), Ok(Verdict::Uncertain));
+    // It is not the whole uncertainty, so it cannot stand in for a sigma that is missing.
+    let unknown = Measured {
+        sigma: None,
+        ..measured
+    };
+    assert_eq!(unknown.with_allowance(0.4), Ok(unknown));
+    for bad in [-0.1, f64::NAN, f64::INFINITY] {
+        let got = measured.with_allowance(bad);
+        assert!(matches!(got, Err(Error::InvalidConfig(_))), "{bad}");
+    }
+}
+
 /// A matrix that cannot be a covariance is no knowledge, and must not read as a perfect one.
 #[test]
 fn an_impossible_covariance_gives_no_sigma_of_zero() {
