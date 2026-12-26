@@ -86,3 +86,11 @@ def tile(image, camera):
 def robot(data):
     """The 22 poses base-from-tool, mm."""
     return np.array([p["tcp2base"] for p in json.loads((Path(data) / "poses.json").read_text())])
+
+
+def white_squares():
+    """The coded squares as `(column, row)`; corner `id` = column + 21 row lies between squares."""
+    dictionary = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_1000)
+    board = cv2.aruco.CharucoBoard((SQUARES, SQUARES), PITCH, PITCH * MARKER, dictionary)
+    centres = np.array([p.mean(0)[:2] for p in board.getObjPoints()])
+    return [tuple(int(v) for v in c) for c in np.floor(centres / PITCH)]
