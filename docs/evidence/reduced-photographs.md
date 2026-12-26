@@ -20,7 +20,7 @@ definition of every number are in the [tool's README](../../tools/decimation_eva
   edges and 0.009 px on crowded ones. `Derivative::Continuous` at σ 2.5 px has 0.000 px, with a p90
   of 0.005. On the crowded edges of the fundus 1.5–3.4% of the readings are gross errors, except
   for `MidpointCrossing`, which has 0.1% and gives no reading at 40% of them.
-- **`ShapeMatcher` is accurate where the patch has enough edges,** with 0.007–0.013 px, and has 9–10%
+- **`ShapeMatcher` is accurate where the patch has enough edges,** with 0.006–0.012 px, and has 9–10%
   gross errors on the fundus. On its 12 development photographs these come from models of few
   points:
 
@@ -53,12 +53,12 @@ differences mean something. *Drawn* scenes go through the same code as the photo
 | `displacement`, Lucas–Kanade | 0.006 | 0.002 | 0.007 (0.011) | 0.003 |
 | `displacement`, `Refine::None` | 0.006, oblique texture 0.24 | 0.002 | 0.005 (0.022) * | 0.005 * |
 | `corr::find` | 0.011 | 0.001 | 0.005 (0.007) * | 0.002 * |
-| `ShapeMatcher`, position | **0.003** | 0.000 | **0.013** (0.024) | **0.007** |
+| `ShapeMatcher`, position | **0.003** | 0.008 | **0.012** (0.026) | **0.007** |
 | `TranslationEstimator` | 0.001 clean, 0.087 at 5 grey levels | 0.024 | 0.009 (0.015) | 0.054 |
 
 \* Parts from the 16 new photographs, the fundus from the 12 of its development split.
 
-Some drawn patches hold little but smooth texture, on which `ShapeMatcher` has 15% gross errors.
+Some drawn patches hold little but smooth texture, on which `ShapeMatcher` has 14–15% gross errors.
 
 ## Correlation before and after
 
@@ -129,6 +129,7 @@ compare the places that are usable in both states.
   95% interval over photographs. 0.000 means that no amplitude was detectable.
 - **The rows *one parabola per axis* are not the library any more**: see
   [above](#correlation-before-and-after). The test photographs were run once, with it.
+  The `ShapeMatcher` rows are from a second run, after a change that no photograph of this set was used for.
 - The amplitude needs 12 good readings of a place. On the fundus 27 of 198 patches have too few for
   `corr.find`, and 116 for `TranslationEstimator`.
 - **Finding**: `bias` is an amplitude above 0.02 px, `gross` a share above 1%, at `lens` and a noise
@@ -174,10 +175,10 @@ measured 16 times, and the shift operators compare 15 reductions with the first.
 | corr.displacement, one parabola per axis | 0.063 (0.055–0.082) | 0.153 | 3.9 (1.2–7.2) | 0.102 (0.083–0.117) | 6.4 (5.1–7.9) | 0.030 | 5.4 | parts: bias, gross; fundus: bias, gross |
 | TranslationEstimator | 0.009 (0.007–0.011) | 0.015 | 0.0 (0.0–0.0) | 0.054 (0.050–0.058) | 0.1 (0.0–0.2) | 0.024 | 0.0 | fundus: bias |
 | baseline: phase correlation | 0.094 (0.091–0.097) | 0.107 | 0.1 (0.0–0.3) | 0.058 (0.051–0.063) | 0.2 (0.1–0.4) | 0.126 | 68.9 | parts: bias; fundus: bias |
-| ShapeMatcher, SingleFit (default) | 0.013 (0.011–0.014) | 0.024 | 0.8 (0.0–2.4) | 0.007 (0.005–0.010) | 9.2 (5.7–13.5) | 0.000 | 14.8 | fundus: gross |
-| ShapeMatcher, LeastSquares | 0.011 (0.009–0.012) | 0.031 | 0.7 (0.0–2.2) | 0.007 (0.003–0.011) | 9.8 (6.2–14.0) | 0.000 | 15.7 | fundus: gross |
-| ShapeMatcher, SingleFit (default), angle, degrees | 0.020 (0.014–0.022) | 0.049 | 0.6 (0.0–1.6) | 0.006 (0.003–0.009) | 3.0 (1.5–4.6) | 0.000 | 16.1 | fundus: gross |
-| ShapeMatcher, LeastSquares, angle, degrees | 0.015 (0.014–0.019) | 0.051 | 0.6 (0.0–1.8) | 0.004 (0.000–0.009) | 3.7 (2.1–5.4) | 0.015 | 15.7 | fundus: gross |
+| ShapeMatcher, SingleFit (default) | 0.012 (0.011–0.014) | 0.026 | 0.8 (0.0–2.4) | 0.007 (0.005–0.013) | 8.9 (5.4–13.1) | 0.008 | 14.3 | fundus: gross |
+| ShapeMatcher, LeastSquares | 0.010 (0.008–0.012) | 0.030 | 0.7 (0.0–2.2) | 0.006 (0.004–0.010) | 9.8 (6.1–14.1) | 0.003 | 15.0 | fundus: gross |
+| ShapeMatcher, SingleFit (default), angle, degrees | 0.021 (0.013–0.022) | 0.045 | 0.6 (0.0–1.6) | 0.006 (0.000–0.011) | 3.2 (1.5–5.1) | 0.005 | 15.0 | fundus: gross |
+| ShapeMatcher, LeastSquares, angle, degrees | 0.017 (0.014–0.026) | 0.055 | 0.6 (0.0–1.8) | 0.005 (0.001–0.008) | 3.7 (2.0–5.5) | 0.008 | 15.2 | fundus: gross |
 
 ### Other conditions
 
@@ -217,10 +218,10 @@ times, `lens`, noise of 1 grey level.
 | corr.displacement, one parabola per axis | 0.119 | 0.044 | 0.045 | 0.102 | 0.056 | 0.053 | 0.057 | 0.0 | 0.0 |
 | TranslationEstimator | 0.057 | 0.002 | 0.010 | 0.026 | 0.003 | 0.004 | 0.016 | 33.5 | 49.7 |
 | baseline: phase correlation | 0.155 | 0.174 | 0.095 | 0.071 | 0.027 | 0.031 | 0.050 | 0.0 | 0.0 |
-| ShapeMatcher, SingleFit (default) | 0.019 | 0.011 | 0.013 | 0.010 | 0.006 | 0.008 | 0.018 | 1.0 | 1.5 |
-| ShapeMatcher, LeastSquares | 0.016 | 0.003 | 0.010 | 0.011 | 0.004 | 0.007 | 0.015 | 1.0 | 1.5 |
-| ShapeMatcher, SingleFit (default), angle, degrees | 0.037 | 0.006 | 0.016 | 0.010 | 0.010 | 0.017 | 0.034 | 1.0 | 1.5 |
-| ShapeMatcher, LeastSquares, angle, degrees | 0.032 | 0.011 | 0.016 | 0.010 | 0.007 | 0.011 | 0.026 | 1.0 | 1.5 |
+| ShapeMatcher, SingleFit (default) | 0.020 | 0.009 | 0.011 | 0.010 | 0.005 | 0.008 | 0.017 | 1.0 | 1.5 |
+| ShapeMatcher, LeastSquares | 0.017 | 0.001 | 0.009 | 0.009 | 0.004 | 0.006 | 0.015 | 1.0 | 1.5 |
+| ShapeMatcher, SingleFit (default), angle, degrees | 0.037 | 0.005 | 0.019 | 0.008 | 0.010 | 0.015 | 0.032 | 1.0 | 1.5 |
+| ShapeMatcher, LeastSquares, angle, degrees | 0.032 | 0.013 | 0.017 | 0.011 | 0.007 | 0.012 | 0.026 | 1.0 | 1.5 |
 
 ### Turned scenes
 
@@ -230,8 +231,8 @@ Reduced 4 times, `lens`, noise of 1 grey level. Distance in px, angle in degrees
 | Operator | Parts: distance | Parts: angle | Parts: gross % | Fundus: distance | Fundus: angle | Fundus: gross % | Drawn: distance | Drawn: angle | Drawn: gross % | Finding |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | corr.find, with rotation, one parabola per axis | 0.082 (0.067–0.109) | 0.121 (0.090–0.149) | 3.4 (1.5–5.6) | 0.133 (0.113–0.145) | 0.116 (0.098–0.135) | 4.4 (2.9–6.1) | 0.054 | 0.133 | 9.7 | parts: gross; fundus: gross |
-| ShapeMatcher, SingleFit (default) | 0.032 (0.026–0.036) | 0.034 (0.028–0.040) | 1.7 (0.0–3.9) | 0.064 (0.054–0.079) | 0.036 (0.031–0.046) | 10.6 (6.1–15.9) | 0.111 | 0.098 | 18.1 | parts: gross?; fundus: gross |
-| ShapeMatcher, LeastSquares | 0.024 (0.020–0.032) | 0.026 (0.021–0.031) | 1.5 (0.0–3.7) | 0.066 (0.055–0.077) | 0.036 (0.030–0.042) | 10.7 (6.3–15.8) | 0.097 | 0.083 | 16.7 | parts: gross?; fundus: gross |
+| ShapeMatcher, SingleFit (default) | 0.029 (0.022–0.033) | 0.030 (0.027–0.042) | 1.7 (0.0–3.7) | 0.064 (0.057–0.084) | 0.038 (0.033–0.049) | 10.0 (5.6–15.2) | 0.099 | 0.100 | 18.1 | parts: gross?; fundus: gross |
+| ShapeMatcher, LeastSquares | 0.026 (0.020–0.034) | 0.027 (0.025–0.033) | 1.2 (0.0–2.9) | 0.064 (0.054–0.076) | 0.034 (0.031–0.044) | 10.2 (5.8–15.2) | 0.110 | 0.082 | 16.0 | parts: gross?; fundus: gross |
 
 ## What it cannot show
 

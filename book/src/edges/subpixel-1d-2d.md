@@ -57,7 +57,8 @@ pointing dark-to-bright, gradient `strength`, and grid `idx`):
    are in these units.
 3. **Axis-aligned non-maximum suppression (NMS):** compares $|\nabla I|$ along whichever cardinal axis
    lies closest to $\nabla I$ (`x` when $|g_x| > |g_y|$, `y` when $|g_y| > |g_x|$), keeping one
-   candidate per scan crossing.
+   candidate per scan crossing. Within about 10° of a diagonal noise decides which axis that is, and two
+   neighbours can suppress each other. There a peak along the other axis stays where it closes a gap.
 4. **Hysteresis thresholding (`Hysteresis`):** `Hysteresis::Auto` seeds chains at `0.2 * max_nms` and
    extends along `0.1 * max_nms` (great for exploratory scenes); `Hysteresis::Manual { low, high }`
    pins fixed thresholds across production frame sequences so global intensity outliers cannot shift

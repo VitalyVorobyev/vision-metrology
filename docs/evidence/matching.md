@@ -9,41 +9,40 @@ The headline numbers are in the [performance guide](../performance.md).
 pose-warped reference against the scene, an independent algorithm over different data.
 The data is 1280×1024 beverage can ends: the model is built from the first frame of each
 folder and the search is full 360°. The floor is the model's `min_contrast` in `Contrast::Raw`
-units (see the [shape-matching guide](../shape-matching.md#getting-a-clean-model)): the lowest
-multiple of 200 at which the median score reaches 0.97, except in the dark field, where the next
-table shows why not.
+units (see the [shape-matching guide](../shape-matching.md#getting-a-clean-model)), chosen for each folder
+with an earlier version that scored detailed models lower. The score alone would now allow lower ones: with no floor
+the dome has a median of 0.983.
 
 | Folder | Floor | Found | Median score | Median ZNCC | Min ZNCC | Angle coverage |
 |---|---:|---|---|---|---|---|
-| dome illumination | 400 | 50 / 50 | 0.997 | 0.967 | 0.930 | 321° |
-| bright field | 1000 | 50 / 50 | 0.986 | 0.913 | 0.851 | 322° |
-| dark field | 600 | 50 / 50 | 0.921 | 0.971 | 0.904 | 321° |
+| dome illumination | 400 | 50 / 50 | 0.998 | 0.967 | 0.930 | 321° |
+| bright field | 1000 | 50 / 50 | 0.995 | 0.913 | 0.851 | 322° |
+| dark field | 600 | 50 / 50 | 0.998 | 0.971 | 0.905 | 321° |
 | second product, dome | 400 | 48 / 48 | 0.998 | 0.953 | 0.927 | 336° |
-| third product, bright field | 600 | 19 / 19 | 0.975 | 0.930 | 0.827 | 231° |
-| production line, bright field | 400 | 39 / 39 | 0.973 | 0.943 | 0.834 | 46° |
+| third product, bright field | 600 | 19 / 19 | 0.994 | 0.931 | 0.835 | 231° |
+| production line, bright field | 400 | 39 / 39 | 0.980 | 0.943 | 0.834 | 46° |
 
 Angle coverage is 360° minus the largest gap between recovered angles. A deliberately wrong
 angle or a 25 px offset lowers the ZNCC by 0.3 or more, which `tests/corrmatch_bridge.rs`
 pins.
 
-**A higher score is not a better pose.** In the dark field the floor decides the score, while the
-pose hardly changes. The median ZNCC stays between 0.967 and 0.973. At every floor 95% of the angles agree
-within 0.2° with those found under the bright field, less the median difference; at floor 350 one frame is
-1.9° off. At 1000 a search takes ten times as long as at 600. Both angles come from a search with one taught
+**A high score does not prove the pose.** In the dark field the median score is 0.97 or more at every floor, and
+the median ZNCC stays between 0.967 and 0.973. But at floor 350 five of the 50 angles are 1.2° to 1.9° off those found
+under the bright field, less the median difference, and at floor 400 one is. At the other floors 95% agree within 0.3°. At 1000 a search takes ten times as long as at 600. Both angles come from a search with one taught
 part, so an error that they share does not show. The [next section](#real-data-how-accurate-the-poses-are)
 measures the error itself:
 
 | Floor | 0 | 350 | 600 | 800 | 1000 | 1200 |
 |---|---:|---:|---:|---:|---:|---:|
-| Median score | 0.781 | 0.812 | 0.921 | 0.943 | 0.999 | 0.999 |
-| Angle, 95% within | 0.10° | 0.19° | 0.11° | 0.19° | 0.18° | 0.19° |
+| Median score | 0.967 | 0.978 | 0.998 | 0.998 | 0.999 | 0.999 |
+| Angle, 95% within | 0.20° | 1.57° | 0.14° | 0.17° | 0.17° | 0.19° |
 | Time | 7.9 ms | 8.5 ms | 6.3 ms | 7.4 ms | 62 ms | 43 ms |
 
 A model built under dome illumination (floor 400) and searched against the *dark-field*
 images of the same parts — fully inverted contrast — is found in all 50 frames
-at median score 0.847 with `Polarity::IgnoreGlobal` and is not found at all
+at median score 0.844 with `Polarity::IgnoreGlobal` and is not found at all
 with `Polarity::Match`. The independent ZNCC of those poses is **negative**
-(median −0.54): an anti-correlated intensity patch at a high-scoring gradient
+(median −0.53): an anti-correlated intensity patch at a high-scoring gradient
 pose is exactly what a correct pose under inverted illumination must look
 like.
 
@@ -60,40 +59,40 @@ does not show. Over both groups, 859 pairs, none at a wrong place:
 | Light | `SingleFit` | `LeastSquares` | corrmatch |
 |---|---|---|---|
 | dome | 0.005 px, 0.003° (0.002–0.03) | 0.005 px, 0.002° (0.002–0.02) | 0.05 px, 0.06° (0.02–0.18) |
-| dark field | 0.08 px, 0.19° (0.02–0.66) | 0.11 px, 0.30° (0.006–0.69) | 0.05 px, 0.04° (0.01–0.19) |
+| dark field | 0.07 px, 0.20° (0.01–0.75) | 0.11 px, 0.27° (0.007–0.75) | 0.05 px, 0.04° (0.01–0.19) |
 | **the same, tab masked out** | 0.005 px, 0.001° (0.001–0.012) | 0.004 px, 0.001° (0.001–0.004) | |
 
 **The same part under another light.** The tab is not fixed to the panel: from part to part it is
 turned by up to 3.2°, and by up to 7.6° in the second group. A separate fit measured each body by
 itself under the bright field, which serves as the truth: the tab's angle agrees with the dome to
-0.04°, the panel's with the dark field to 0.08° and 0.12°. A share is that of poses over 1° off, with
+0.04° and 0.05°, the panel's with the dark field to 0.07° and 0.11°. A share is that of poses over 1° off, with
 its 95% bootstrap interval over taught and found parts:
 
 | Angle error | `SingleFit` | `LeastSquares` | corrmatch |
 |---|---|---|---|
-| dome, against the tab | 0.04° (0.03–0.07), none | 0.05° (0.03–0.08), none | 0.47° (0.35–0.64), 2% [0, 4] |
-| dark field, against the panel | 0.49° (0.12–0.99), 9% [3, 16] | 0.64° (0.10–1.09), 16% [8, 24] | 0.36° (0.31–0.68), 1% [0, 4] |
-| **the same, tab masked out** | 0.08° (0.06–0.14), none | 0.08° (0.06–0.14), none | |
-| second group, dome, against the tab | 0.05° (0.03–0.08), none | 0.05° (0.04–0.10), none | 0.40° (0.32–0.55), 1% [0, 4] |
-| second group, dark field, against the panel | 0.92° (0.55–5.98), 18% [4, 40] | 0.97° (0.46–6.07), 21% [5, 43] | 0.52° (0.32–3.64), 14% [0, 36] |
-| **the same, tab masked out** | 0.12° (0.08–0.38), none | 0.12° (0.08–0.36), none | |
+| dome, against the tab | 0.04° (0.03–0.06), none | 0.04° (0.03–0.06), none | 0.47° (0.35–0.61), 2% [0, 4] |
+| dark field, against the panel | 0.38° (0.12–1.06), 10% [2, 18] | 0.57° (0.11–1.34), 18% [7, 31] | 0.36° (0.31–0.69), 1% [0, 4] |
+| **the same, tab masked out** | 0.07° (0.06–0.13), none | 0.08° (0.06–0.13), none | |
+| second group, dome, against the tab | 0.04° (0.04–0.07), none | 0.05° (0.04–0.09), none | 0.41° (0.33–0.56), 1% [0, 4] |
+| second group, dark field, against the panel | 0.93° (0.46–6.00), 19% [4, 41] | 0.95° (0.45–6.06), 23% [7, 44] | 0.51° (0.32–3.66), 13% [0, 36] |
+| **the same, tab masked out** | 0.12° (0.08–0.41), none | 0.12° (0.08–0.37), none | |
 
 - **Masking the tab out removes the errors**: none of 856 pairs of a taught and a found part is over
-  1° off, and with the tab taught alone none of 858. Only a mask 12 px wider than the tab was tried.
+  1° off, and with the tab taught alone none of 859. Only a mask 12 px wider than the tab was tried.
 - **Without a mask a pose lies on either body.** Where the two are turned by over 1° against each
-  other, 175 of 358 `LeastSquares` poses are on the panel, 151 on the tab and 32 on neither;
-  corrmatch, which maximises a score over the whole region, is on neither in 316.
+  other, 159 of 361 `LeastSquares` poses are on the panel, 175 on the tab and 27 on neither;
+  corrmatch, which maximises a score over the whole region, is on neither in 322.
 - **The body that holds the rotation wins.** In thirds of the 19 taught parts by the panel's share of
-  the model's squared lever arms about the region's centre (0.27–0.50, 0.52–0.57, 0.58–0.63), one of
-  the refinements is over 1° off in 37%, 15% and 6% of the pairs, 157 of 856 in all. The rank
-  correlation is −0.86, that of its share of points −0.58, and that of its contrast −0.11.
-- **Few signs show it**: of these 157 pairs, a gap of over 0.5° between the refinements marks 44, and
+  the model's squared lever arms about the region's centre (0.28–0.51, 0.52–0.57, 0.58–0.63), one of
+  the refinements is over 1° off in 41%, 16% and 6% of the pairs, 173 of 856 in all. The rank
+  correlation is −0.69, that of its share of points −0.57, and that of its contrast 0.10.
+- **Few signs show it**: of these 173 pairs, a gap of over 0.5° between the refinements marks 49, and
   a score over 0.05 below its median 22.
 
 The parts shift by up to 1.2 px (rms) between the exposures, so the lights compare angles only. The
 absolute position of a pose on real frames is not measured. `pose_audit xcheck` compares the two
 matchers directly: over the first 20 frames, |Δpos| p95 is 0.55 px and |Δangle| p95 0.91° under the
-dome (floor 400), and 0.67 px and 0.56° in the dark field (floor 600).
+dome (floor 400), and 0.67 px and 0.55° in the dark field (floor 600).
 
 ## Real data: how often a search loses the part
 
@@ -183,6 +182,24 @@ match is in a wrong place when it is more than 1.5 px off.
 - **Above 4 points** 0.7% of all matches were in a wrong place, and 1.2% of those on parts. That is for a
   search of the whole photograph at every angle. A narrow `roi` and `angle_range` leave fewer wrong places.
 
+## Models of more points than the cap
+
+A model keeps at most `max_points` points, 512 by default. Where several edge points share a cell of the grid
+that thins them, the strongest stands for the cell, with its own direction. The mean direction of the cell belongs to none of its edges.
+
+| | Mean direction of the cell | Own direction, as now |
+|---|---:|---:|
+| Score on the image it was taught from, 7 regions of the photographs in `docs/assets/sources`, lowest | 0.60 | 1.00 |
+| Patches of 96 to 200 px of 24 photographs of parts, 720 searches: score of the right matches, 5th percentile | 0.65 | 0.98 |
+| the same: nothing found | 11 | 6 |
+| the same: in a wrong place | 3 | 3 |
+| the same: found in 696 images without the part, at 0.5 or more | 31 | 32 |
+| Patches of 24 to 96 px, 723 of 36 photographs of parts and of the fundus, 2169 searches: in a wrong place | 109 (5.0%) | 109 (5.0%) |
+
+Each patch is searched in three other reductions of its photograph, at every angle. With the edge detector that
+[closes gaps near 45°](edges-and-calipers.md#edges-near-45-in-noise) the last row is 112 (5.2%), the others stay within one, and the
+search takes 2% more instructions.
+
 ## One part, one match
 
 4800 synthetic parts of ten shapes, one or two in an image, whole or under a cover of 30 to 60 px, with
@@ -226,7 +243,7 @@ Tolerance is 2 px on `max_dev`.
 | Folder | Frames measured | Mean radius | σ | Per-frame rms |
 |---|---|---|---|---|
 | dome illumination (floor 400) | 50 / 50 | 365.238 px | 0.283 px | 0.20–0.58 px |
-| dark field (floor 350) | 50 / 50 | 365.695 px | 0.306 px | 0.20–0.67 px |
+| dark field (floor 350) | 50 / 50 | 365.695 px | 0.307 px | 0.20–0.67 px |
 
 The robust fit keeps all 96 calipers in every dome frame, and at least 93 in the dark field. σ is an upper bound on
 repeatability, because it is measured over different physical cans, so part-to-part

@@ -105,7 +105,9 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 | Operator | Unit | Worst \|bias\| | Worst σ | Envelope (bias / σ) |
 |---|---|---:|---:|---|
 | `Edge1DDetector` position | px | 0.042 | 0.095 | 0.07 / 0.15 |
-| `Edge2DDetector` position | px | 0.097 | 1.608 | 0.15 / 2.40 |
+| `Edge2DDetector` position | px | 0.100 | 1.596 | 0.15 / 2.40 |
+| `Edge2DDetector`, pieces too many of the two sides of a bar | count | 0 | 0 | 0.1 / 0.1 |
+| `Edge2DDetector`, length lost where a bar fades | % | 1.25 | 1.37 | 1.9 / 2.1 |
 | `Caliper` (rect) position | px | 0.026 | 0.062 | 0.05 / 0.12 |
 | `fit_circle` radius and centre | px | 0.400 | 1.038 | 0.50 / 1.75 |
 | the same, arcs of 90° and more | px | 0.0332 | 0.1349 | 0.05 / 0.21 |
@@ -157,6 +159,9 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
   noise edgels chained to the line: a quarter of that cell's edgels lie more than 1.5 px
   off it, and the rest have σ 0.69 px and no bias. Every other cell is under 0.35 px, and
   at 30° and 45° up to blur σ = 1 under 0.05 px.
+- **`Edge2DDetector` at every angle.** A bar 40 px wide at nine angles from 0° to 133°, six of them within 5° of a
+  diagonal, with a blur of σ 1 px. Its two sides must be two edges of the contour graph, with up to 5 LSB of noise.
+  In the second row its contrast falls to a tenth along the bar: [evidence](evidence/edges-and-calipers.md#edges-near-45-in-noise).
 - **`ShapeMatcher` with hidden parts.** An L-shape 70 px across with 0, 5, 10 or 20 px of an
   arm painted over, or its left side 0, 1 or 5 px outside the frame, at edge blur σ 0.8 and
   1.5 px.
@@ -197,8 +202,8 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 
 | What | Result | Conditions |
 |---|---|---|
-| [Shape matching on a circuit board](evidence/pcb.md#pcb-examples) | 43 of 43 pads, no extras | One board. The score cutoff of 0.65 was chosen on it; at 0.70, 39 are found |
-| [Contours on a circuit board](evidence/pcb.md#pcb-examples) | Every probe on traces and bores covered; 49 of 72 on a reflective solder rim. One chain follows 65 to 72 of 72 positions on each mounting hole | Two photos, probes within 2.5 px |
+| [Shape matching on a circuit board](evidence/pcb.md#pcb-examples) | 42 of 43 pads, no extras | One board. The score cutoff of 0.65 was chosen on it; at 0.70, 38 are found |
+| [Contours on a circuit board](evidence/pcb.md#pcb-examples) | Every probe on traces and bores covered; 50 of 72 on a reflective solder rim. One chain follows 66 to 72 of 72 positions on three mounting holes, and 48 on the fourth | Two photos, probes within 2.5 px |
 | [Template search on reduced photographs](evidence/reduced-photographs.md) | `corr::find` errs by 0.005 px with the subpixel phase, and turned copies by 0.004 px and 0.005°; 0.8% and 1.8% are over 0.5 px off, at another place | 16 held-out public photographs of parts, 96 patches, reduced 4 times, noise of 1 grey level |
 | [Calipers on reduced photographs](evidence/reduced-photographs.md) | 0.005 px with the phase on clean edges, as on synthetic ones | The same photographs of parts, 199 edges |
 | [Shape matching on can ends](evidence/matching.md#real-data-shape-matching) | 256 of 256 frames, median ZNCC 0.913–0.971 | Six private folders, each with its own model and contrast setting |

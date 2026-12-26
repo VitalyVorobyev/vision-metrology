@@ -25,6 +25,31 @@ with a central difference of an independent `f64` lift.
 The conditioning envelope is held at the resolution of the `f32` undistorted point rather
 than 1.5× the measurement.
 
+## Edges near 45° in noise
+
+`Edge2DDetector` keeps a pixel whose gradient magnitude peaks along the image axis closest to its
+gradient. Near 45° noise decides which axis that is, two neighbours can suppress each other, and the edge
+gets a gap. So within about 10° of a diagonal a pixel that peaks along the other axis alone stays too, where
+it joins two pieces of the ridge that nothing else joins.
+
+The two sides of a bar 40 px wide in 300 × 300 px, 120 grey levels of contrast, blur of σ 1 px and noise of σ 5 grey levels.
+The table has the mean number of edges of `build_contour_graph` with all defaults over 20 seeds, where 2 is right:
+
+| Angle | 0° | 40° | 43° | 45° | 47° | 50° | 133° |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| closest axis alone | 2.0 | 2.8 | 8.5 | 7.0 | 8.3 | 3.8 | 8.9 |
+| as now | 2.0 | 2.0 | 2.05 | 2.0 | 2.0 | 2.0 | 2.0 |
+
+- The one edge too many at 43° is a piece of 3 points at the frame of the image. On 400 further seeds no
+  angle from 30° to 55° had a gap. The width of 10° was chosen on them.
+- **A faint end is followed further.** The hysteresis goes along an edge from pixel to pixel, so a gap ended it.
+  Where the contrast of the bar falls to a tenth along its length, at most 1.25% of a side is lost on average at any of nine
+  angles, where it was 16.5%.
+- **On photographs it also joins weak texture.** The [trace photo](pcb.md#pcb-examples) has 1.8% more edgels, in 880
+  edges of the graph where it had 1023, and 278 junctions where it had 160. Fitting lines and arcs to the longer edges takes
+  1.45 times as long there. A model can take up a few weak points more: the
+  [circuit board's](pcb.md#pcb-examples) pad has 160 points where it had 154, and one of the 43 pads fell below the cutoff.
+
 ## Strips and calipers on CaliperBench's image model
 
 These rows use the image model of CaliperBench's synthetic tiles:
@@ -125,7 +150,8 @@ How to read them:
   instead leaves two neighbours on a one-pixel ridge at zero, so every edgel stays on its
   pixel centre (bias 0.45 px, index ∞ at every blur); that is why the fit uses the
   pre-suppression magnitude. Suppression along the
-  diagonal also kept two pixels per row of a 30° or 45° edge; along the axis it keeps one.
+  diagonal also kept two pixels per row of a 30° or 45° edge; along the axis it keeps one. Near 45° the peak may be on
+  the [other axis](#edges-near-45-in-noise), and the fit follows it.
 - **`Centroid { radius: 2 }` locks badly** once the response is wider than its window: the
   window's truncation pulls the centroid to the peak sample. The response's σ is about
   `√(σ² + σ_psf² + 1/12)` samples (1.04, 1.16 and 1.47 here). Measured at σ 1.0 px of
