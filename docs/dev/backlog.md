@@ -260,6 +260,11 @@ moves results or meaning.
 
 ## Cross-correlation
 
+- **`TranslationEstimator`: the shift is ill-conditioned on a clipped background.** Where much of the image is exactly 0
+  or 255 the robust scale is near its floor. A relative change of 5e-6 in 1% of the pixels then moves the shift by up to
+  0.06 px, and the RMS error is about 0.04 px.
+- **`TranslationEstimator` accepts variances above 1 px²**, up to 6e10, in 15 of 35 000 accepted random cases. `refine.rs`
+  checks the conditioning before each step and not after the last one.
 - **`corr::find` still loses some copies where the scene resembles the template**: up to 9%
   of the turned ones for templates of 24 to 48 px ([table](../evidence/correlation.md)), with
   the wide beam too. Try one level less for the second search.

@@ -139,6 +139,9 @@ levels. The translation has the texture and the mask of the table above.
 cargo bench -p vision-metrology --bench five_megapixels
 ```
 
+Two harder scenes of that size †: `watershed` of continuous noise takes 281 ms, and the translation with 1% of the
+pixels masked at random 253 ms.
+
 ### Bead tracking
 
 The 1280×1024 frame contains an S-shaped bead 50 px wide and 1080 px long.
