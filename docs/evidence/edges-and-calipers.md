@@ -25,6 +25,47 @@ with a central difference of an independent `f64` lift.
 The conditioning envelope is held at the resolution of the `f32` undistorted point rather
 than 1.5× the measurement.
 
+## Laser stripes and a lit target
+
+`LaserExtractor` on 720 lines of 540 px, with edge thresholds of 4 grey levels and other settings at their
+defaults: false lines, or right within 1 px. Release 0.4.2, which looked near the brightest spot only, is the
+reference, for columns and, in brackets, rows. The new modes give the same for both. The boards are turned by
+0.12 rad with a pitch of 45 px and, except the first, noise of 1 grey level.
+
+| Scene | Lines | 0.4.2 | Whole line | Near, 8 px | Near, 32 px |
+|---|---:|---:|---:|---:|---:|
+| Chessboard of 40 and 9 grey levels, no stripe: false | 720 | 18 (56) | 149 | 18 | 18 |
+| Dark rings, radii 10 to 18 px, stripe of 60 on half: false | 360 | 20 (43) | 72 | 3 | 26 |
+| Dark rings, 15.3 to 18 px: false | 360 | 30 (54) | 106 | 13 | 56 |
+| Dark rings, 10 to 22 px: false | 360 | 126 (121) | 287 | 80 | 283 |
+| Chessboard of 120 and 30, stripe of 60: right | 720 | 360 (377) | 614 | 355 | 614 |
+| Stripe of 100 beside an area 140 brighter: right | 720 | 0 (720) | 720 | 0 | 0 |
+
+- **Both halves of the rule are needed.** On the 132 real target images below, a fresh search near the brightest
+  spot alone, within 32 px, leaves 13,575 false columns. A followed stripe held within 8 px of
+  the brightest spot of its window as well gives 6,767, and 4,989 with 8 px for both.
+- **More rings.** Of 432 scenes, with pitches of 30 to 80 px, outer radii of 0.30 to 0.48 of the pitch, three
+  angles and two contrasts, 13% of the lines without a stripe are false on average (0.4.2: 20%, whole
+  line: 39%). In 6, all with filled discs that nearly touch, there are up to 17 of 360 more than with 0.4.2.
+- **Speed.** Against 0.5.0, interleaved: the whole line 0.86 to 1.01, near the brightest spot 0.2 to 1.03. One case is
+  slower: a stripe on a lit chessboard with thresholds of 0, 2.3 to 3.1 times, because half of the lines
+  have no stripe then and are searched again. That is less than the whole line costs on noise.
+
+**Real images**: the 22 poses of the [laser set](physical.md#laser-set), six cameras of 720×540 px each, once with the
+laser in the dark and once with the lit target and no laser. A column is lit when a pixel within 3 px of
+a parabola through the brightest places (RANSAC, then least squares) has 20 grey levels or more, and a point is on
+the stripe within 3 px of it.
+
+| 95,040 columns each | Thresholds 4 | Defaults | `min_lead` 3 |
+|---|---:|---:|---:|
+| Lit target, false: 0.4.2 | 7,095 (7,878) | 60,259 (55,083) | |
+| whole line | 49,076 | 54,808 | 52,394 |
+| near, 8 px | 4,989 | 23,101 | 12,613 |
+| Laser, on the stripe: whole line | 70,902 | 72,555 | 72,532 |
+| of these lost near, 8 px | 0 | 21 | 0 |
+| Off the stripe on lit columns: whole line → near | 14 → 8 | 64 → 56 | 81 → 55 |
+| False on columns without light: whole line → near | 41 → 41 | 1,518 → 1,315 | 1,481 → 1,291 |
+
 ## Strips and calipers on CaliperBench's image model
 
 These rows use the image model of CaliperBench's synthetic tiles:

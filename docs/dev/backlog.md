@@ -86,6 +86,10 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   them than 0.4.4 beside brightness steps. `min_lead` 3 prevents most of that. **Decided:** it stays off
   by default, because it loses a strong stripe among a few reflections or on grooves, on every line. A
   default needs a check that neither a reflection nor a groove can trip.
+- **By default the laser takes the edges of a lit target for a stripe** on lines without one, on half of the
+  columns of a real target. `CoarseMethod::NearBrightest` prevents most of that, and loses a stripe that is not
+  the brightest thing on its line ([laser guide](../laser.md#a-lit-target-in-view)). Nothing tried so far does both: asking
+  a pair to go on over the next lines still left 30% of the columns, and lost strong stripes of uneven width.
 - **The laser gives up a stripe at a step beyond `max_jump_px`** and searches again after 6 lines, where it
   can find a reflection. A search on the same line, held to the strength and the width of the
   stripe before the step, could avoid both.

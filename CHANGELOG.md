@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Lengths and heights on real images**, against flat targets, in [the evidence](docs/evidence/physical.md): a flat board seen
   by two cameras, and a laser stripe seen by six. A test runs locate, measure, convert to millimetres and decide on two real crops.
 - The [performance guide](docs/performance.md) starts with the accuracy in ordinary conditions.
+- **`CoarseMethod::NearBrightest`: laser stripes with a lit target in view**, in Python and the npm package
+  `search_half_width`. Since 0.4.4 the whole line is searched for a stripe, and the edges of a visible target are taken for one
+  where there is none: on 52% of the columns of a real target. Near the brightest spot it is 5%, less than in
+  0.4.2, but a stripe beside something brighter is lost. The default stays as it is
+  ([which to choose](docs/laser.md#a-lit-target-in-view)).
 
 ### Changed
 

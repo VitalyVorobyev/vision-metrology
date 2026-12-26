@@ -13,6 +13,9 @@
 //!
 //! All three give the same samples for the same scan lines.
 //!
+//! By default the edges of a lit target or part in view are taken for a stripe where there is
+//! none. [`CoarseMethod::NearBrightest`] is for such images.
+//!
 //! Module layout: `types` holds the public data types, `extractor` the
 //! reusable entry points, and the private `scan` / `pairing` / `coarse` /
 //! `gather` / `gate` / `postprocess` modules each own one stage of the
@@ -31,6 +34,8 @@ mod types;
 mod gate_tests;
 #[cfg(test)]
 mod input_tests;
+#[cfg(test)]
+mod target_tests;
 #[cfg(test)]
 mod tests;
 

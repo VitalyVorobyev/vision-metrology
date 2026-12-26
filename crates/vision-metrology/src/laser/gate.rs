@@ -12,10 +12,10 @@ use std::ops::Range;
 
 use vm_primitives::{BorderMode, Edge1DDetector, EdgePeak, Pixel};
 
-use super::coarse::coarse_center_in_range;
+use super::coarse::{coarse_center_in_range, roi_bounds};
 use super::pairing::{Expected, Pair, best_pair, count_pairs};
 use super::scan::ScanLines;
-use super::types::LaserExtractConfig;
+use super::types::{CoarseMethod, LaserExtractConfig};
 
 /// How far from a pair its near rivals are, in pixels. A pair needs its lead over them and over
 /// the whole line: noise beside a bright area is stronger than elsewhere.
@@ -84,11 +84,14 @@ impl<'a> Found<'a> {
         count_pairs(self.peaks, self.offset, self.cfg, rival, many) == many
     }
 
-    /// Whether a pair near `pair` is stronger. If that one was refused, `pair` is its
-    /// reflection, and a gap is better than a wrong centre.
-    fn has_stronger_near(&self, pair: &Pair) -> bool {
+    /// Whether a pair near `pair`, of those `allowed`, is stronger. If that one was refused,
+    /// `pair` is its reflection, and a gap is better than a wrong centre.
+    fn has_stronger_near(&self, pair: &Pair, allowed: &Expected) -> bool {
         let stronger = |p: &Pair| {
-            p.strength > pair.strength && (p.center - pair.center).abs() <= NEAR && p.is_apart(pair)
+            p.strength > pair.strength
+                && (p.center - pair.center).abs() <= NEAR
+                && p.is_apart(pair)
+                && allowed.allows(p.center)
         };
         count_pairs(self.peaks, self.offset, self.cfg, stronger, 1) > 0
     }
@@ -103,26 +106,56 @@ impl<'a> Found<'a> {
     }
 }
 
-/// The strongest stripe anywhere on `line`.
+/// Where a stripe may be on a scan line of which `segment`, from `offset` on, is searched:
+/// near its brightest spot, or with most methods anywhere. `None` for an empty segment.
+fn allowed<P: Pixel>(segment: &[P], offset: usize, coarse: &CoarseMethod) -> Option<Expected> {
+    let CoarseMethod::NearBrightest { search_half_width } = *coarse else {
+        return Some(Expected::at(0.0));
+    };
+    let spot = coarse_center_in_range(segment, coarse, 0, segment.len())?;
+    Some(Expected {
+        reach: search_half_width as f32,
+        ..Expected::at(spot + offset as f32)
+    })
+}
+
+/// The part of a line of `len` samples that holds the edges of every pair `allowed`, and what
+/// their detection reads.
+fn part(allowed: &Expected, cfg: &LaserExtractConfig, len: usize) -> Range<usize> {
+    let half = allowed.reach + cfg.max_width + 5.0 * cfg.tuning.edge_cfg.sigma;
+    let (lo, hi) = roi_bounds(allowed.lo, half.ceil() as usize, len);
+    lo..hi
+}
+
+/// The strongest stripe on `line`, where one is allowed.
 pub(super) fn find<P: Pixel>(
     detector: &mut Edge1DDetector,
     line: &[P],
     cfg: &LaserExtractConfig,
 ) -> Option<Pair> {
-    let peaks = detector.detect_validated(line, &cfg.tuning.edge_cfg);
-    let found = Found::new(peaks, 0, line.len(), cfg);
     let (all, lead) = (f32::INFINITY, cfg.tuning.min_lead);
+    let allowed = allowed(line, 0, &cfg.tuning.coarse)?;
+    // A lead is over the pairs of the whole line.
+    let part = if lead == 0.0 {
+        part(&allowed, cfg, line.len())
+    } else {
+        0..line.len()
+    };
+    let offset = part.start;
+    let peaks = detector.detect_validated(&line[part], &cfg.tuning.edge_cfg);
+    let found = Found::new(peaks, offset, line.len(), cfg);
     let mut weaker_than = f32::INFINITY;
     loop {
-        let strength = |p: &Pair| (p.strength < weaker_than).then_some(p.strength);
-        let pair = best_pair(peaks, 0, cfg, strength, |_| true)?;
+        let strength =
+            |p: &Pair| (p.strength < weaker_than && allowed.allows(p.center)).then_some(p.strength);
+        let pair = best_pair(peaks, offset, cfg, strength, |_| true)?;
         // Of a pair with many rivals, the weaker ones have them too.
         if !found.leads(&pair, all, FOLLOWED_SHARE * lead) {
             return None;
         }
         let stands_out = found.leads(&pair, all, lead) && found.leads(&pair, NEAR, lead)
             || found.is_clear(&pair, ALONE * lead);
-        if stands_out && !found.has_stronger_near(&pair) {
+        if stands_out && !found.has_stronger_near(&pair, &allowed) {
             return Some(pair);
         }
         weaker_than = pair.strength;
@@ -142,8 +175,10 @@ pub(super) fn follow<P: Pixel>(
     let lead = cfg.tuning.min_lead;
     let span = value_range(lines.extremes(scan_i)?, &cfg.tuning.edge_cfg.border);
     let segment = lines.segment(scan_i, window.start, window.end);
+    let allowed = allowed(segment, offset, &cfg.tuning.coarse)?;
     let peaks = detector.detect_validated(segment, &cfg.tuning.edge_cfg);
-    let near = expected.score(cfg.tuning.prior_weight);
+    let score = expected.score(cfg.tuning.prior_weight);
+    let near = |p: &Pair| allowed.allows(p.center).then(|| score(p)).flatten();
     let mut pair = best_pair(peaks, offset, cfg, near, |_| true)?;
     // The window is enough for most lines.
     let found = Found::new(peaks, offset, len, cfg);
@@ -160,7 +195,10 @@ pub(super) fn follow<P: Pixel>(
     if !clear {
         let spot = Expected::at(spot + offset as f32);
         let bright = spot.score(UNCLEAR_PRIOR * cfg.tuning.prior_weight);
-        let near = |p: &Pair| expected.allows(p.center).then(|| bright(p)).flatten();
+        let near = |p: &Pair| {
+            let there = expected.allows(p.center) && allowed.allows(p.center);
+            there.then(|| bright(p)).flatten()
+        };
         let found = Found::new(peaks, 0, len, cfg);
         pair = best_pair(peaks, 0, cfg, near, |p| {
             let doubted = rival > RIVAL_RATIO * p.strength;

@@ -1,6 +1,6 @@
 //! Python bindings for `vision_metrology::laser`: subpixel laser stripe extraction.
 
-use crate::error::value_error;
+use crate::error::{ConfigError, value_error};
 use crate::repr::{PyRepr, class_repr};
 use numpy::{IntoPyArray, PyArray2, ndarray};
 use pyo3::exceptions::PyValueError;
@@ -49,6 +49,9 @@ pub struct LaserExtractConfig {
     /// How many times as strong as the other pairs of edges on its line a stripe
     /// must be (0, the default, asks nothing; 3 keeps lines without a stripe empty).
     pub min_lead: f32,
+    /// Largest distance in pixels of the stripe from the brightest spot of its line, for
+    /// images with a lit target in view. `None`, the default, searches the whole line.
+    pub search_half_width: Option<usize>,
 }
 
 impl Default for LaserExtractConfig {
@@ -67,6 +70,7 @@ impl Default for LaserExtractConfig {
             prior_weight: d.tuning.prior_weight,
             smoothing_half_window: 0,
             min_lead: d.tuning.min_lead,
+            search_half_width: None,
         }
     }
 }
@@ -86,7 +90,8 @@ impl LaserExtractConfig {
         max_gap_scans=5,
         prior_weight=0.02,
         smoothing_half_window=0,
-        min_lead=0.0
+        min_lead=0.0,
+        search_half_width=None
     ))]
     #[allow(clippy::too_many_arguments)]
     fn new(
@@ -102,6 +107,7 @@ impl LaserExtractConfig {
         prior_weight: f32,
         smoothing_half_window: usize,
         min_lead: f32,
+        search_half_width: Option<usize>,
     ) -> PyResult<Self> {
         let cfg = Self {
             axis: axis.to_string(),
@@ -116,6 +122,7 @@ impl LaserExtractConfig {
             prior_weight,
             smoothing_half_window,
             min_lead,
+            search_half_width,
         };
         cfg.to_native()?;
         Ok(cfg)
@@ -138,7 +145,8 @@ class_repr!(LaserExtractConfig(
     max_gap_scans,
     prior_weight,
     min_lead,
-    smoothing_half_window
+    smoothing_half_window,
+    search_half_width
 ));
 
 impl LaserExtractConfig {
@@ -150,13 +158,21 @@ impl LaserExtractConfig {
             },
             other => return Err(not_one_of("axis", other, &["rows", "cols"])),
         };
-        let coarse = match self.coarse.as_str() {
-            "center_of_mass" => CoarseMethod::CenterOfMass {
+        let coarse = match (self.coarse.as_str(), self.search_half_width) {
+            ("center_of_mass", None) => CoarseMethod::CenterOfMass {
                 half_width: 8,
                 threshold_frac: 0.5,
             },
-            "max" => CoarseMethod::Max,
-            other => return Err(not_one_of("coarse", other, &["center_of_mass", "max"])),
+            ("center_of_mass", Some(search_half_width)) => {
+                CoarseMethod::NearBrightest { search_half_width }
+            }
+            ("max", None) => CoarseMethod::Max,
+            ("max", Some(_)) => {
+                return Err(ConfigError::new_err(
+                    "search_half_width needs coarse=\"center_of_mass\"",
+                ));
+            }
+            (other, _) => return Err(not_one_of("coarse", other, &["center_of_mass", "max"])),
         };
         let mut tuning = LaserExtractTuning {
             coarse,
