@@ -271,16 +271,6 @@ fn measured(d: &DimensionIn, a: &Feature, b: Option<&Feature>) -> Result<Measure
     })
 }
 
-/// `Tolerance::check` with the allowance added to the standard deviation, in quadrature.
-fn verdict(d: &DimensionIn, measured: Measured) -> Result<&'static str, String> {
-    let widened = Measured {
-        sigma: measured.sigma.map(|sigma| sigma.hypot(d.allowance)),
-        ..measured
-    };
-    let verdict = d.limits().check(widened, d.k).map_err(|e| e.to_string())?;
-    Ok(verdict.as_str())
-}
-
 fn dimension(
     recipe: &RecipeIn,
     d: &DimensionIn,
@@ -309,12 +299,15 @@ fn dimension(
         let get = |label: &String| features[label].as_ref().map_err(String::clone);
         let (a, b) = (get(&d.a)?, d.b.as_ref().map(get).transpose()?);
         let measured = measured(d, a, b)?;
+        let verdict = (measured.with_allowance(d.allowance))
+            .and_then(|widened| d.limits().check(widened, d.k))
+            .map_err(|e| e.to_string())?;
         let fits = [Some((&d.a, a)), d.b.as_ref().zip(b)]
             .into_iter()
             .flatten()
             .map(|(label, feature)| operand_fit(recipe, label, feature))
             .collect();
-        Ok((measured, verdict(d, measured)?, fits))
+        Ok((measured, verdict.as_str(), fits))
     });
     match checked {
         Ok((measured, verdict, fits)) => {

@@ -1,14 +1,6 @@
-"""POST /api/mosaic — composite N calibrated cameras' rectified views of a plane into one grid, using the **no-blending, nearest-camera-centre priority**
-rule: for each destination pixel, among the cameras whose validity mask
-is set there, keep the one whose reprojection of that plane point lands closest to its own
-principal point (`vm.plane_to_pixel` -- the exact forward geometry `plane_grid_map`
-composes internally, exposed pointwise so every *candidate* camera's own reprojection is
-available, not just the one the map already picked). Ties broken by camera order. A pixel
-no camera covers gets `source_id = 255`.
-
-This mirrors `crates/vision-metrology/tests/mosaic.rs` and `examples/birdseye_mosaic.rs`
-exactly (same rule, same underlying `metric`/`warp` primitives) -- see those files for the
-Rust-side derivation and the "why no library module" reasoning.
+"""POST /api/mosaic: the views of several calibrated cameras on one grid of a plane. `vm.mosaic`
+takes each pixel from the camera that reads it closest to its own principal point, and
+`source_id` is 255 where no camera covers one.
 
 **Feathering is opt-in and display-only.** `GET .../image?feather=true` returns a linear,
 inverse-distance-weighted blend across the overlap instead -- never the default, and never
@@ -22,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+from typing import Any
 
 import numpy as np
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -29,6 +22,7 @@ from PIL import Image as PILImage
 
 import vision_metrology as vm
 
+from vm_lab.errors import refusals
 from vm_lab.routers.measure import plane_from
 from vm_lab.schemas import (
     MosaicCameraCoverageOut,
@@ -42,13 +36,10 @@ router = APIRouter(prefix="/api/mosaic", tags=["mosaic"])
 
 # Flat fill for a grid pixel no camera covers.
 _UNCOVERED_FILL = 30
-# Border-sample density (per edge) for auto-fitting the grid from the
-# requested cameras' own footprints on the plane.
-_BORDER_SAMPLES = 40
-# Target grid width (px) when auto-fitting -- a demo/lab-sized resolution,
-# not necessarily the dataset's native GSD (mirrors `birdseye_mosaic.rs`'s
-# `TARGET_GRID_W` reasoning).
+# The grid fitted to the cameras' footprints: its width in pixels, not the dataset's own
+# resolution, and its margin on each side as a share of the footprint.
 _AUTO_TARGET_W = 800
+_AUTO_MARGIN = 0.02
 # Palette for the `source_id` PNG; cycles if more cameras are requested.
 _PALETTE = [
     (80, 140, 255),
@@ -68,23 +59,9 @@ def _etag(payload: bytes) -> str:
     return f'"{hashlib.sha256(payload).hexdigest()[:16]}"'
 
 
-def _reference_from_plane(plane: vm.Plane3) -> np.ndarray:
-    """The pose of the plane's own frame, whose axes are those `vm.pixel_to_plane` reports
-    coordinates in. `vm.plane_grid_map` and `vm.plane_to_pixel` know only `z = 0`, and in this
-    frame the plane is that. `test_mosaic.py` holds the two together."""
-    n = np.array(plane.n, dtype=np.float64)
-    seed = np.array([0.0, 1.0, 0.0] if abs(n[0]) > 0.9 else [1.0, 0.0, 0.0])
-    u = seed - n * seed.dot(n)
-    u /= np.linalg.norm(u)
-    pose = np.eye(4)
-    pose[:3, :3] = np.stack([u, np.cross(n, u), n], axis=1)
-    pose[:3, 3] = -plane.d * n
-    return pose
-
-
 def _resolve_cameras(req: MosaicRequest) -> list[tuple[vm.CameraModel, np.ndarray]]:
     """Each requested camera, with its pose from the frame of the request's plane."""
-    from_plane = _reference_from_plane(plane_from(req.plane))
+    from_plane = plane_from(req.plane).reference_from_plane()
     if req.calibration_id not in store.calibrations:
         raise HTTPException(404, f"no such calibration: {req.calibration_id}")
     try:
@@ -109,125 +86,36 @@ def _resolve_cameras(req: MosaicRequest) -> list[tuple[vm.CameraModel, np.ndarra
     return resolved
 
 
-def _covered(camera: vm.CameraModel, size: tuple[int, int], border: np.ndarray) -> np.ndarray:
-    """The border pixels, each one that the lens model does not cover moved straight towards
-    the principal point until it does. Only the lens counts here, not the horizon: samples
-    from inside the image would lie anywhere up to infinity on a plane seen across it."""
-    facing = np.eye(4)
-    facing[2, 3] = 1.0
-    k = camera.intrinsics
-    centre = np.clip([k.cx, k.cy], 0.0, np.array(size) - 1.0)
-
-    def at(t: np.ndarray) -> np.ndarray:
-        return (centre + t[:, None] * (border - centre)).astype(np.float32)
-
-    def seen(t: np.ndarray) -> np.ndarray:
-        return np.isfinite(vm.pixel_to_plane(camera, facing, vm.Plane3.xy(), at(t))).all(axis=1)
-
-    hi = np.ones(len(border))
-    lo = np.where(seen(hi), 1.0, 0.0)
-    for _ in range(20):
-        mid = 0.5 * (lo + hi)
-        ok = seen(mid)
-        lo, hi = np.where(ok, mid, lo), np.where(ok, hi, mid)
-    return at(lo)
-
-
-def _auto_fit_grid(
-    cams: list[tuple[vm.CameraModel, np.ndarray]], shapes: list[tuple[int, int]]
-) -> tuple[tuple[float, float], float, int, int]:
-    """`(origin_mm, mm_per_px, width, height)` covering the union of every camera's own
-    image-border projection onto the plane, plus a small margin. Where the lens model does
-    not reach the border, as with a strong barrel lens, the edge of what it covers counts."""
-    plane = vm.Plane3.xy()
-    xs: list[np.ndarray] = []
-    ys: list[np.ndarray] = []
-    for (camera, pose), (w, h) in zip(cams, shapes, strict=True):
-        n = _BORDER_SAMPLES
-        top = np.stack([np.linspace(0, w - 1, n), np.zeros(n)], axis=1)
-        bottom = np.stack([np.linspace(0, w - 1, n), np.full(n, h - 1)], axis=1)
-        left = np.stack([np.zeros(n), np.linspace(0, h - 1, n)], axis=1)
-        right = np.stack([np.full(n, w - 1), np.linspace(0, h - 1, n)], axis=1)
-        pixels = np.concatenate([top, bottom, left, right], axis=0)
-        mm = vm.pixel_to_plane(camera, pose, plane, _covered(camera, (w, h), pixels))
-        valid = np.isfinite(mm).all(axis=1)
-        if valid.any():
-            xs.append(mm[valid, 0])
-            ys.append(mm[valid, 1])
-    if not xs:
-        raise HTTPException(
-            422,
-            "none of the requested cameras sees the plane -- check the plane and the "
-            "calibration, or pass a full grid: origin_mm, mm_per_px, width and height",
-        )
-    all_x, all_y = np.concatenate(xs), np.concatenate(ys)
-    x0, x1 = float(all_x.min()), float(all_x.max())
-    y0, y1 = float(all_y.min()), float(all_y.max())
-    margin_x = 0.02 * max(x1 - x0, 1.0)
-    margin_y = 0.02 * max(y1 - y0, 1.0)
-    x0, x1 = x0 - margin_x, x1 + margin_x
-    y0, y1 = y0 - margin_y, y1 + margin_y
-
-    width_mm = max(x1 - x0, 1e-6)
-    mm_per_px = width_mm / _AUTO_TARGET_W
-    w = _AUTO_TARGET_W
-    h = max(1, round((y1 - y0) / mm_per_px))
-    return (x0, y0), mm_per_px, w, h
-
-
 def _resolve_grid(req: MosaicRequest, cams: list[tuple[vm.CameraModel, np.ndarray]], images: list[np.ndarray]) -> vm.PlaneGrid:
     g = req.grid
     if None not in (g.origin_mm, g.mm_per_px, g.width, g.height):
         return vm.PlaneGrid(g.origin_mm, g.mm_per_px, g.width, g.height)
-    shapes = [(img.shape[1], img.shape[0]) for img in images]  # (w, h)
-    auto_origin, auto_mm_per_px, auto_w, auto_h = _auto_fit_grid(cams, shapes)
-    origin = g.origin_mm if g.origin_mm is not None else auto_origin
-    mm_per_px = g.mm_per_px if g.mm_per_px is not None else auto_mm_per_px
-    w = g.width if g.width is not None else auto_w
-    h = g.height if g.height is not None else auto_h
+    try:
+        auto = vm.PlaneGrid.covering(
+            cams, [(img.shape[1], img.shape[0]) for img in images], _AUTO_MARGIN, _AUTO_TARGET_W
+        )
+    except ValueError:
+        raise HTTPException(
+            422,
+            "none of the requested cameras sees the plane -- check the plane and the "
+            "calibration, or pass a full grid: origin_mm, mm_per_px, width and height",
+        ) from None
+    origin = g.origin_mm if g.origin_mm is not None else auto.origin_mm
+    mm_per_px = g.mm_per_px if g.mm_per_px is not None else auto.mm_per_px
+    w = g.width if g.width is not None else auto.w
+    h = g.height if g.height is not None else auto.h
     return vm.PlaneGrid(origin, mm_per_px, w, h)
-
-
-def _grid_points_mm(grid: vm.PlaneGrid) -> np.ndarray:
-    xs = grid.origin_mm[0] + np.arange(grid.w, dtype=np.float32) * grid.mm_per_px
-    ys = grid.origin_mm[1] + np.arange(grid.h, dtype=np.float32) * grid.mm_per_px
-    gx, gy = np.meshgrid(xs, ys)  # each (h, w)
-    return np.stack([gx.ravel(), gy.ravel()], axis=1).astype(np.float32)
 
 
 def _composite(
     grid: vm.PlaneGrid, cams: list[tuple[vm.CameraModel, np.ndarray]], images: list[np.ndarray]
-) -> dict[str, np.ndarray]:
-    h, w = grid.h, grid.w
-    pts_mm = _grid_points_mm(grid)
-
-    rectified: list[np.ndarray] = []
-    masks: list[np.ndarray] = []
-    dists: list[np.ndarray] = []
-    for (camera, pose), img in zip(cams, images, strict=True):
-        m = vm.plane_grid_map(camera, pose, grid)
-        dst, mask = m.apply_with_mask(
-            img, border_mode="constant", border_constant=float(_UNCOVERED_FILL)
-        )
-        rectified.append(dst.astype(np.float64))
-        masks.append(mask == 255)
-
-        px = vm.plane_to_pixel(camera, pose, pts_mm)  # (h*w, 2) float64
-        pp = np.array([camera.intrinsics.cx, camera.intrinsics.cy], dtype=np.float64)
-        d = np.linalg.norm(px - pp, axis=1).reshape(h, w)
-        dists.append(np.where(np.isfinite(d), d, np.inf))
-
-    rectified_stack = np.stack(rectified, axis=0)  # (C, h, w) float64
-    mask_stack = np.stack(masks, axis=0)  # (C, h, w) bool
-    dist_stack = np.stack(dists, axis=0)  # (C, h, w) float64
-
-    any_valid = mask_stack.any(axis=0)
-    dist_masked = np.where(mask_stack, dist_stack, np.inf)
-    best = np.argmin(dist_masked, axis=0)  # (h, w) -- arbitrary but deterministic where all inf
-
-    mosaic = np.take_along_axis(rectified_stack, best[None, :, :], axis=0)[0]
-    mosaic = np.where(any_valid, mosaic, float(_UNCOVERED_FILL))
-    source_id = np.where(any_valid, best, 255).astype(np.uint8)
+) -> dict[str, Any]:
+    with refusals():
+        composed = vm.mosaic(cams, images, grid, fill=float(_UNCOVERED_FILL))
+    views = composed.views
+    rectified_stack = np.stack([v.image for v in views]).astype(np.float64)  # (C, h, w)
+    mask_stack = np.stack([v.mask for v in views]) == 255  # (C, h, w) bool
+    dist_stack = np.stack([v.off_axis for v in views]).astype(np.float64)  # (C, h, w)
 
     # Feather (display-only): inverse-distance weighting among valid cameras.
     eps = 1.0
@@ -250,10 +138,10 @@ def _composite(
     disparity = masked_hi - masked_lo
 
     return {
-        "mosaic": np.clip(mosaic, 0, 255).astype(np.uint8),
+        "mosaic": composed.image,
         "feather": np.clip(feather, 0, 255).astype(np.uint8),
-        "source_id": source_id,
-        "rectified_stack": rectified_stack,
+        "source_id": composed.source,
+        "views": views,
         "mask_stack": mask_stack,
         "overlap_mask": overlap_mask,
         "disparity": disparity,
@@ -261,7 +149,7 @@ def _composite(
 
 
 def _stats(
-    req: MosaicRequest, result: dict[str, np.ndarray]
+    req: MosaicRequest, result: dict[str, Any]
 ) -> tuple[list[MosaicCameraCoverageOut], float, float, float | None, float | None]:
     mask_stack = result["mask_stack"]
     n = mask_stack.shape[1] * mask_stack.shape[2]
@@ -287,24 +175,23 @@ def _stats(
     return coverage, union_fraction, overlap_fraction, p50, p95
 
 
-def _overlaps(req: MosaicRequest, result: dict[str, np.ndarray]) -> list[MosaicOverlapOut]:
+def _overlaps(req: MosaicRequest, result: dict[str, Any]) -> list[MosaicOverlapOut]:
     """How well each pair of views agrees where both cover the grid. Low when the plane is not
     where the part is: each view then shows it somewhere else."""
-    views, masks = result["rectified_stack"], result["mask_stack"]
+    views = result["views"]
     out = []
     for i in range(len(views)):
         for j in range(i + 1, len(views)):
-            both = masks[i] & masks[j]
-            if not both.any():
+            a, b = views[i], views[j]
+            agreement = vm.masked_zncc(a.image, b.image, a.mask, b.mask)
+            if agreement.pixels == 0:
                 continue
-            a, b = (views[k][both] - views[k][both].mean() for k in (i, j))
-            spread = float(np.sqrt((a * a).sum() * (b * b).sum()))
             out.append(
                 MosaicOverlapOut(
                     camera_a=req.cameras[i].camera_index,
                     camera_b=req.cameras[j].camera_index,
-                    pixels=int(both.sum()),
-                    zncc=float((a * b).sum()) / spread if spread > 0.0 else None,
+                    pixels=agreement.pixels,
+                    zncc=agreement.zncc,
                 )
             )
     return out

@@ -312,8 +312,6 @@ moves results or meaning.
   stage2d's `PolylineSet` draws batched paths and picks through a spatial index.
 - **`ContourOut` drops free data:** per-point strengths and the junction node ids. Add them
   if a question needs them.
-- **The frame of a plane and the masked ZNCC of two images are computed in the lab**, twice, for the
-  mosaic. They belong in the library.
 - **A recipe accepts a nominal outside its own limits.**
 - **Grey of some files differs by one level between the two apps:** 16-bit colour, and JPEG with
   subsampled colour.

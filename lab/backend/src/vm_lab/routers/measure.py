@@ -87,37 +87,14 @@ def _pixel_to_plane_mm(metric: Metric, x: float, y: float) -> tuple[float, float
     return float(out[0]), float(out[1])
 
 
-def fit_on_plane(
-    metric: Metric, raw: vm.MetrologyResult, fit: vm.FitConfig
-) -> vm.Circle | vm.Line | None:
-    """`raw`'s shape in millimetres: the edges the pixel fit used, each converted to the
-    plane, then fitted with the same loss. A circle seen at an angle is an ellipse in the
-    image, so converting the pixel fit instead would be wrong.
-
-    The loss constant and the stopping tolerance are lengths, so they are converted too, by
-    the millimetres that one pixel along the fit's normal spans at the edges. `None` when
-    too few edges reach the plane to fit, or a pixel there spans no length on it (the plane
-    passes through the camera centre)."""
+def fit_on_plane(metric: Metric, raw: vm.MetrologyResult, fit: vm.FitConfig) -> vm.Circle | vm.Line | None:
+    """`raw`'s shape in millimetres, or `None` when too few of its edges reach the plane."""
     camera, pose, plane = metric
-    hits = raw.hits
-    pixels = np.array([[hits[i].x, hits[i].y] for i in raw.inliers], dtype=np.float32)
-    if raw.kind == "circle":
-        normals = pixels - np.array([raw.circle.cx, raw.circle.cy], dtype=np.float32)
-        normals /= np.linalg.norm(normals, axis=1, keepdims=True)
-    else:
-        normals = np.array([-raw.line.dy, raw.line.dx], dtype=np.float32)
-    points = vm.pixel_to_plane(camera, pose, plane, pixels)
-    steps = np.linalg.norm(vm.pixel_to_plane(camera, pose, plane, pixels + normals) - points, axis=1)
-    reached = np.isfinite(steps)
-    if not reached.any():
-        return None
-    mm_per_px = float(steps[reached].mean())
-    if not 0.0 < mm_per_px < math.inf:
-        return None
-    config = vm.FitConfig(loss=fit.loss, loss_scale=fit.loss_scale * mm_per_px, tol=fit.tol * mm_per_px)
-    fit_shape = vm.fit_circle if raw.kind == "circle" else vm.fit_line
+    hits = np.array([[hit.x, hit.y] for hit in raw.hits], dtype=np.float32)
     try:
-        return fit_shape(points[reached].astype(np.float32), config=config)
+        if raw.kind == "circle":
+            return vm.fit_circle_on_plane(camera, pose, plane, hits, raw.circle, fit)
+        return vm.fit_line_on_plane(camera, pose, plane, hits, raw.line, fit)
     except ValueError:
         return None
 
