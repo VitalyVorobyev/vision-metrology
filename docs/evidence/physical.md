@@ -97,6 +97,8 @@ checked against the robot, not against the errors of the stripe:
   cameras. All of it is now scored, 319 more lit columns of 61 220.
 
 The poses had been scored before, so this is a corrected result and not a new held-out one.
+The rule above was edited with it: the wording on the 8 mm, the millimetres per pixel (0.8 to 1.7 became 0.5 to 1.0) and
+the robust radius (1.4 became 0.81 mm).
 
 ## Table set: lengths
 
