@@ -9,7 +9,7 @@
 //! [`pose_from_numpy`]/[`pose_to_numpy`] are the two conversion points.
 
 use crate::convert::{Coords, In2};
-use crate::error::{ConfigError, value_error_in};
+use crate::error::{ConfigError, value_error, value_error_in};
 use crate::repr::{PyRepr, class_repr};
 use nalgebra::Matrix4;
 use numpy::{IntoPyArray, PyArray2};
@@ -26,6 +26,7 @@ use vision_metrology::metric::{
 use vision_metrology::{Point2f, Vec3f};
 
 use crate::laser_profile_py::LaserPlane;
+use crate::mosaic_py::cameras_from_py;
 use crate::warp_py::Map;
 
 // ── Pose3 <-> numpy ─────────────────────────────────────────────────────
@@ -244,6 +245,12 @@ impl Plane3 {
         NativePlane3::xy().into()
     }
 
+    /// The pose of the plane's own frame, as a `(4, 4)` array.
+    fn reference_from_plane(&self, py: Python<'_>) -> PyResult<Py<PyArray2<f64>>> {
+        let plane = plane_from_py(*self)?;
+        Ok(pose_to_numpy(py, &plane.reference_from_plane()))
+    }
+
     fn __repr__(&self) -> String {
         format!("Plane3(n={:?}, d={:.3})", self.n, self.d)
     }
@@ -289,12 +296,37 @@ impl PlaneGrid {
         }
     }
 
+    /// The grid that holds what several cameras see of the plane `z = 0`.
+    #[staticmethod]
+    fn covering(
+        cameras: Vec<(CameraModel, In2<'_, f64>)>,
+        sizes: Vec<(usize, usize)>,
+        margin: f32,
+        w: usize,
+    ) -> PyResult<Self> {
+        let cameras = cameras_from_py(cameras)?;
+        NativePlaneGrid::covering(&cameras, &sizes, margin, w)
+            .map(Into::into)
+            .map_err(value_error)
+    }
+
     fn __repr__(&self) -> String {
         self.py_repr()
     }
 }
 
 class_repr!(PlaneGrid(origin_mm, mm_per_px, w, h));
+
+impl From<NativePlaneGrid> for PlaneGrid {
+    fn from(v: NativePlaneGrid) -> Self {
+        Self {
+            origin_mm: (v.origin_mm.x, v.origin_mm.y),
+            mm_per_px: v.mm_per_px,
+            w: v.w,
+            h: v.h,
+        }
+    }
+}
 
 impl From<PlaneGrid> for NativePlaneGrid {
     fn from(v: PlaneGrid) -> Self {

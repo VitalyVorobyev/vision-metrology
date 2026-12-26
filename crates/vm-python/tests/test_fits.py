@@ -242,6 +242,11 @@ def test_a_tolerance():
     for value, want in [(10.0, "pass"), (10.08, "uncertain"), (10.2, "fail")]:
         assert limits.check(vm.Measured(value, 0.02), k=2.0) == want
     assert vm.Tolerance(upper=0.05).check(vm.Measured(0.01), k=0.0) == "pass"
+    wider = vm.Measured(10.0, 0.03).with_allowance(0.04)
+    assert (wider.value, wider.sigma) == (10.0, pytest.approx(0.05))
+    assert vm.Measured(10.0).with_allowance(0.04).sigma is None
+    with pytest.raises(vm.ConfigError):
+        wider.with_allowance(-0.1)
     for measured in (vm.Measured(10.0), vm.Measured(NAN, 0.01)):
         with pytest.raises(ValueError) as refused:
             limits.check(measured, k=2.0)

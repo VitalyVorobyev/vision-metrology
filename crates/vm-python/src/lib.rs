@@ -30,6 +30,8 @@ mod match_py;
 mod measure_py;
 mod metric_py;
 mod morph_py;
+mod mosaic_py;
+mod on_plane_py;
 mod pose_py;
 mod prep_py;
 mod profile_py;
@@ -217,6 +219,8 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(load_rig_extrinsics, m)?)?;
     m.add_function(wrap_pyfunction!(load_laser_plane, m)?)?;
     m.add_function(wrap_pyfunction!(load_table_calibration, m)?)?;
+    mosaic_py::register(m)?;
+    on_plane_py::register(m)?;
     laser_profile_py::register(m)?;
     features_py::register(m)?;
     height_py::register(m)?;

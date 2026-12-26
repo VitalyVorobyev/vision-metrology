@@ -564,6 +564,10 @@ case("displacement",
          prev, curr, vm.DisplacementConfig(window=(50.0, 30.0, 90.0, 80.0), search=(16, 12))),
      prev=bracket(), curr=_scene)
 
+case("masked_zncc", lambda a, b, mask_a, mask_b: vm.masked_zncc(a, b, mask_a, mask_b),
+     a=noise(), b=noise()[::-1].copy(), mask_a=keep_mask(noise().shape, (slice(4, 20), slice(3, 30))),
+     mask_b=keep_mask(noise().shape, (slice(8, 33), slice(9, 40))))
+
 _previous_mask = keep_mask((97, 161), (slice(10, 40), slice(20, 90)))
 _current_mask = keep_mask((97, 161), (slice(50, 80), slice(100, 150)))
 for _name, _estimator in [("TranslationEstimator", vm.TranslationEstimator),
@@ -657,6 +661,18 @@ case("plane_grid_map",
      lambda pose: vm.plane_grid_map(camera(), pose, vm.PlaneGrid(
          origin_mm=(-20.0, -15.0), mm_per_px=1.0, w=56, h=40)).apply(noise((80, 120))),
      pose=pose())
+for _name in ["fit_line", "fit_circle"]:
+    case(f"{_name}_on_plane",
+         lambda pose, points, f=getattr(vm, f"{_name}_on_plane"), g=getattr(vm, _name): f(
+             camera(), pose, vm.Plane3.xy(), points, g(arc_points())),
+         pose=pose(), points=arc_points())
+case("PlaneGrid.covering",
+     lambda cameras: vm.PlaneGrid.covering([(camera(), cameras)], [(120, 80)], 0.0, 56),
+     cameras=pose())
+case("mosaic",
+     lambda cameras, images: vm.mosaic([(camera(), cameras)], [images], vm.PlaneGrid(
+         origin_mm=(-20.0, -15.0), mm_per_px=1.0, w=56, h=40)),
+     cameras=pose(), images=noise((80, 120)))
 case("pixel_to_ray", lambda pixels: vm.pixel_to_ray(camera(), pixels), pixels=pixels())
 case("ray_plane_intersect",
      lambda dirs: vm.ray_plane_intersect((1.0, 2.0, 0.0), dirs, vm.Plane3((0, 0, 1), -50.0)),

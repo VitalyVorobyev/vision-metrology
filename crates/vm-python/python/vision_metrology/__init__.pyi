@@ -1078,6 +1078,13 @@ class Measured:
     value: float
     sigma: Optional[float]
     def __new__(cls, value: float, sigma: Optional[float] = None) -> Measured: ...
+    def with_allowance(self, allowance: float) -> Measured:
+        """The same value with `allowance` added to `sigma` in quadrature.
+
+        An allowance is one standard deviation of an error that `sigma` does not hold, such as
+        the light on an edge or the calibration, in the same units. Add it before
+        `Tolerance.check`. A value without a `sigma` stays without one. Raises `ConfigError`
+        for a negative or non-finite `allowance`."""
 
 @final
 class MeasuredPoint:
@@ -3243,6 +3250,15 @@ class Plane3:
     @staticmethod
     def xy() -> Plane3:
         """The plane `z = 0`."""
+    def reference_from_plane(self) -> Pose3:
+        """The pose of the plane's own frame: it takes a point `(x, y, 0)` of the plane, in the
+        coordinates that `pixel_to_plane` returns, to the reference frame.
+
+        `plane_grid_map`, `plane_to_pixel` and `mosaic` work on the plane `z = 0`. Give them
+        `pose @ plane.reference_from_plane()` to work on this one. The origin is the point of the
+        plane nearest to the reference origin. The `x` axis is the reference `x` axis projected
+        onto the plane, or the `y` axis where the normal is within 26° of `x`, and `z` is the
+        normal."""
 
 @final
 class PlaneGrid:
@@ -3256,6 +3272,25 @@ class PlaneGrid:
     def __new__(
         cls, origin_mm: Tuple[float, float], mm_per_px: float, w: int, h: int
     ) -> PlaneGrid: ...
+    @staticmethod
+    def covering(
+        cameras: Sequence[Tuple[CameraModel, Pose3]],
+        sizes: Sequence[Tuple[int, int]],
+        margin: float,
+        w: int,
+    ) -> PlaneGrid:
+        """The grid, `w` pixels wide, that holds what several cameras see of the plane `z = 0`.
+
+        `cameras` are pairs of a camera and its pose, and `sizes` the `(width, height)` of
+        their images. The grid spans the footprints of all image borders, and `margin` times their
+        extent more on every side: 0.02 is 2 %.
+
+        The height follows from the footprint. **A view that reaches the horizon of the plane has a
+        footprint without an end**, and gives a grid that is very long or very coarse: check
+        `h` and `mm_per_px` before you use it.
+
+        Raises `ConfigError` for a `w` of 0 or a bad `margin`, and `ValueError` when no camera
+        sees the plane, without a camera, or for another number of sizes than cameras."""
 
 def pixel_to_plane(
     camera: CameraModel, pose: Pose3, plane: Plane3, pixels: PointsIn
@@ -3268,6 +3303,98 @@ def plane_grid_map(camera: CameraModel, pose: Pose3, grid: PlaneGrid) -> Map:
     """The runtime bird's-eye `dst -> src` map: destination is `grid` pixel
     coordinates, source is the raw (distorted) camera image. A grid pixel on or
     behind the camera plane has no source: `Map.apply_with_mask` reports it invalid."""
+
+@final
+class MosaicView:
+    """One camera's view of the plane in a `Mosaic`, on its grid."""
+
+    @property
+    def image(self) -> ImageAny:
+        """The view, with the fill value where the camera does not show the plane."""
+    @property
+    def mask(self) -> ImageU8:
+        """255 where the camera shows the plane, 0 elsewhere."""
+    @property
+    def off_axis(self) -> npt.NDArray[np.float32]:
+        """How far from the camera's principal point each grid pixel was read, in pixels of the
+        camera. Infinite where it cannot see the pixel at all."""
+
+@final
+class Mosaic:
+    """Several cameras' views of one plane, put together on one grid by `mosaic`."""
+
+    @property
+    def image(self) -> ImageAny:
+        """The composite, in the dtype of the images. No pixel is blended."""
+    @property
+    def source(self) -> ImageU8:
+        """The index of the camera that each pixel comes from, or 255 where no camera shows it."""
+    @property
+    def views(self) -> List[MosaicView]:
+        """What each camera shows, in the order of the cameras."""
+
+def mosaic(
+    cameras: Sequence[Tuple[CameraModel, Pose3]],
+    images: Sequence[ImageAny],
+    grid: PlaneGrid,
+    fill: float = 0.0,
+) -> Mosaic:
+    """Draw the images of several calibrated cameras on one grid, each pixel from one camera.
+
+    Where several cameras show a grid pixel, it comes from the one that reads it closest to its
+    own principal point, in pixels, and at equal distances from the first of them. A pixel that
+    no camera shows has the value `fill`. Nothing is blended and exposure is not matched, so a
+    seam shows where two cameras differ in brightness.
+
+    The grid lies on the reference plane `z = 0`: for another plane, multiply each pose by
+    `Plane3.reference_from_plane`. **The plane must be the surface that you look at.** Off it, each
+    camera shows the part at another place; `masked_zncc` of two views shows that.
+
+    The images have one dtype, `uint8`, `uint16` or `float32`. Raises `ConfigError` for more than
+    255 cameras or a grid without a size, and `ValueError` without a camera or for another number
+    of images than cameras."""
+
+def fit_line_on_plane(
+    camera: CameraModel,
+    pose: Pose3,
+    plane: Plane3,
+    points: PointsIn,
+    fit: Line,
+    config: Optional[FitConfig] = None,
+) -> Line:
+    """Fit a line on `plane`, in millimetres, to the points that a line fit in the image used.
+    The arguments, the errors and the covariance are as for `fit_circle_on_plane`.
+
+    The edge must be straight on the plane: a lens bends it in the image, by more than a tight
+    robust radius of `fit` allows if the distortion is strong."""
+
+def fit_circle_on_plane(
+    camera: CameraModel,
+    pose: Pose3,
+    plane: Plane3,
+    points: PointsIn,
+    fit: Circle,
+    config: Optional[FitConfig] = None,
+) -> Circle:
+    """Fit a circle on `plane`, in millimetres, to the points that a circle fit in the image used.
+
+    `points` are the `(N, 2)` pixels that `fit` was made from, such as the positions of
+    `MetrologyResult.hits`. Each one that `fit` used is mapped with `pixel_to_plane`, and
+    the circle is fitted to the results. Mapping the fitted circle instead would be wrong: a
+    circle seen at an angle is an ellipse in the image.
+
+    **`config` is in pixels**, as for `fit`. Its robust radius and `tol` are converted with the
+    mean length on the plane of one pixel across the edge. Its RANSAC settings are not used, because
+    `fit` has chosen the points. A robust fit in the image drops good points where the view is
+    tilted, because they lie on an ellipse: then make `fit` without a loss, and give it here.
+
+    `covariance` is that of the fit on the plane. The noise of a point is taken from the residuals
+    there, as one value for all points. Equal noise in pixels is unequal in millimetres under a
+    tilted camera: the stated deviation is then somewhat too small along the tilt and too large
+    across it. An error of the calibration or of the plane is common to all points and is not in it.
+
+    Raises `ConfigError` for an invalid `config`, and `ValueError` when too few points reach the
+    plane or `fit` used a point that `points` does not have."""
 
 def undistort_map(camera: CameraModel, w: int, h: int) -> Map:
     """Build a `dst -> src` undistortion map for a `w x h` image shot by
@@ -4243,6 +4370,32 @@ def displacement(
     has a right shift, also of 0, that leaves the window against an edge. Content that left by
     1.5 px or more can also match elsewhere, at a score of about 0.7. Keep the
     window `search` pixels from every edge to avoid both."""
+
+@final
+class MaskedZncc:
+    """How well two images agree over the pixels that both have, from `masked_zncc`."""
+
+    @property
+    def zncc(self) -> Optional[float]:
+        """The correlation, from -1 to 1. `None` when an image has the same value at all the
+        pixels compared, or there is none."""
+    @property
+    def pixels(self) -> int:
+        """How many pixels were compared."""
+
+def masked_zncc(
+    a: ImageAny,
+    b: ImageAny,
+    mask_a: Optional[ImageU8] = None,
+    mask_b: Optional[ImageU8] = None,
+) -> MaskedZncc:
+    """Correlation of two images of one size and dtype, pixel by pixel, where both masks are not
+    0. No mask means the whole image.
+
+    It compares the images as they lie and searches nothing: 1 when one is the other times a gain
+    plus an offset, near 0 when they have nothing in common. It tells whether two views of a
+    `Mosaic` show the same thing at the same place. Raises `ValueError` for another size, and for
+    a NaN or infinite pixel where both masks are not 0."""
 
 # ---------------------------------------------------------------------------
 # scale: estimate-then-verify
