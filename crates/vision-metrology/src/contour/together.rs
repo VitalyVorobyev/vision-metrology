@@ -3,6 +3,7 @@
 
 use super::breaks::{Kind, Path};
 use super::moments::Moments;
+use super::ways::{Costs, Ways};
 
 /// Points that a break may move in one go, to either side.
 const REACH: usize = 24;
@@ -86,12 +87,6 @@ impl<'p, 'a> Piece<'p, 'a> {
     }
 }
 
-/// What a piece costs from each place of its first break to each of its second, row by row.
-struct Costs {
-    width: usize,
-    list: Vec<f64>,
-}
-
 /// Move the breaks to where the pieces, which keep their kinds, have the least squares. On a
 /// closed contour the last cut is the first one again, a round later.
 pub(super) fn arrange(path: &Path<'_>, cuts: &mut [usize]) {
@@ -146,7 +141,7 @@ fn search(path: &Path<'_>, kinds: &[Kind], cuts: &[usize], reach: usize) -> Opti
     // A little more, as the squares about Taubin's circle are not exactly the least.
     let most = 1.01 * now + EVEN;
     narrow(&pieces, cuts, &mut windows, most);
-    let mut costs: Vec<Costs> = (pieces.iter().zip(windows.windows(2)))
+    let costs = (pieces.iter().zip(windows.windows(2)))
         .map(|(piece, w)| Costs {
             width: w[1].1 + 1 - w[1].0,
             list: (w[0].0..=w[0].1)
@@ -154,14 +149,22 @@ fn search(path: &Path<'_>, kinds: &[Kind], cuts: &[usize], reach: usize) -> Opti
                 .collect(),
         })
         .collect();
+    let mut ways = Ways::new(costs, path.closed, most);
+    // The places of each piece that were found within its limits last.
+    let mut fit = vec![None; kinds.len()];
     for _ in 0..REFUSED {
-        let places = cheapest(&costs, path.closed, most)?;
+        let places = ways.cheapest()?;
         let cut = |k: usize| windows[k].0 + places[k];
         let mut fits = true;
         for (k, &kind) in kinds.iter().enumerate() {
-            if kind != Kind::Nothing && path.best(cut(k), cut(k + 1)).0 != kind {
-                let width = costs[k].width;
-                costs[k].list[places[k] * width + places[k + 1]] = f64::INFINITY;
+            let ends = Some((cut(k), cut(k + 1)));
+            if kind == Kind::Nothing || fit[k] == ends {
+                continue;
+            }
+            if path.best(cut(k), cut(k + 1)).0 == kind {
+                fit[k] = ends;
+            } else {
+                ways.refuse(k, places[k], places[k + 1]);
                 fits = false;
             }
         }
@@ -216,71 +219,4 @@ fn farthest(most: usize, fits: impl Fn(usize) -> bool) -> usize {
         }
     }
     yes
-}
-
-/// The place in each window with the least sum of all costs. On a closed contour the last is the
-/// first again. There is one that costs `most` or less.
-fn cheapest(costs: &[Costs], closed: bool, most: f64) -> Option<Vec<usize>> {
-    let first = costs[0].list.len() / costs[0].width;
-    let mut starts = vec![(0.0, 0)];
-    if closed {
-        // At least what the way costs from a place on and up to it, wherever it ends and begins.
-        let (up_to, _) = follow(costs, vec![0.0; first], most);
-        let mut on = vec![0.0; first];
-        for piece in costs.iter().rev() {
-            let least = |row: &[f64]| {
-                (row.iter().zip(&on))
-                    .map(|(c, s)| c + s)
-                    .fold(f64::INFINITY, f64::min)
-            };
-            on = piece.list.chunks(piece.width).map(least).collect();
-        }
-        starts = (up_to.iter().zip(&on).map(|(a, b)| a.max(*b)))
-            .zip(0..)
-            .collect();
-        starts.sort_by(|a, b| a.0.total_cmp(&b.0));
-    }
-    let mut best = (most, None);
-    for (least, start) in starts {
-        if least > best.0 {
-            break;
-        }
-        let mut sums = vec![f64::INFINITY; first];
-        sums[start] = 0.0;
-        let (sums, back) = follow(costs, sums, best.0);
-        let mut at = if closed { start } else { 0 };
-        if sums[at] < best.0 {
-            best.0 = sums[at];
-            let mut places = vec![at];
-            for from in back.iter().rev() {
-                at = from[at];
-                places.push(at);
-            }
-            places.reverse();
-            best.1 = Some(places);
-        }
-    }
-    best.1
-}
-
-/// The least cost of each place of the last break after `sums` at the places of the first, and
-/// for each piece from where it comes. Ways that cost more than `most` are left out.
-fn follow(costs: &[Costs], mut sums: Vec<f64>, most: f64) -> (Vec<f64>, Vec<Vec<usize>>) {
-    let mut back = Vec::with_capacity(costs.len());
-    for piece in costs {
-        let mut next = vec![f64::INFINITY; piece.width];
-        let mut from = vec![0; piece.width];
-        for (i, (&sum, row)) in sums.iter().zip(piece.list.chunks(piece.width)).enumerate() {
-            if sum <= most {
-                for ((next, from), cost) in next.iter_mut().zip(&mut from).zip(row) {
-                    if sum + cost < *next {
-                        (*next, *from) = (sum + cost, i);
-                    }
-                }
-            }
-        }
-        sums = next;
-        back.push(from);
-    }
-    (sums, back)
 }

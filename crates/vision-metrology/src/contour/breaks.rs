@@ -1,6 +1,8 @@
 //! Where a contour is cut into pieces: of the breaks that its points show, those between the
 //! fewest pieces within the limits.
 
+use std::cmp::Ordering;
+use std::collections::BinaryHeap;
 use std::f64::consts::TAU;
 
 use vm_primitives::{Circle2f, Point2f, Vec2f, wrap_angle};
@@ -103,6 +105,75 @@ struct Rule {
     left_out: f64,
 }
 
+/// Values with a node each, of which the least comes first. The last one takes the place of one that is
+/// taken out, and of equal ones the first counts.
+struct Open {
+    list: Vec<(f64, usize)>,
+    /// The values by size, each with its place and its node. When the node is no longer in that
+    /// place, it is there once more with the new one.
+    queue: BinaryHeap<Entry>,
+}
+
+struct Entry(f64, usize, usize);
+
+impl Ord for Entry {
+    fn cmp(&self, other: &Self) -> Ordering {
+        (other.0.total_cmp(&self.0)).then(other.1.cmp(&self.1))
+    }
+}
+
+impl PartialOrd for Entry {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for Entry {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == Ordering::Equal
+    }
+}
+
+impl Eq for Entry {}
+
+impl Open {
+    fn new(list: Vec<(f64, usize)>) -> Self {
+        work(list.len());
+        let entry = |(place, &(value, node)): (usize, &(f64, usize))| Entry(value, place, node);
+        let queue = list.iter().enumerate().map(entry).collect();
+        Self { list, queue }
+    }
+
+    fn pop(&mut self) -> Option<(f64, usize)> {
+        while let Some(Entry(_, place, node)) = self.queue.pop() {
+            if self.list.get(place).is_some_and(|there| there.1 == node) {
+                let found = self.list.swap_remove(place);
+                if let Some(&(value, node)) = self.list.get(place) {
+                    self.queue.push(Entry(value, place, node));
+                }
+                return Some(found);
+            }
+        }
+        None
+    }
+}
+
+/// Count points and cells that are looked at, for the test of how the work grows.
+#[inline]
+pub(super) fn work(_count: usize) {
+    #[cfg(test)]
+    tests::WORK.with(|w| w.set(w.get() + _count));
+}
+
+/// The possible pieces from one node on, in the order of the nodes at which they end.
+struct Begun {
+    pieces: Vec<Piece>,
+    /// Sums over the first points from the node on, and how many. They go on from there for a
+    /// longer piece.
+    sums: Moments,
+    count: usize,
+}
+
 /// A possible piece between two nodes.
 struct Piece {
     /// What it costs, or at least costs while it is not `known`. Infinite beyond the limits.
@@ -197,14 +268,19 @@ impl<'a> Path<'a> {
 
     /// Sums over `a..b`, about point `origin`.
     pub(super) fn sum(&self, a: usize, b: usize, origin: usize) -> Moments {
-        let mut m = Moments::default();
         if a == b {
-            return m;
+            return Moments::default();
         }
+        self.sum_on(Moments::default(), a, b, origin)
+    }
+
+    /// The sums `m` with those over `a..b` added, about point `origin`.
+    fn sum_on(&self, mut m: Moments, a: usize, b: usize, origin: usize) -> Moments {
         let [x0, y0] = self.xy[origin];
         for &[x, y] in &self.xy[a..b] {
             m.add([x - x0, y - y0]);
         }
+        work(b - a);
         m
     }
 
@@ -293,17 +369,22 @@ impl<'a> Path<'a> {
         if a == b {
             return (Kind::Nothing, 0.0);
         }
-        let c = &self.sum(a, b, a).central();
+        self.best_with(&self.sum(a, b, a), a, b)
+    }
+
+    /// [`Self::best`] from the sums over `a..b` about `a`.
+    fn best_with(&self, sums: &Moments, a: usize, b: usize) -> (Kind, f64) {
+        let c = &sums.central();
         let (rule, limits) = (&self.rule, &self.limits);
         let count = b - a;
         let ssr = c.line_ssr();
         let line = count >= limits.fewest(Kind::Line)
             && ssr <= c.n * limits.line_dev.powi(2)
-            && self.line_dev(c, a, b) <= limits.line_dev;
+            && self.near_line(c, a, b, limits.line_dev);
         if count >= ARC_POINTS
             && let Some(round) = self.round(c)
             && (!line || self.weight * (ssr - round.ssr) > CURVED)
-            && self.round_dev(&round, a, b) <= limits.arc_dev
+            && self.near_round(&round, a, b, limits.arc_dev)
             && self.goes_round(&round, a, b)
         {
             return (Kind::Arc, rule.arc + rule.weight * round.ssr);
@@ -337,25 +418,33 @@ impl<'a> Path<'a> {
 
     /// Whether two lines `a..to` and `to..b` are a sharp corner, which a detector rounds a little.
     pub(super) fn is_corner(&self, a: usize, to: usize, b: usize) -> bool {
-        let dev = |a, b| self.line_dev(&self.sum(a, b, a).central(), a, b);
-        dev(a, to).max(dev(to, b)) <= CORNER * self.searched.line_dev
+        let limit = CORNER * self.searched.line_dev;
+        let near = |a, b| self.near_line(&self.sum(a, b, a).central(), a, b, limit);
+        near(a, to) && near(to, b)
     }
 
-    fn line_dev(&self, c: &Central, a: usize, b: usize) -> f64 {
+    /// Whether no point of `a..b` is farther than `limit` from the best line.
+    fn near_line(&self, c: &Central, a: usize, b: usize, limit: f64) -> bool {
         let ([ux, uy], [mx, my], [x0, y0]) = (c.direction(), c.mean, self.xy[a]);
         let (x0, y0) = (x0 + mx, y0 + my);
-        (self.xy[a..b].iter()).fold(0.0, |worst: f64, &[x, y]| {
-            worst.max((ux * (y - y0) - uy * (x - x0)).abs())
+        self.none(a, b, |[x, y]| (ux * (y - y0) - uy * (x - x0)).abs() > limit)
+    }
+
+    /// The same for a circle.
+    fn near_round(&self, round: &Round, a: usize, b: usize, limit: f64) -> bool {
+        let ([cx, cy], [x0, y0]) = (round.center, self.xy[a]);
+        let (x0, y0) = (x0 + cx, y0 + cy);
+        self.none(a, b, |[x, y]| {
+            let (dx, dy) = (x - x0, y - y0);
+            ((dx * dx + dy * dy).sqrt() - round.radius).abs() > limit
         })
     }
 
-    fn round_dev(&self, round: &Round, a: usize, b: usize) -> f64 {
-        let ([cx, cy], [x0, y0]) = (round.center, self.xy[a]);
-        let (x0, y0) = (x0 + cx, y0 + cy);
-        (self.xy[a..b].iter()).fold(0.0, |worst: f64, &[x, y]| {
-            let (dx, dy) = (x - x0, y - y0);
-            worst.max(((dx * dx + dy * dy).sqrt() - round.radius).abs())
-        })
+    /// Whether no point of `a..b` is `off`. The first one ends the search.
+    fn none(&self, a: usize, b: usize, off: impl Fn([f64; 2]) -> bool) -> bool {
+        let first = self.xy[a..b].iter().position(|&p| off(p));
+        work(first.unwrap_or(b - a));
+        first.is_none()
     }
 
     /// Whether the points go round the circle one way, far enough and at most once.
@@ -401,7 +490,7 @@ impl<'a> Path<'a> {
         let round = (n >= ARC_POINTS).then(|| self.round(&c)).flatten();
         let is_circle = round.is_some_and(|round| {
             let (net, _) = self.sweep(&round, 0, n);
-            (net.abs() - TAU).abs() < 0.25 && self.round_dev(&round, 0, n) <= self.limits.arc_dev
+            (net.abs() - TAU).abs() < 0.25 && self.near_round(&round, 0, n, self.limits.arc_dev)
         });
         if is_circle { Kind::Arc } else { Kind::Nothing }
     }
@@ -469,7 +558,7 @@ impl<'a> Path<'a> {
     }
 
     /// What may begin at each node, in the order of the nodes at which it ends.
-    fn pieces(&self, nodes: &[usize]) -> Vec<Vec<Piece>> {
+    fn pieces(&self, nodes: &[usize]) -> Vec<Begun> {
         let m = nodes.len();
         let steps = if self.closed { m } else { m - 1 };
         let place = |k: usize| self.place(nodes, k);
@@ -477,7 +566,7 @@ impl<'a> Path<'a> {
             .map(|k| self.sum(place(k), place(k + 1), place(k)))
             .collect();
         let begin = |i: usize| {
-            let mut list = Vec::new();
+            let mut pieces = Vec::new();
             let mut sums = Moments::default();
             for j in i + 1..=(if self.closed { i + m - 1 } else { steps }) {
                 let offset = self.between(place(i), place(j - 1));
@@ -487,25 +576,25 @@ impl<'a> Path<'a> {
                 if cost.is_none() && self.hopeless(&c) {
                     break;
                 }
-                list.push(Piece {
+                pieces.push(Piece {
                     cost: cost.unwrap_or(f64::INFINITY),
                     known: cost.is_none(),
                 });
             }
-            list
+            work(pieces.len());
+            Begun {
+                pieces,
+                sums: Moments::default(),
+                count: 0,
+            }
         };
         (0..steps).map(begin).collect()
     }
 
     /// The cheapest way from node `first` to the last node, or on a closed contour once round it,
     /// and its cost.
-    fn shortest(
-        &self,
-        nodes: &[usize],
-        pieces: &mut [Vec<Piece>],
-        first: usize,
-    ) -> (f64, Vec<usize>) {
-        let steps = pieces.len();
+    fn shortest(&self, nodes: &[usize], begun: &mut [Begun], first: usize) -> (f64, Vec<usize>) {
+        let steps = begun.len();
         let place = |k: usize| self.place(nodes, first + k);
         // The pieces that may end at each node: what they cost at least, and where they begin.
         let mut ending: Vec<Vec<(f64, usize)>> = vec![Vec::new(); steps + 1];
@@ -518,17 +607,26 @@ impl<'a> Path<'a> {
                 let none = self.rule.arc + self.rule.left_out * gap;
                 best[to] = (best[to - 1].0 + none, to - 1);
                 // The limits take a look at every point, so ask only where a gain is possible.
-                let mut open = std::mem::take(&mut ending[to]);
-                while let Some(k) = (0..open.len()).min_by(|&i, &k| open[i].0.total_cmp(&open[k].0))
-                {
-                    let (least, i) = open.swap_remove(k);
+                let mut open = Open::new(std::mem::take(&mut ending[to]));
+                while let Some((least, i)) = open.pop() {
                     if least >= best[to].0 {
                         break;
                     }
-                    let piece = &mut pieces[(first + i) % steps][to - i - 1];
+                    let from = &mut begun[(first + i) % steps];
+                    let piece = &mut from.pieces[to - i - 1];
                     if !piece.known {
                         piece.known = true;
-                        let (kind, cost) = self.best(place(i), place(to));
+                        let (a, b) = (place(i), place(to));
+                        if from.count > b - a {
+                            (from.sums, from.count) = (Moments::default(), 0);
+                        }
+                        from.sums = self.sum_on(from.sums, a + from.count, b, a);
+                        from.count = b - a;
+                        let (kind, cost) = if a == b {
+                            (Kind::Nothing, 0.0)
+                        } else {
+                            self.best_with(&from.sums, a, b)
+                        };
                         piece.cost = if kind == Kind::Nothing {
                             f64::INFINITY
                         } else {
@@ -541,8 +639,8 @@ impl<'a> Path<'a> {
                     }
                 }
             }
-            let list = pieces.get((first + to) % steps).into_iter().flatten();
-            for (k, piece) in list.enumerate().take(steps - to) {
+            let list = begun.get((first + to) % steps).map(|b| &b.pieces);
+            for (k, piece) in list.into_iter().flatten().enumerate().take(steps - to) {
                 if piece.cost.is_finite() {
                     ending[to + k + 1].push((best[to].0 + piece.cost, to));
                 }
@@ -579,5 +677,60 @@ impl<'a> Path<'a> {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    thread_local! {
+        pub(super) static WORK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    /// Points and cells that are looked at to cut `pts`.
+    fn work_for(pts: &[Point2f], closed: bool) -> usize {
+        let limits = Limits {
+            line_dev: 1.0,
+            arc_dev: 1.0,
+            min_points: 8,
+            max_radius: 1e4,
+            min_sweep: 0.17,
+        };
+        WORK.set(0);
+        assert!(Path::cut(pts, closed, limits).1.len() > 10);
+        WORK.get()
+    }
+
+    /// Thread flanks 3 px high, whose long stretches are off by little more than the limit at every
+    /// flank, and a closed random walk, on which many pieces are refused.
+    #[test]
+    fn work_stays_in_bounds_on_rough_contours() {
+        let flanks = |n: usize| -> Vec<Point2f> {
+            let height = |i: usize| 0.15 * (i % 40).abs_diff(20) as f32;
+            (0..n).map(|i| Point2f::new(i as f32, height(i))).collect()
+        };
+        let mut seed = 7u64;
+        let mut step = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            ((seed >> 40) as f32) / (1u32 << 22) as f32 - 2.0
+        };
+        let mut at = Point2f::new(2000.0, 2000.0);
+        let walk: Vec<Point2f> = (0..2000)
+            .map(|_| {
+                at += Vec2f::new(step(), step());
+                at
+            })
+            .collect();
+        let (short, long) = (
+            work_for(&flanks(2000), false),
+            work_for(&flanks(8000), false),
+        );
+        let round = work_for(&walk, true);
+        // Four times the points have 16 times the pairs of breaks. With a look at every point for each
+        // pair it is 22 times the work.
+        assert!(long < 10 * short, "{short}, {long}");
+        // About 260 looks at every cost. A way round from each place after each refusal takes thousands.
+        assert!(round < 120_000_000, "{round}");
     }
 }
