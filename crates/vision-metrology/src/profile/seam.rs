@@ -169,27 +169,38 @@ const LEVEL: f64 = 1.0 / 3.0;
 
 /// Where the profile crosses the middle between the face and a floor right beside it, from sample
 /// `from` on the face outwards by `step`. `None` when it leaves the face down a slope, or when no
-/// lit sample is there. `at` gives the station and the height of a lit sample.
+/// lit sample is there. `at` gives the station, the height and the brightness of a sample.
+///
+/// A sample less than half as bright as the level it is on or next to lies on the edge. Its light
+/// comes from both levels, and which height it has is chance, so it does not count.
 fn halfway(
-    at: impl Fn(usize) -> Option<(f64, f64)>,
+    at: impl Fn(usize) -> Option<(f64, f64, f64)>,
     from: usize,
     step: isize,
     drop: f64,
 ) -> Option<f64> {
-    let mut run = vec![at(from)?];
-    let mut index = from;
-    while run.len() < FALL + 3 {
-        let Some(next) = index
-            .checked_add_signed(step)
-            .and_then(|i| Some((i, at(i)?)))
-        else {
-            break;
-        };
-        index = next.0;
-        run.push(next.1);
+    let next = |i: &usize| i.checked_add_signed(step);
+    let run: Vec<_> = std::iter::successors(Some(from), next)
+        .map_while(&at)
+        .take(FALL + 3)
+        .collect();
+    let bright = |&k: &usize| {
+        let (_, height, light) = run[k];
+        let further = run[k + 1..]
+            .iter()
+            .take(2)
+            .fold(0.0, |m: f64, r| m.max(r.2));
+        let level = if height.abs() > drop { further } else { 1.0 };
+        light >= DARK && light >= 0.5 * level
+    };
+    let mut kept = vec![0];
+    kept.extend((1..run.len()).filter(bright));
+    let left = kept.iter().position(|&k| run[k].1.abs() > drop)?;
+    if kept[left] > FALL {
+        return None;
     }
-    let left = (1..run.len().min(FALL + 1)).find(|&k| run[k].1.abs() > drop)?;
     // Two samples further on it is level.
+    let run: Vec<_> = kept.into_iter().map(|k| (run[k].0, run[k].1)).collect();
     let last = (left + 2).min(run.len() - 1);
     let fall = run[last].1 - run[0].1;
     let slope = (run[last].1 - run[last - 1].1).abs();
@@ -318,11 +329,11 @@ impl Profile {
             }
         }
         let (outside, next) = beyond?;
-        let height = |i: usize| {
-            let p = (*self.points.get(i)?)?;
-            (light(i) >= DARK).then(|| place(p))
+        let sample = |i: usize| {
+            let (s, h) = place((*self.points.get(i)?)?);
+            Some((s, h, light(i)))
         };
-        if let Some(end) = halfway(height, at.0, step, drop) {
+        if let Some(end) = halfway(sample, at.0, step, drop) {
             return Some((end, pitch * pitch / 12.0));
         }
         let inside = self.points[at.0].map_or(0.0, |p| place(p).1);
