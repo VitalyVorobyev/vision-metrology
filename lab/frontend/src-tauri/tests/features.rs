@@ -6,7 +6,7 @@ mod common;
 use common::{Lab, teach};
 use serde_json::{Value, json};
 use vm_lab_desktop::commands::{
-    ribbon, displacement, features, features_seg, images, preprocess, samples, scale_find,
+    displacement, features, features_seg, images, preprocess, ribbon, samples, scale_find,
 };
 
 /// A request as Tauri reads it, with the defaults of the fields it leaves out.

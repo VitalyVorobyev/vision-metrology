@@ -6,7 +6,9 @@ use vision_metrology::curve::Curve;
 use vision_metrology::fit::{
     FitConfig, RansacConfig, RobustLoss, fit_circle, fit_ellipse, fit_line,
 };
-use vision_metrology::measure::{RibbonConfig, RibbonCoupling, RibbonPairing, RibbonPolarity, RibbonTracker};
+use vision_metrology::measure::{
+    RibbonConfig, RibbonCoupling, RibbonPairing, RibbonPolarity, RibbonTracker,
+};
 use vision_metrology::segment::{
     AdaptiveThreshConfig, RegionGrowConfig, adaptive_threshold, blob_features, grow_regions,
     label_components, otsu_threshold,

@@ -3,7 +3,6 @@
 //! directly (no GUI, no `tauri::State` needed to exercise this layer).
 
 pub mod batch;
-pub mod ribbon;
 pub mod calibration;
 pub mod displacement;
 pub mod features;
@@ -17,6 +16,7 @@ pub mod mosaic;
 pub mod preprocess;
 pub mod recipes;
 pub mod rectify;
+pub mod ribbon;
 pub mod samples;
 pub mod scale_find;
 pub mod teach;

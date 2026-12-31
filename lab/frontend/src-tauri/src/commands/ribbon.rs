@@ -6,7 +6,8 @@ use std::time::Instant;
 use serde::{Deserialize, Serialize};
 use vision_metrology::curve::Curve;
 use vision_metrology::measure::{
-    RibbonCaliper, RibbonConfig, RibbonCoupling, RibbonPairing, RibbonPolarity, RibbonTracker, RibbonTuning,
+    RibbonCaliper, RibbonConfig, RibbonCoupling, RibbonPairing, RibbonPolarity, RibbonTracker,
+    RibbonTuning,
 };
 use vm_primitives::Point2f;
 
