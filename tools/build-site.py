@@ -192,6 +192,7 @@ def render_accuracy_table(title: str, count: int) -> str:
 GUIDE_TIMES = {
     "Shape matching, full 360°": "shape-matching",
     "Contours": "contours",
+    "Line segments": "lsd",
     "Calipers and circle fit": "outliers",
     "Bead tracking": "bead",
     "Masked translation": "registration",
@@ -205,7 +206,9 @@ def check_guide_times(tasks: list[dict[str, Any]]) -> None:
     for row, task in GUIDE_TIMES.items():
         found = re.search(rf"^\| {re.escape(row)} \|.*\| ([0-9.]+) ms \|$", section, re.M)
         digits = len(found[1].partition(".")[2]) if found else 0
-        if not found or float(found[1]) != round(times[task], digits):
+        # Two significant digits or more: "0 ms" is right for 0.33 ms, and says nothing.
+        short = found and len(found[1].replace(".", "").lstrip("0")) < 2
+        if not found or short or float(found[1]) != round(times[task], digits):
             print(f"ERROR: performance.md, {row}: not the {times[task]} ms of {task}", file=sys.stderr)
             sys.exit(1)
 
