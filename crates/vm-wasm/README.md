@@ -42,7 +42,8 @@ returns a JSON string and throws an `Error` with a message on invalid input.
 ## Configuration
 
 `<tool>_default_config_json()` returns the defaults. A document may give any subset of the
-fields; unknown fields are errors. The JSON Schemas, with units and ranges, ship as
+fields; unknown fields are errors. A `threshold` of the caliper names its unit, such as
+`{ "gray_levels": 5 }`. The JSON Schemas, with units and ranges, ship as
 `@vitavision/vision-metrology/schemas/<tool>_config.json`.
 
 ## Coordinates
@@ -50,4 +51,4 @@ fields; unknown fields are errors. The JSON Schemas, with units and ranges, ship
 All positions are in **pixel-centre** coordinates: `(0, 0)` is the centre of the top-left
 pixel, `x` runs right and `y` down, so the image covers `[-0.5, width - 0.5]`. A canvas or
 SVG puts `(0, 0)` at the corner of that pixel: add 0.5 to both coordinates when drawing.
-Angles are from `+x` towards `+y`, clockwise on screen.
+Angles are in radians, from `+x` towards `+y`, clockwise on screen.

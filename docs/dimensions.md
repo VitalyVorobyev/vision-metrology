@@ -22,11 +22,8 @@ numbers: [in Rust](../crates/vision-metrology/examples/part_dimensions.rs) and
 ## In short
 
 ```rust
-use vision_metrology::Point2f;
-use vision_metrology::fit::{FitConfig, fit_circle, fit_line};
-use vision_metrology::relate::{
-    GapReference, Tolerance, Verdict, diameter, gap, point_line_distance,
-};
+use vision_metrology::prelude::*;
+use vision_metrology::relate::{GapReference, Verdict};
 
 // Edge points in millimetres: two sides of a plate, and a hole. Each is off by 0.004 mm.
 let off = |i: i32| if i % 4 < 2 { 0.004 } else { -0.004 };
