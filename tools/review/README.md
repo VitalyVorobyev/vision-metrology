@@ -34,7 +34,7 @@ uv run --project lab/backend python tools/review/summarize.py   # every remark, 
 Run the cases from two environments. The page shows the two runs in turn or side by side.
 
 ```bash
-uv run --no-project --with vision-metrology==0.5.0 --with pillow python tools/review/run.py --name 0.5.0
+uv run --no-project --with vision-metrology==0.5.0 --with pillow python tools/review/run.py
 ```
 
 An operator that fails, for instance because an older version lacks a setting, is shown with its
