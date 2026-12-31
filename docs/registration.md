@@ -110,10 +110,11 @@ The covariance is that of the noise alone. Two cases make it too small:
 - **Scattered dead pixels:** with 5% of them the errors are 1.1 to 1.7 times the stated deviation, and 3 times on fine texture, because
   the pixels beside them are read with linear interpolation.
 
-**In 8-bit images with hardly any noise, a shift within 0.1 px of a whole pixel can be reported as that whole pixel**, with the status `Accepted` and a
-stated deviation of 0.001 to 0.004 px. Rounding to whole grey levels makes most pixels of the two images equal. It happens on smooth or faint texture:
-at a contrast with a standard deviation of 10 to 20 grey levels from a blur of σ 1.5 px on, and at 40 from σ 5 px on. The median error stays below
-0.01 px. With 16 bits it does not happen, and noise of half a grey level or more prevents it.
+**Without noise, a small shift can be reported as no shift**, or as the next whole pixel, with the status `Accepted` and a stated deviation of a few
+thousandths of a pixel. Rounding to whole grey levels makes most pixels of the two images equal. The fainter and smoother the texture, the larger the
+shifts that are lost: up to 0.1 px at a contrast with a standard deviation of 20 grey levels, 0.25 px at 10 and 0.4 px at 5. The pixel type does not
+matter, only the number of grey levels that the texture covers. Noise of half a grey level or more in both images prevents it, and a camera has that;
+a drawn, averaged or strongly smoothed image may not.
 
 The regional check refines four image quadrants where sufficient two-dimensional
 texture exists; `regions` reports how many succeeded. With at least two, every pair of
