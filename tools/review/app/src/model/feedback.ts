@@ -38,8 +38,10 @@ export function feedbackReducer(feedback: Feedback, action: FeedbackAction): Fee
 }
 
 function mergeText(base: string, mine: string, theirs: string): string {
-  if (mine === base || theirs.includes(mine)) return theirs;
-  if (theirs === base || mine.includes(theirs)) return mine;
+  if (mine === base) return theirs;
+  if (theirs === base) return mine; // First: a text that this window shortened is part of the old one.
+  if (theirs.includes(mine)) return theirs;
+  if (mine.includes(theirs)) return mine;
   return `${theirs}\n${mine}`;
 }
 

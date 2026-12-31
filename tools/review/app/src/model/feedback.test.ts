@@ -58,3 +58,11 @@ it("puts this window's unsaved edits on top of what another window saved", () =>
   // Nothing edited here: the other window's state, also when it took everything back.
   expect(merge(base, base, EMPTY)).toEqual(EMPTY);
 });
+
+it("keeps a comment shortened or cleared here while another window only added a remark", () => {
+  const remark = (id: string, comment: string) => ({ ...newRemark({ x: 1, y: 2 }, null, { ...rest, id }), comment });
+  const base = { ...EMPTY, comment: "whole case", remarks: [remark("a", "missing corner"), remark("b", "gone")] };
+  const mine = { ...base, comment: "case", remarks: [remark("a", "corner"), remark("b", "")] };
+  const theirs = { ...base, remarks: [...base.remarks, remark("new", "")] };
+  expect(merge(base, mine, theirs)).toEqual({ ...mine, remarks: [...mine.remarks, remark("new", "")] });
+});

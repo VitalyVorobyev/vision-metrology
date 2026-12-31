@@ -157,6 +157,15 @@ def test_a_remark_keeps_the_facts_of_its_run(case):
         run.make_run("first", [case], {"min_area": 500}, run.library())
 
 
+def test_a_later_save_does_not_rewrite_the_facts_of_a_run(case):
+    version = store.save_feedback(case, SAID, None)
+    before = case.root.read("feedback", "square.json")["runs"]
+    result = case.root.read("runs", "first", "square.json")
+    case.root.write({**result, "date": "2030-01-01T00:00:00+00:00"}, "runs", "first", "square.json")
+    store.save_feedback(case, {**SAID, "comment": "more"}, version)
+    assert case.root.read("feedback", "square.json")["runs"] == before
+
+
 def test_run_again_makes_a_new_run_in_the_folder_of_the_case(case, site):
     before = tracked_state()
     status, body = ask(f"{site}/api/rerun", {"case": "square", "settings": {"min_area": 500}})
@@ -202,6 +211,10 @@ def test_each_private_folder_must_be_ignored_by_git(tmp_path, folder):
     assert not root.dir.exists()
     (tmp_path / ".gitignore").write_text("secret/\n")
     root.write({}, *parts)
+    # Git keeps following a file that was added by force, whatever it ignores.
+    subprocess.run(["git", "-C", tmp_path, "add", "-f", root.dir.joinpath(*parts)], check=True)
+    with pytest.raises(store.ReviewError, match="git tracks"):
+        root.write({}, *parts)
 
 
 def test_a_failed_write_leaves_the_old_file(case, monkeypatch):
