@@ -84,7 +84,7 @@ pub fn explain_edge<P: Pixel>(
     tracker: &mut EdgeTracker,
     img: impl AsImageView<Pixel = P>,
     prior: &Curve,
-    mask: Option<&ImageView<'_, u8>>,
+    mask: Option<ImageView<'_, u8>>,
 ) -> Result<EdgeTrace, Error> {
     let img = img.as_view();
     let mut tracer = Tracer::default();

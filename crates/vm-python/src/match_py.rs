@@ -3,7 +3,9 @@
 use std::num::NonZeroUsize;
 
 use crate::config::{ShapeModelConfig, ShapeSearchConfig, positive};
-use crate::convert::{AnyImage, any_image_from_numpy, image_from_numpy, to_rect, with_any_image};
+use crate::convert::{
+    AnyImage, MaskIn, any_image_from_numpy, optional_mask, to_rect, with_any_image,
+};
 use crate::error::value_error;
 use crate::repr::{PyRepr, class_repr};
 use crate::shared::Shared;
@@ -107,13 +109,11 @@ impl Teach {
         py: Python<'_>,
         image: &Bound<'_, PyAny>,
         config: Option<ShapeModelConfig>,
-        mask: Option<&Bound<'_, PyAny>>,
+        mask: Option<MaskIn<'_>>,
     ) -> PyResult<Self> {
         let config = config.unwrap_or_default().to_native()?;
         let image = any_image_from_numpy(py, image)?;
-        let mask = mask
-            .map(|m| image_from_numpy(py, &m.extract()?))
-            .transpose()?;
+        let mask = optional_mask(mask)?;
         Ok(Self {
             image,
             mask,
@@ -126,7 +126,7 @@ impl Teach {
             ShapeModelBuilder::new().build_with_mask(
                 view,
                 to_rect(roi),
-                self.mask.as_ref().map(|m| m.as_view()).as_ref(),
+                self.mask.as_ref().map(|m| m.as_view()),
                 &self.config,
             )
         })
@@ -148,7 +148,7 @@ impl ShapeModel {
     /// Build from a `(H, W)` `uint8`/`uint16`/`float32` array and an
     /// `(x, y, width, height)` ROI.
     ///
-    /// `mask`, when given, is a `(H, W)` `uint8` array the same size as
+    /// `mask`, when given, is a `(H, W)` `uint8` or `bool` array the same size as
     /// `image`: an edge point enters the model only where the mask is
     /// non-zero. Use it when the part is not rectangular — the ROI's corners
     /// otherwise contribute background edges that no instance can match, and
@@ -161,7 +161,7 @@ impl ShapeModel {
         image: &Bound<'_, PyAny>,
         roi: (f32, f32, f32, f32),
         config: Option<ShapeModelConfig>,
-        mask: Option<&Bound<'_, PyAny>>,
+        mask: Option<MaskIn<'_>>,
     ) -> PyResult<Self> {
         let teach = Teach::new(py, image, config, mask)?;
         let inner = py.detach(|| teach.build(roi))?;
@@ -422,7 +422,7 @@ pub fn find_shape_model<'py>(
     roi: (f32, f32, f32, f32),
     model_config: Option<ShapeModelConfig>,
     search_config: Option<ShapeSearchConfig>,
-    model_mask: Option<&Bound<'py, PyAny>>,
+    model_mask: Option<MaskIn<'py>>,
 ) -> PyResult<Bound<'py, PyList>> {
     // Both images are read before the GIL is released: a thread that changes one during
     // the call changes nothing.

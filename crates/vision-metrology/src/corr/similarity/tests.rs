@@ -24,7 +24,7 @@ type Masks<'a> = (Option<&'a Image<u8>>, Option<&'a Image<u8>>);
 fn estimate(a: &Image<f32>, b: &Image<f32>, masks: Masks, cfg: &SimilarityConfig) -> Similarity {
     let views = (masks.0.map(Image::as_view), masks.1.map(Image::as_view));
     SimilarityEstimator::new()
-        .estimate(a, b, views.0.as_ref(), views.1.as_ref(), None, cfg)
+        .estimate(a, b, views.0, views.1, None, cfg)
         .unwrap()
 }
 

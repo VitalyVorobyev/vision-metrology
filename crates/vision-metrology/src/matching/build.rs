@@ -163,7 +163,7 @@ impl ShapeModelBuilder {
         &mut self,
         img: impl AsImageView<Pixel = P>,
         roi: Rect2f,
-        mask: Option<&ImageView<'_, u8>>,
+        mask: Option<ImageView<'_, u8>>,
         cfg: &ShapeModelConfig,
     ) -> Result<ShapeModel, Error> {
         let img = img.as_view();
@@ -195,7 +195,7 @@ impl ShapeModelBuilder {
         &mut self,
         crop: Crop,
         roi: Rect2f,
-        mask: Option<&ImageView<'_, u8>>,
+        mask: Option<ImageView<'_, u8>>,
         cfg: &ShapeModelConfig,
         min_contrast: f32,
     ) -> Result<ShapeModel, Error> {
@@ -240,7 +240,7 @@ impl ShapeModelBuilder {
                     continue;
                 }
                 if let Some(m) = mask
-                    && !mask_allows(m, to_base(p.x, level), to_base(p.y, level))
+                    && !mask_allows(&m, to_base(p.x, level), to_base(p.y, level))
                 {
                     continue;
                 }
@@ -884,7 +884,7 @@ mod tests {
         };
         let mask = mask.map(Image::as_view);
         ShapeModelBuilder::new()
-            .build_with_mask(img, roi, mask.as_ref(), cfg)
+            .build_with_mask(img, roi, mask, cfg)
             .expect("the model builds")
     }
 
@@ -913,7 +913,7 @@ mod tests {
         };
         let cfg = ShapeModelConfig::default();
         let refused =
-            ShapeModelBuilder::new().build_with_mask(&img, whole, Some(&half.as_view()), &cfg);
+            ShapeModelBuilder::new().build_with_mask(&img, whole, Some(half.as_view()), &cfg);
         assert!(matches!(refused, Err(Error::SizeMismatch { .. })));
     }
 

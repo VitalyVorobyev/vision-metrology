@@ -165,7 +165,7 @@ fn bench(c: &mut Criterion) {
     let mut estimator = TranslationEstimator::new();
     let mut estimate = || {
         estimator
-            .estimate(&before, &now, mask.as_ref(), mask.as_ref(), None, &cfg)
+            .estimate(&before, &now, mask, mask, None, &cfg)
             .unwrap()
     };
     assert_eq!(estimate().status, TranslationStatus::Accepted);

@@ -49,8 +49,8 @@ impl SimilarityEstimator {
         &mut self,
         previous: impl AsImageView<Pixel = P>,
         current: impl AsImageView<Pixel = P>,
-        previous_mask: Option<&ImageView<'_, u8>>,
-        current_mask: Option<&ImageView<'_, u8>>,
+        previous_mask: Option<ImageView<'_, u8>>,
+        current_mask: Option<ImageView<'_, u8>>,
         prediction: Option<Similarity2f>,
         cfg: &SimilarityConfig,
     ) -> Result<Similarity, Error> {
@@ -129,7 +129,7 @@ impl SimilarityEstimator {
         // refinement runs (the similarity refinement starts from this peak).
         let (initial, _) =
             self.initializer
-                .search(&av, &bv, Some(&am), Some(&bm), None, &cfg.translation)?;
+                .search(&av, &bv, Some(am), Some(bm), None, &cfg.translation)?;
         let mut out = Similarity::empty(initial.status);
         out.score = initial.score;
         out.margin = initial.margin;

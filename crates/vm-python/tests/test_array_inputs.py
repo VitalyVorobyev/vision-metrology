@@ -781,7 +781,7 @@ def stubbed():
     out = []
     for module, stem in [(vm, "__init__"), (experimental, "experimental")]:
         tree = ast.parse((res.files("vision_metrology") / f"{stem}.pyi").read_text())
-        aliases = {"NDArray", "ndarray"}
+        aliases = {"NDArray", "ndarray", "MaskIn"}
         for node in tree.body:
             if isinstance(node, ast.Assign) and mentions(node.value, aliases):
                 aliases |= {t.id for t in node.targets}
@@ -818,6 +818,20 @@ def array_parameters():
         if arrays:
             found[name] = arrays
     return found
+
+
+def test_every_mask_may_be_boolean():
+    """`image > 100` is a mask, with the result of the `uint8` mask that is set at the same pixels."""
+    masks = {(name, p.arg) for _, name, fn, _ in stubbed() for p in parameters(fn)
+             if p.annotation is not None and mentions(p.annotation, {"MaskIn"})}
+    named = {(name, p.arg) for _, name, fn, aliases in stubbed() for p in parameters(fn)
+             if "mask" in p.arg and p.annotation is not None and mentions(p.annotation, aliases)}
+    assert named <= masks
+    for name, (call, arrays, _) in CASES.items():
+        for parameter in arrays:
+            if (name.split("[")[0], parameter) in masks:
+                boolean = {**arrays, parameter: arrays[parameter] != 0}
+                assert canon(call(**boolean)) == canon(call(**arrays)), f"{name}({parameter})"
 
 
 def test_every_array_parameter_has_a_case():

@@ -56,7 +56,7 @@ fn is_integer<P: Pixel>() -> bool {
 /// mask is finite.
 fn check_input<P: Pixel>(
     image: &ImageView<'_, P>,
-    mask: Option<&ImageView<'_, u8>>,
+    mask: Option<ImageView<'_, u8>>,
     (width, height): (usize, usize),
 ) -> Result<(), Error> {
     let sizes = [

@@ -1,7 +1,6 @@
 //! Masked local similarity registration, with native reusable scratch.
 use crate::config::SimilarityConfig;
-use crate::convert::In2;
-use crate::convert::{AnyImage, any_image_from_numpy, image_from_numpy};
+use crate::convert::{AnyImage, MaskIn, any_image_from_numpy, optional_mask};
 use crate::error::{ConfigError, value_error};
 use crate::shared::Shared;
 use pyo3::{exceptions::PyValueError, prelude::*};
@@ -73,20 +72,14 @@ impl SimilarityEstimator {
         py: Python<'_>,
         previous: &Bound<'_, PyAny>,
         current: &Bound<'_, PyAny>,
-        previous_mask: Option<In2<'_, u8>>,
-        current_mask: Option<In2<'_, u8>>,
+        previous_mask: Option<MaskIn<'_>>,
+        current_mask: Option<MaskIn<'_>>,
         prediction: Option<(f32, f32, f32, f32)>,
     ) -> PyResult<Similarity> {
         let a = any_image_from_numpy(py, previous)?;
         let b = any_image_from_numpy(py, current)?;
-        let am = previous_mask
-            .as_ref()
-            .map(|m| image_from_numpy(py, m))
-            .transpose()?;
-        let bm = current_mask
-            .as_ref()
-            .map(|m| image_from_numpy(py, m))
-            .transpose()?;
+        let am = optional_mask(previous_mask)?;
+        let bm = optional_mask(current_mask)?;
         let av = am.as_ref().map(|m| m.as_view());
         let bv = bm.as_ref().map(|m| m.as_view());
         if prediction.is_some_and(|(x, y, angle, scale)| {
@@ -102,13 +95,13 @@ impl SimilarityEstimator {
             let cfg = config.to_native()?;
             Ok::<_, PyErr>(match (&a, &b) {
                 (AnyImage::U8(a), AnyImage::U8(b)) => {
-                    estimator.estimate(a.as_view(), b.as_view(), av.as_ref(), bv.as_ref(), p, &cfg)
+                    estimator.estimate(a.as_view(), b.as_view(), av, bv, p, &cfg)
                 }
                 (AnyImage::U16(a), AnyImage::U16(b)) => {
-                    estimator.estimate(a.as_view(), b.as_view(), av.as_ref(), bv.as_ref(), p, &cfg)
+                    estimator.estimate(a.as_view(), b.as_view(), av, bv, p, &cfg)
                 }
                 (AnyImage::F32(a), AnyImage::F32(b)) => {
-                    estimator.estimate(a.as_view(), b.as_view(), av.as_ref(), bv.as_ref(), p, &cfg)
+                    estimator.estimate(a.as_view(), b.as_view(), av, bv, p, &cfg)
                 }
                 _ => {
                     return Err(PyValueError::new_err(

@@ -269,7 +269,7 @@ assert_eq!(table.source.as_view().row(200)[900], 1);
 
 // Do the two views agree where both see the plane?
 let (a, b) = (&table.views[0], &table.views[1]);
-let same = masked_zncc(&a.image, &b.image, Some(&a.mask.as_view()), Some(&b.mask.as_view()))?;
+let same = masked_zncc(&a.image, &b.image, Some(a.mask.as_view()), Some(b.mask.as_view()))?;
 assert!(same.zncc.expect("contrast") > 0.99);
 # Ok::<(), vision_metrology::Error>(())
 ```

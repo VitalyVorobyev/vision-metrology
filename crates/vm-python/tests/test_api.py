@@ -334,8 +334,7 @@ USED_BY = {
 WORDS = {
     "RibbonTuning.loss_scale": "loss constant", "EdgeTrackTuning.loss_scale": "loss constant",
     "ContourSegmentConfig": "contour segmentation limits", "CorrSearchTuning.min_var_i": "min_variance",
-    "CorrTemplateTuning": "rotation steps", "Edge1DConfig.neg_thresh": "edge thresholds",
-    "Edge1DConfig.pos_thresh": "edge thresholds", "Edge2DConfig.low_thresh": "hysteresis",
+    "Edge1DConfig.neg_thresh": "edge thresholds", "Edge1DConfig.pos_thresh": "edge thresholds", "Edge2DConfig.low_thresh": "hysteresis",
     "Edge2DConfig.high_thresh": "hysteresis", "LsdConfig": "LSD setting",
     "MotionNoise": "motion noise",
     "RegionCheck": "translation configuration", "ShapeModelConfig.angle_max": "angle_range",

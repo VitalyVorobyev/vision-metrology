@@ -1,7 +1,7 @@
 //! `RibbonCapper`, `RibbonCap`, `RibbonEnd`, `RibbonEnds` and `RibbonCapTrace`: a ribbon's
 //! measured ends.
 
-use crate::convert::In2;
+use crate::convert::{MaskIn, any_image_from_numpy, optional_mask, with_any_image};
 use crate::error::{ConfigError, value_error};
 use crate::repr::{boolean, opt};
 use numpy::ndarray::Array2;
@@ -18,7 +18,6 @@ use vm_primitives::{Point2f, Vec2f};
 
 use super::ribbon::rows;
 use crate::config::RibbonCapConfig;
-use crate::convert::{any_image_from_numpy, image_from_numpy, with_any_image};
 use crate::shared::Shared;
 
 create_exception!(
@@ -278,7 +277,7 @@ impl RibbonCapper {
         walls: ((f32, f32), (f32, f32)),
         heading: (f32, f32),
         polarity: &str,
-        mask: Option<In2<'_, u8>>,
+        mask: Option<MaskIn<'_>>,
     ) -> PyResult<RibbonCap> {
         let polarity = match polarity {
             "light" => RibbonPolarity::Light,
@@ -294,14 +293,14 @@ impl RibbonCapper {
             Point2f::new(walls.1.0, walls.1.1),
         ];
         let heading = Vec2f::new(heading.0, heading.1);
-        let mask = mask.map(|m| image_from_numpy(py, &m)).transpose()?;
+        let mask = optional_mask(mask)?;
         let mask = mask.as_ref().map(|m| m.as_view());
         let any = any_image_from_numpy(py, image)?;
         let cap = self
             .state
             .with(py, |(capper, _)| {
                 with_any_image!(
-                    any, view => capper.measure(view, mask.as_ref(), walls, heading, polarity)
+                    any, view => capper.measure(view, mask, walls, heading, polarity)
                 )
             })
             .map_err(|r| RibbonCapRejected::new_err(r.as_str()))?;

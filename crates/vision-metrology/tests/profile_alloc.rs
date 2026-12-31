@@ -50,7 +50,7 @@ fn a_warmed_up_sampler_allocates_nothing() {
             sampler
                 .sample(
                     img.as_view(),
-                    Some(&mask.as_view()),
+                    Some(mask.as_view()),
                     &stations,
                     &offsets,
                     &cfg,

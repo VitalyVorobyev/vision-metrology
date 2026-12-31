@@ -336,7 +336,7 @@ fn a_masked_occluder_on_the_seam_is_bridged() {
         let prior = prior(&shape, 0.0);
         let mut tracker = EdgeTracker::new(rising()).expect("valid");
         let edge = tracker
-            .track(img.as_view(), &prior, Some(&mask.as_view()))
+            .track(img.as_view(), &prior, Some(mask.as_view()))
             .expect("tracked");
         let n = edge.stations.len();
         let hidden = |i: usize| edge.stations[i].hit == Err(EdgeReject::Masked);

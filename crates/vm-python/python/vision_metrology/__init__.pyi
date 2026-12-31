@@ -39,6 +39,8 @@ from . import experimental as experimental
 # `ValueError`. Entry points whose Rust counterpart is genuinely `u8`-only
 # (segmentation, morphology) are typed `ImageU8` instead.
 ImageU8 = npt.NDArray[np.uint8]
+# A mask: any value but 0, or True, is in it.
+MaskIn = Union[npt.NDArray[np.uint8], npt.NDArray[np.bool_]]
 ImageAny = Union[npt.NDArray[np.uint8], npt.NDArray[np.uint16], npt.NDArray[np.float32]]
 PointsF32 = npt.NDArray[np.float32]  # (N, 2)
 # Coordinate arguments: float64, as `pixel_to_plane` returns, is rounded to float32.
@@ -1394,7 +1396,7 @@ class ShadingCorrection:
         model: str = "plane",
         *,
         sigma: Optional[float] = None,
-        mask: Optional[ImageU8] = None,
+        mask: Optional[MaskIn] = None,
         max_gain: float = 10.0,
     ) -> ShadingCorrection:
         """From the image itself. Mask the parts out: every pixel where `mask` is not 0 is
@@ -2217,12 +2219,12 @@ class EdgeTracker:
         self,
         image: ImageAny,
         prior: PointsIn,
-        mask: Optional[ImageU8] = None,
+        mask: Optional[MaskIn] = None,
         closed: bool = False,
     ) -> TrackedEdge:
         """Track along `prior`, an (N, 2) polyline: open, or with `closed=True` a loop
         whose last point joins its first, tracked once round with no seam. Zeros of
-        `mask`, a uint8 array the image's size, carry no evidence. A missing edge is a result with
+        `mask`, an array the image's size, carry no evidence. A missing edge is a result with
         its stations rejected; a bad prior or a mask of another size raises
         `ValueError`. Reject reasons are the caliper's ("no_edge", "off_image", ...),
         "masked", "offset" or "absent"."""
@@ -2231,7 +2233,7 @@ class EdgeTracker:
         self,
         image: ImageAny,
         prior: PointsIn,
-        mask: Optional[ImageU8] = None,
+        mask: Optional[MaskIn] = None,
         closed: bool = False,
     ) -> EdgeTrace:
         """`track` with every station's evidence kept."""
@@ -2248,10 +2250,10 @@ class RibbonTracker:
         self,
         image: ImageAny,
         prior: PointsIn,
-        mask: Optional[ImageU8] = None,
+        mask: Optional[MaskIn] = None,
     ) -> TrackedRibbon:
         """Track from `prior`, an (N, 2) float32 or float64 polyline in any memory
-        layout. A same-sized uint8 mask excludes zeros and requires continuous
+        layout. A same-sized mask excludes zeros and requires continuous
         derivatives in both stages. A missing ribbon is a result
         with every station rejected; a prior with fewer than two points, a non-finite
         point or no length raises `ValueError`. Reject reasons are the caliper's
@@ -2263,7 +2265,7 @@ class RibbonTracker:
         self,
         image: ImageAny,
         prior: PointsIn,
-        mask: Optional[ImageU8] = None,
+        mask: Optional[MaskIn] = None,
     ) -> RibbonTrace:
         """`track` with every station's evidence kept: `result` is what `track`
         returns for the same arguments. A rejected station is part of the trace,
@@ -2283,7 +2285,7 @@ class RibbonCapper:
         walls: Tuple[Tuple[float, float], Tuple[float, float]],
         heading: Tuple[float, float],
         polarity: str = "light",
-        mask: Optional[ImageU8] = None,
+        mask: Optional[MaskIn] = None,
     ) -> RibbonCap:
         """Measure the end whose last wall points are `walls` (-n side, then +n side),
         heading towards the end along `heading`. `polarity` is "light" (default) or
@@ -2411,7 +2413,7 @@ class ProfileSampler:
         points: PointsIn,
         normals: PointsIn,
         offsets: npt.NDArray[np.float32],
-        mask: Optional[ImageU8] = None,
+        mask: Optional[MaskIn] = None,
     ) -> Tuple[npt.NDArray[np.float32], npt.NDArray[np.float32], npt.NDArray[np.bool_]]:
         """Sample station `i` at `points[i] + offsets[j] * normals[i]` (normalised).
         Returns `(value, derivative, valid)`, each `(N, M)`: the smoothed intensity,
@@ -2459,11 +2461,11 @@ class ShapeModel:
         image: ImageAny,
         roi: Tuple[float, float, float, float],
         config: Optional[ShapeModelConfig] = None,
-        mask: Optional[ImageU8] = None,
+        mask: Optional[MaskIn] = None,
     ) -> ShapeModel:
         """Build a model from a reference image and a rectangular ROI.
 
-        `mask`, when given, is a uint8 array the same size as `image`: an edge
+        `mask`, when given, is a uint8 or bool array the same size as `image`: an edge
         point enters the model only where the mask is non-zero. Use it when the
         part is not rectangular -- the ROI's corners otherwise contribute
         background edges that no instance can match, and each one dilutes the
@@ -2564,7 +2566,7 @@ class FilterWorkspace:
         self,
         img: ImageAny,
         radius: int,
-        mask: Optional[ImageU8] = None,
+        mask: Optional[MaskIn] = None,
         border: str = "clamp",
         value: float = 0.0,
     ) -> LocalStats:
@@ -2637,7 +2639,7 @@ class ReferenceModel:
     in the same place to a fraction of a pixel."""
 
     def __new__(cls, width: int, height: int) -> ReferenceModel: ...
-    def add(self, image: ImageAny, mask: Optional[ImageU8] = None) -> None:
+    def add(self, image: ImageAny, mask: Optional[MaskIn] = None) -> None:
         """Learn from one image of a good part; with a `mask`, only where it is not 0. Raises
         `ValueError` for another size and for a NaN or infinite pixel that the mask does not
         leave out; the model is then as it was."""
@@ -2680,7 +2682,7 @@ class SurfaceInspector:
         """A copy of the settings it was built with."""
     def region(self) -> ImageU8:
         """255 where the reference can judge a pixel, 0 where it saw too few images."""
-    def inspect(self, image: ImageAny, mask: Optional[ImageU8] = None) -> Inspection:
+    def inspect(self, image: ImageAny, mask: Optional[MaskIn] = None) -> Inspection:
         """Compare `image` with the reference; with a `mask`, only where it is not 0. A part
         without a defect gives empty masks. Raises `ValueError` for another size, for a NaN or
         infinite pixel that the mask does not leave out."""
@@ -2746,7 +2748,7 @@ class Segmenter:
     def threshold_binary(self, img: ImageAny, threshold: float) -> ImageU8:
         """Same as the function `threshold_binary`."""
     def label_components(
-        self, img: ImageU8, connectivity: int = 8
+        self, img: MaskIn, connectivity: int = 8
     ) -> Tuple[npt.NDArray[np.int32], int]:
         """Same as the function `label_components`."""
     def component_stats(
@@ -3892,15 +3894,15 @@ class HeightMap:
         """The map with its holes of up to `max_cells` filled with the plane through the cells around
         them, except at the border. The filled heights are not measured, so call `plane`,
         `flatness` and `volume` before."""
-    def plane(self, mask: Optional[ImageU8] = None, config: Optional[FitConfig] = None) -> PlaneFit:
+    def plane(self, mask: Optional[MaskIn] = None, config: Optional[FitConfig] = None) -> PlaneFit:
         """The plane through the cells under the mask. Its covariance allows for the correlation of
         neighbouring cells. Errors are those of `fit_plane`."""
     def flatness(
-        self, plane: PlaneFit, mask: Optional[ImageU8] = None, share: float = 1.0
+        self, plane: PlaneFit, mask: Optional[MaskIn] = None, share: float = 1.0
     ) -> Flatness:
         """The narrowest zone parallel to `plane` that holds the `share` of the cells, above 0 and at
         most 1. With 1, one lost sample makes it wide; 0.999 leaves out one cell in a thousand."""
-    def volume(self, plane: PlaneFit, mask: Optional[ImageU8] = None) -> Volume:
+    def volume(self, plane: PlaneFit, mask: Optional[MaskIn] = None) -> Volume:
         """The volume between the surface and `plane`. Missing cells are not guessed.
 
         The sigma of `net` holds the error of the plane and the noise of the cells under the mask, which
@@ -4309,8 +4311,8 @@ class TranslationEstimator:
     """Masked subpixel registration. Python conversion copies inputs."""
     def __new__(cls, config: TranslationConfig | None = None) -> TranslationEstimator: ...
     def estimate(self, previous: ImageAny, current: ImageAny, *,
-                 previous_mask: ImageU8 | None = None,
-                 current_mask: ImageU8 | None = None,
+                 previous_mask: MaskIn | None = None,
+                 current_mask: MaskIn | None = None,
                  prediction: tuple[float, float] | None = None) -> Translation:
         """The shift from `previous` to `current`, in pixels. The images must share a dtype.
         Pixels where a mask is 0 are ignored. `prediction` centres the search. Raises
@@ -4392,8 +4394,8 @@ class MaskedZncc:
 def masked_zncc(
     a: ImageAny,
     b: ImageAny,
-    mask_a: Optional[ImageU8] = None,
-    mask_b: Optional[ImageU8] = None,
+    mask_a: Optional[MaskIn] = None,
+    mask_b: Optional[MaskIn] = None,
 ) -> MaskedZncc:
     """Correlation of two images of one size and dtype, pixel by pixel, where both masks are not
     0. No mask means the whole image.
@@ -4561,7 +4563,7 @@ def find_shape_model(
     roi: Tuple[float, float, float, float],
     model_config: Optional[ShapeModelConfig] = None,
     search_config: Optional[ShapeSearchConfig] = None,
-    model_mask: Optional[ImageU8] = None,
+    model_mask: Optional[MaskIn] = None,
 ) -> List[ShapeMatch]:
     """Teach a `ShapeModel` from `roi` of `model_image` and find it in `scene_image`, in one call.
     Build the model once and use `ShapeMatcher` when there are several scenes."""
@@ -4599,19 +4601,19 @@ def threshold_local_contrast(
     Make the square larger than the widest object. `min_contrast` keeps noise out of empty
     areas: three or four times the noise. Its default suits 8 bits. Raises `ConfigError` for a
     setting out of range, and `ValueError` for a pixel that is not finite."""
-def combine_masks(a: ImageU8, op: str, b: ImageU8) -> ImageU8:
+def combine_masks(a: MaskIn, op: str, b: MaskIn) -> ImageU8:
     """Join two masks of one shape. `op` is "intersect", "union", "subtract" (in `a` and not in
     `b`) or "xor". Any value but 0 is in a mask; the result holds 0 and 255."""
-def invert_mask(mask: ImageU8) -> ImageU8:
+def invert_mask(mask: MaskIn) -> ImageU8:
     """255 where `mask` is 0, and 0 elsewhere."""
 def fill_holes(
-    mask: ImageU8, max_area: Optional[int] = None, connectivity: int = 8
+    mask: MaskIn, max_area: Optional[int] = None, connectivity: int = 8
 ) -> ImageU8:
     """Fill the background that the regions of `mask` enclose, or only holes of at most
     `max_area` pixels. Background that touches the image border is no hole. `connectivity` is
     that of the regions, 4 or 8. The result holds 0 and 255."""
 def label_components(
-    img: ImageU8, connectivity: int = 8
+    img: MaskIn, connectivity: int = 8
 ) -> Tuple[npt.NDArray[np.int32], int]:
     """Label the connected non-zero regions of `img`, with `connectivity` 4 or 8. Returns
     `(labels, n)`: 0 is background and the regions are 1 to `n`."""
@@ -4665,7 +4667,7 @@ def boundaries(
     `connectivity` the labels were made with, 4 or 8. 0 is background and every positive
     value a region; `n_labels` does not limit them. Raises `ValueError` for a negative
     label."""
-def boundaries_of_mask(img: ImageU8, connectivity: int = 8) -> List[BoundaryLoop]:
+def boundaries_of_mask(img: MaskIn, connectivity: int = 8) -> List[BoundaryLoop]:
     """Label the non-zero regions of a mask and trace their boundaries, as `boundaries`."""
 def iso_contours(img: ImageAny, level: float) -> List[IsoContour]:
     """Contours where the image crosses `level`; the side at or above it is on the right of
@@ -4766,7 +4768,7 @@ def black_hat(img: ImageU8, radius: int, border: str = "clamp", value: int = 0) 
 def local_stats(
     img: ImageAny,
     radius: int,
-    mask: Optional[ImageU8] = None,
+    mask: Optional[MaskIn] = None,
     border: str = "clamp",
     value: float = 0.0,
 ) -> LocalStats:
@@ -4776,28 +4778,28 @@ def local_stats(
     A pixel is valid where `mask` is not 0; NaN and infinite pixels never are. `border` is
     "clamp" (default), "reflect101" or "constant" with `value`, which `img`'s type must be able
     to hold."""
-def erode_binary(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
+def erode_binary(img: MaskIn, shape: str = "square", radius: int = 1) -> ImageU8:
     """Shrink the non-zero regions of a mask, from the image border too: outside counts as zero.
     `shape` is "square" or "disk" and `radius` its half size in pixels."""
-def dilate_binary(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
+def dilate_binary(img: MaskIn, shape: str = "square", radius: int = 1) -> ImageU8:
     """Grow the non-zero regions of a mask.
     `shape` is "square" or "disk" and `radius` its half size in pixels."""
-def open_binary(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
+def open_binary(img: MaskIn, shape: str = "square", radius: int = 1) -> ImageU8:
     """Erode, then dilate: removes specks and thin bridges, and never adds to a region.
     Outside the image counts as zero.
     `shape` is "square" or "disk" and `radius` its half size in pixels."""
-def close_binary(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
+def close_binary(img: MaskIn, shape: str = "square", radius: int = 1) -> ImageU8:
     """Dilate, then erode: fills pinholes and narrow cracks, and never removes from a region,
     at the border too. Outside the image counts as zero.
     `shape` is "square" or "disk" and `radius` its half size in pixels."""
-def thin_binary(img: ImageU8) -> ImageU8:
+def thin_binary(img: MaskIn) -> ImageU8:
     """Reduce the non-zero regions of a mask to lines one pixel wide."""
-def chamfer_distance(img: ImageU8) -> npt.NDArray[np.float32]:
+def chamfer_distance(img: MaskIn) -> npt.NDArray[np.float32]:
     """Approximate Euclidean distance of each pixel to the nearest non-zero pixel, as
     `float32`; 0 on the non-zero pixels. The others are 5.7 % below to 5.4 % above the true
     distance, and exact along a row or a column. In a mask without non-zero pixels every
     value is above 1e37."""
-def euclidean_distance(img: ImageU8) -> npt.NDArray[np.float32]:
+def euclidean_distance(img: MaskIn) -> npt.NDArray[np.float32]:
     """Exact Euclidean distance of each pixel to the nearest non-zero pixel, as `float32`; 0 on
     the non-zero pixels. What lies outside the image does not count. In a mask without
     non-zero pixels every value is inf."""
@@ -4815,7 +4817,7 @@ def stretch_contrast(
     img: ImageAny,
     low_percent: float = 1.0,
     high_percent: float = 99.0,
-    mask: Optional[ImageU8] = None,
+    mask: Optional[MaskIn] = None,
 ) -> ImageU8:
     """An 8-bit image in which the values between two percentiles run from 0 to 255, for
     looking at or for an operator that takes 8 bits only. The levels change with the content,
@@ -4830,7 +4832,7 @@ def to_luma(
     `weights`, given as (red, green, blue) whatever the `order`, "rgb" or "bgr". `None`
     takes those of BT.601, (0.299, 0.587, 0.114). For one channel, use `img[..., 0]`."""
 def check_image(
-    img: ImageAny, levels: Tuple[float, float], mask: Optional[ImageU8] = None
+    img: ImageAny, levels: Tuple[float, float], mask: Optional[MaskIn] = None
 ) -> ImageCheck:
     """Clipping, level and sharpness of an image, to check before measuring in it. `levels` are
     the black and the white level: (0, 255) in 8 bits, (0, 4095) for 12 bits in a uint16. With

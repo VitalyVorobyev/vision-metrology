@@ -175,7 +175,7 @@ pub fn explain_ribbon<P: Pixel>(
     tracker: &mut RibbonTracker,
     img: impl AsImageView<Pixel = P>,
     prior: &Curve,
-    mask: Option<&ImageView<'_, u8>>,
+    mask: Option<ImageView<'_, u8>>,
 ) -> Result<RibbonTrace, Error> {
     let img = img.as_view();
     let mut tracer = Tracer::default();

@@ -330,7 +330,7 @@ fn a_masked_occluder_is_not_evidence() {
     let mut tracker = EdgeTracker::new(falling()).expect("valid");
 
     let masked = tracker
-        .track(img.as_view(), &prior, Some(&mask.as_view()))
+        .track(img.as_view(), &prior, Some(mask.as_view()))
         .expect("tracked");
     let mut hidden = 0;
     for st in &masked.stations {
@@ -370,7 +370,7 @@ fn a_masked_occluder_is_not_evidence() {
     // A mask of another size is an error.
     let small = Image::new_fill(SIZE.0 - 1, SIZE.1, 255u8);
     assert!(matches!(
-        tracker.track(img.as_view(), &prior, Some(&small.as_view())),
+        tracker.track(img.as_view(), &prior, Some(small.as_view())),
         Err(Error::SizeMismatch { .. })
     ));
 }
@@ -662,7 +662,7 @@ fn an_edge_trace_serializes() {
     let (img, mask, prior) = troubled();
     let mut tracker = EdgeTracker::new(falling()).expect("valid");
     let trace =
-        explain_edge(&mut tracker, img.as_view(), &prior, Some(&mask.as_view())).expect("tracked");
+        explain_edge(&mut tracker, img.as_view(), &prior, Some(mask.as_view())).expect("tracked");
     let v = serde_json::to_value(&trace).expect("serializable");
     let n = trace.result.stations.len();
     assert_eq!(v["stations"].as_array().map(Vec::len), Some(n));

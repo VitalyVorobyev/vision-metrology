@@ -175,7 +175,7 @@ fn an_end_out_of_sight_is_unobserved() {
     assert_eq!(measure(&img, off, UP), Err(RibbonCapReject::Unobserved));
     let mask = Image::<u8>::zeros(10, 10);
     let mask = Some(mask.as_view());
-    let got = capper().measure(&img, mask.as_ref(), walls(10.0), UP, RibbonPolarity::Light);
+    let got = capper().measure(&img, mask, walls(10.0), UP, RibbonPolarity::Light);
     assert_eq!(got, Err(RibbonCapReject::Unobserved));
 }
 
@@ -187,7 +187,7 @@ fn a_masked_ray_is_not_evidence() {
     let cap = capper()
         .measure(
             &img,
-            Some(&mask.as_view()),
+            Some(mask.as_view()),
             walls(10.0),
             UP,
             RibbonPolarity::Light,

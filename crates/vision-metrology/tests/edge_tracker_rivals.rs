@@ -294,7 +294,7 @@ fn one_masked_pixel_on_an_oblique_edge_is_found() {
             mask[py * w + px] = 0;
             let mask = Image::from_vec(w, h, mask).expect("sized");
             let edge = tracker
-                .track(&img, &prior, Some(&mask.as_view()))
+                .track(&img, &prior, Some(mask.as_view()))
                 .expect("tracked");
             let mut hidden = 0;
             for st in &edge.stations {

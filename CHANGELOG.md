@@ -129,6 +129,7 @@ Rows in bold run without an error and give other results.
 | Angles in degrees: `max_obliquity_deg` of `MeasureConfig`, `EdgeCaliper` and `RibbonCaliper`, `CorrTemplateTuning::coarse_angle_step_deg` and `min_angle_step_deg`, `LaserProfileConfig::min_incidence_deg`, also in Python | Radians: `max_obliquity`, `coarse_angle_step`, `min_angle_step`, `min_incidence`. Python takes the last three by name only | the compiler; `TypeError` or `AttributeError` in Python. Values above π are refused |
 | npm: `max_obliquity_deg`, `corner_angle_deg` and `angle_range_deg` in the configurations | `max_obliquity`, `corner_angle`, `angle_range`, in radians | the error "unknown field" |
 | **npm: `angle_deg` of a match, `start_angle_deg` and `sweep_angle_deg` of an arc** | **`angle`, `start_angle`, `sweep_angle`, in radians** | **`undefined` in JavaScript; the compiler in TypeScript only with types of your own** |
+| An optional mask, or the dark image of `ShadingCorrection::from_flat`, as `Option<&ImageView<..>>` | By value, `Option<ImageView<..>>`: `Some(mask.as_view())` | the compiler |
 | `segment::grow_regions`, `RegionGrowConfig`; in Python also `Segmenter.grow_regions`; in the lab the mode `region_grow` | `watershed` on the gradient magnitude, with one marker for each region | the compiler; `AttributeError` in Python; 422 from the lab |
 | The feature `segment` turned on `contour` | Name `contour` too, if you build without the default features | the compiler |
 

@@ -1066,7 +1066,7 @@ fn masked_zncc_is_the_correlation_under_the_masks() {
     let on_a = Image::from_fn(size, size, |x, _| if x < 150 { 255 } else { 0u8 });
     let on_b = Image::from_fn(size, size, |x, y| u8::from(x >= 50 && y < 160));
     let compare = |b: &Image<f32>| {
-        let got = masked_zncc(&a, b, Some(&on_a.as_view()), Some(&on_b.as_view()));
+        let got = masked_zncc(&a, b, Some(on_a.as_view()), Some(on_b.as_view()));
         let got = got.expect("one size");
         assert_eq!(got.pixels, 100 * 160);
         got.zncc
@@ -1103,6 +1103,6 @@ fn masked_zncc_is_the_correlation_under_the_masks() {
         Err(Error::SizeMismatch { .. })
     ));
     let nothing = Image::zeros(size, size);
-    let none = masked_zncc(&a, &a, Some(&nothing.as_view()), None).expect("one size");
+    let none = masked_zncc(&a, &a, Some(nothing.as_view()), None).expect("one size");
     assert_eq!((none.pixels, none.zncc), (0, None));
 }

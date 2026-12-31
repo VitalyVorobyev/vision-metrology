@@ -9,7 +9,7 @@ use vision_metrology::surface::{
 };
 use vm_primitives::{Image, ImageView};
 
-use crate::convert::{In2, any_image_from_numpy, image_from_numpy, with_any_image};
+use crate::convert::{MaskIn, any_image_from_numpy, optional_mask, with_any_image};
 use crate::error::value_error;
 use crate::filter_py::image_to_array;
 use crate::repr::{PyRepr, class_repr};
@@ -119,10 +119,6 @@ impl From<&NativeConfig> for InspectConfig {
     }
 }
 
-fn mask_image(py: Python<'_>, mask: Option<In2<'_, u8>>) -> PyResult<Option<Image<u8>>> {
-    mask.map(|m| image_from_numpy(py, &m)).transpose()
-}
-
 fn view(mask: &Option<Image<u8>>) -> Option<ImageView<'_, u8>> {
     mask.as_ref().map(Image::as_view)
 }
@@ -155,10 +151,10 @@ impl ReferenceModel {
         &self,
         py: Python<'py>,
         image: &Bound<'py, PyAny>,
-        mask: Option<In2<'py, u8>>,
+        mask: Option<MaskIn<'py>>,
     ) -> PyResult<()> {
         let image = any_image_from_numpy(py, image)?;
-        let mask = mask_image(py, mask)?;
+        let mask = optional_mask(mask)?;
         self.inner
             .with(
                 py,
@@ -287,10 +283,10 @@ impl SurfaceInspector {
         &self,
         py: Python<'py>,
         image: &Bound<'py, PyAny>,
-        mask: Option<In2<'py, u8>>,
+        mask: Option<MaskIn<'py>>,
     ) -> PyResult<Inspection> {
         let image = any_image_from_numpy(py, image)?;
-        let mask = mask_image(py, mask)?;
+        let mask = optional_mask(mask)?;
         let (out, both) = self
             .inner
             .with(py, |inspector| {

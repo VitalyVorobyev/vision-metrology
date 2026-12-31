@@ -1,6 +1,6 @@
 //! Declarative module-level APIs.
 
-use crate::convert::{Coords, In2};
+use crate::convert::{Coords, In2, MaskIn};
 use numpy::PyArray2;
 use pyo3::prelude::*;
 use pyo3::types::PyList;
@@ -80,7 +80,7 @@ pub fn threshold_binary<'py>(
 #[pyo3(signature = (img, connectivity=8))]
 pub fn label_components<'py>(
     py: Python<'py>,
-    img: In2<'py, u8>,
+    img: MaskIn<'py>,
     connectivity: u8,
 ) -> PyResult<LabelsAndCount<'py>> {
     label_components_impl(py, img, connectivity)

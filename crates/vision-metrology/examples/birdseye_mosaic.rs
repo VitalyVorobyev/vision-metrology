@@ -375,7 +375,7 @@ fn main() -> Result<()> {
         unreachable!("two cameras")
     };
     let (on_a, on_b) = (a.mask.as_view(), b.mask.as_view());
-    let agreement = masked_zncc(&a.image, &b.image, Some(&on_a), Some(&on_b))?;
+    let agreement = masked_zncc(&a.image, &b.image, Some(on_a), Some(on_b))?;
     let zncc_n = agreement.pixels;
     let zncc = (agreement.zncc)
         .context("overlap ZNCC is undefined: one camera's overlap region has no contrast")?;

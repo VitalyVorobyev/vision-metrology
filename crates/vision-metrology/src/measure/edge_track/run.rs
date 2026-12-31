@@ -151,7 +151,7 @@ fn masked(
 /// What the candidates of one station are filtered and scored with.
 struct Filter<'a, 'm> {
     cfg: &'a EdgeTrackConfig,
-    mask: Option<&'a ImageView<'m, u8>>,
+    mask: Option<ImageView<'m, u8>>,
     /// The image's last column and row.
     last: (f32, f32),
     /// How far, in pixels, a masked pixel spoils an edge: the derivative kernel's reach,
@@ -192,7 +192,7 @@ impl Filter<'_, '_> {
             let (g, across) = (self.guard, self.half_width + self.guard);
             if self
                 .mask
-                .is_some_and(|m| masked(m, p, frame, (-g, g), across))
+                .is_some_and(|m| masked(&m, p, frame, (-g, g), across))
             {
                 hidden = true;
                 continue;
@@ -228,7 +228,7 @@ pub(super) fn run<P: Pixel, R: Probe>(
     s: &mut Scratch,
     img: &ImageView<'_, P>,
     prior: &Curve,
-    mask: Option<&ImageView<'_, u8>>,
+    mask: Option<ImageView<'_, u8>>,
     probe: &mut R,
 ) -> Result<TrackedEdge, Error> {
     let closed = prior.is_closed();
@@ -318,7 +318,7 @@ pub(super) fn run<P: Pixel, R: Probe>(
         // A station that found nothing with excluded pixels in its window is masked,
         // whatever its strip made of what was left.
         let empty = empty.map(|r| match mask {
-            Some(m) if masked(m, point, frame, window, filter.half_width) => EdgeReject::Masked,
+            Some(m) if masked(&m, point, frame, window, filter.half_width) => EdgeReject::Masked,
             _ => r,
         });
         s.runs.push((start, s.cands.len()));

@@ -329,7 +329,7 @@ fn a_masked_end_is_unobserved() {
     let mut tracker = RibbonTracker::new(cfg).unwrap();
     let clear = tracker.track(&img, &p, None).unwrap().ends.unwrap();
     assert!(clear.start.cap.is_ok() && clear.end.cap.is_ok());
-    let got = tracker.track(&img, &p, Some(&mask.as_view()));
+    let got = tracker.track(&img, &p, Some(mask.as_view()));
     let got = got.unwrap().ends.unwrap();
     assert!(got.start.cap.is_ok());
     assert!(matches!(got.end.cap, Err(RibbonCapReject::Unobserved)));

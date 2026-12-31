@@ -9,7 +9,7 @@ from typing import List, Optional, Tuple, final
 
 import numpy as np
 
-from . import TranslationConfig
+from . import MaskIn, TranslationConfig
 
 __all__ = ["Similarity", "SimilarityConfig", "SimilarityEstimator"]
 
@@ -49,7 +49,7 @@ class SimilarityEstimator:
     a mask is 0 are ignored."""
 
     def __new__(cls, config: Optional[SimilarityConfig] = None) -> SimilarityEstimator: ...
-    def estimate(self, previous: np.ndarray, current: np.ndarray, *, previous_mask: Optional[np.ndarray] = None, current_mask: Optional[np.ndarray] = None, prediction: Optional[Tuple[float, float, float, float]] = None) -> Similarity:
+    def estimate(self, previous: np.ndarray, current: np.ndarray, *, previous_mask: Optional[MaskIn] = None, current_mask: Optional[MaskIn] = None, prediction: Optional[Tuple[float, float, float, float]] = None) -> Similarity:
         """The transform from `previous` to `current`. The images must share a dtype.
         `prediction` is `(tx, ty, angle, scale)`, by default the identity. Raises
         `ValueError` for mismatched sizes or dtypes; a failed estimate is a `status`."""

@@ -84,12 +84,16 @@ impl<P: CorrPixel> CorrTemplate<P> {
                 coarse_angle_step,
                 min_angle_step,
             } = cfg.tuning;
-            for step in [min_angle_step, coarse_angle_step.unwrap_or(PI)] {
-                if !(step > 0.0 && step <= PI) {
-                    return Err(Error::InvalidConfig(
-                        "corr: an angle step must be in (0, pi] radians",
-                    ));
-                }
+            let is_step = |step: f32| step > 0.0 && step <= PI;
+            if !is_step(min_angle_step) {
+                return Err(Error::InvalidConfig(
+                    "corr: min_angle_step must be in (0, pi] radians",
+                ));
+            }
+            if !coarse_angle_step.is_none_or(is_step) {
+                return Err(Error::InvalidConfig(
+                    "corr: coarse_angle_step must be in (0, pi] radians",
+                ));
             }
             let min_step = min_angle_step.to_degrees();
             let coarse_step = coarse_angle_step.map_or_else(

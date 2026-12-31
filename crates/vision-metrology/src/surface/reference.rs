@@ -64,7 +64,7 @@ impl ReferenceModel {
         V::Pixel: Pixel,
     {
         let image = image.as_view();
-        check_input(&image, mask.as_ref(), (self.width, self.height))?;
+        check_input(&image, mask, (self.width, self.height))?;
         // The counts are stored in 32 bits.
         self.images = self.images.checked_add(1).ok_or(Error::OutOfBounds)?;
         for y in 0..self.height {

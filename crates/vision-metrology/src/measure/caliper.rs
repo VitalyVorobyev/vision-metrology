@@ -24,7 +24,7 @@ use super::select::{Candidate, MeasureEdge, MeasurePair, pair_edges, select_edge
 #[derive(Clone, Copy)]
 pub(super) struct Input<'a, P: Pixel> {
     pub image: &'a ImageView<'a, P>,
-    pub mask: Option<&'a ImageView<'a, u8>>,
+    pub mask: Option<ImageView<'a, u8>>,
 }
 
 /// A reusable caliper: place it, then measure frame after frame.

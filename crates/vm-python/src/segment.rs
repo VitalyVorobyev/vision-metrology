@@ -12,7 +12,10 @@ use vision_metrology::segment::{
 };
 use vm_primitives::{Connectivity, Error, Image};
 
-use crate::convert::{In2, any_image_from_numpy, image_from_numpy, image_to_numpy, with_any_image};
+use crate::convert::{
+    In2, MaskIn, any_image_from_numpy, image_from_numpy, image_to_numpy, mask_from_numpy,
+    with_any_image,
+};
 use crate::types::ComponentStats;
 
 /// A label image, 0 for background and regions from 1, and the number of regions.
@@ -159,10 +162,10 @@ pub(crate) fn labels_to_py(
 
 pub(crate) fn label_components_impl<'py>(
     py: Python<'py>,
-    img: In2<'py, u8>,
+    img: MaskIn<'py>,
     connectivity: u8,
 ) -> PyResult<LabelsAndCount<'py>> {
-    let image = image_from_numpy(py, &img)?;
+    let image = mask_from_numpy(&img)?;
     let conn = parse_connectivity(connectivity)?;
 
     labels_to_py(py, move || Ok(label_components(&image, conn)))
@@ -352,7 +355,7 @@ impl Segmenter {
     pub fn label_components<'py>(
         &self,
         py: Python<'py>,
-        img: In2<'py, u8>,
+        img: MaskIn<'py>,
         connectivity: u8,
     ) -> PyResult<LabelsAndCount<'py>> {
         label_components_impl(py, img, connectivity)

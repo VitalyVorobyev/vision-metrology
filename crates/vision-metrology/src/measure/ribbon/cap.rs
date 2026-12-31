@@ -199,7 +199,7 @@ impl RibbonCapper {
     pub fn measure<P: Pixel>(
         &mut self,
         img: impl AsImageView<Pixel = P>,
-        mask: Option<&ImageView<'_, u8>>,
+        mask: Option<ImageView<'_, u8>>,
         walls: [Point2f; 2],
         heading: Vec2f,
         polarity: RibbonPolarity,
@@ -398,7 +398,7 @@ impl CapCore {
     pub(super) fn measure<P: Pixel>(
         &mut self,
         img: &ImageView<'_, P>,
-        mask: Option<&ImageView<'_, u8>>,
+        mask: Option<ImageView<'_, u8>>,
         walls: [Point2f; 2],
         heading: Vec2f,
         polarity: RibbonPolarity,
@@ -415,7 +415,7 @@ impl CapCore {
     fn sample<P: Pixel>(
         &mut self,
         img: &ImageView<'_, P>,
-        mask: Option<&ImageView<'_, u8>>,
+        mask: Option<ImageView<'_, u8>>,
         fan: &Fan,
         polarity: RibbonPolarity,
         cfg: &RibbonCapConfig,

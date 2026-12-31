@@ -9,7 +9,7 @@ use vision_metrology::profile as native;
 use vision_metrology::{Error, Image, Point2f, Vec2f};
 
 use crate::config::FitConfig;
-use crate::convert::{Coords, In2, image_from_numpy};
+use crate::convert::{Coords, In2, MaskIn, image_from_numpy, optional_mask};
 use crate::error::value_error;
 use crate::features_py::points3;
 use crate::fit_py::matrix;
@@ -237,10 +237,10 @@ impl HeightMap {
     fn masked<R: Send>(
         &self,
         py: Python<'_>,
-        mask: Option<In2<'_, u8>>,
+        mask: Option<MaskIn<'_>>,
         f: impl FnOnce(&native::HeightMap, Option<&Image<u8>>) -> Result<R, Error> + Send,
     ) -> PyResult<R> {
-        let mask = mask.map(|m| image_from_numpy(py, &m)).transpose()?;
+        let mask = optional_mask(mask)?;
         self.inner
             .with(py, |map| f(map, mask.as_ref()))
             .map_err(value_error)
@@ -341,7 +341,7 @@ impl HeightMap {
     fn plane(
         &self,
         py: Python<'_>,
-        mask: Option<In2<'_, u8>>,
+        mask: Option<MaskIn<'_>>,
         config: Option<FitConfig>,
     ) -> PyResult<PlaneFit> {
         let cfg = config.unwrap_or_default().to_native()?;
@@ -356,7 +356,7 @@ impl HeightMap {
         &self,
         py: Python<'_>,
         plane: PyRef<'_, PlaneFit>,
-        mask: Option<In2<'_, u8>>,
+        mask: Option<MaskIn<'_>>,
         share: f64,
     ) -> PyResult<Flatness> {
         let plane = plane.inner.clone();
@@ -377,7 +377,7 @@ impl HeightMap {
         &self,
         py: Python<'_>,
         plane: PyRef<'_, PlaneFit>,
-        mask: Option<In2<'_, u8>>,
+        mask: Option<MaskIn<'_>>,
     ) -> PyResult<Volume> {
         let plane = plane.inner.clone();
         let v = self.masked(py, mask, |map, mask| {

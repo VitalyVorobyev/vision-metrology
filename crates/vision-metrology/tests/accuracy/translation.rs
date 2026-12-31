@@ -53,8 +53,8 @@ fn measure(noises: &[f32]) -> Measured {
                         .estimate(
                             a.as_view(),
                             b.as_view(),
-                            Some(&mask.as_view()),
-                            Some(&mask.as_view()),
+                            Some(mask.as_view()),
+                            Some(mask.as_view()),
                             None,
                             &cfg,
                         )

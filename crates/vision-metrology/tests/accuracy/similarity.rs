@@ -55,8 +55,8 @@ fn results() -> &'static [Measured; 4] {
                             .estimate(
                                 a.as_view(),
                                 b.as_view(),
-                                Some(&mask.as_view()),
-                                Some(&mask.as_view()),
+                                Some(mask.as_view()),
+                                Some(mask.as_view()),
                                 None,
                                 &cfg,
                             )

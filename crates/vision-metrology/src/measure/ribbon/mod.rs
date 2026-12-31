@@ -160,7 +160,7 @@ impl RibbonTracker {
         &mut self,
         img: impl AsImageView<Pixel = P>,
         prior: &Curve,
-        mask: Option<&ImageView<'_, u8>>,
+        mask: Option<ImageView<'_, u8>>,
     ) -> Result<TrackedRibbon, Error> {
         self.run(&img.as_view(), prior, mask, &mut run::Quiet)
     }
@@ -171,7 +171,7 @@ impl RibbonTracker {
         &mut self,
         img: &ImageView<'_, P>,
         prior: &Curve,
-        mask: Option<&ImageView<'_, u8>>,
+        mask: Option<ImageView<'_, u8>>,
         probe: &mut R,
     ) -> Result<TrackedRibbon, Error> {
         if prior.is_closed() {

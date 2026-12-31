@@ -88,7 +88,7 @@ impl ShadingCorrection {
     /// - [`Error::InsufficientData`] for an image without pixels.
     pub fn from_flat<P: Pixel>(
         flat: impl AsImageView<Pixel = P>,
-        dark: Option<&ImageView<'_, P>>,
+        dark: Option<ImageView<'_, P>>,
         max_gain: f32,
     ) -> Result<Self, Error> {
         check_max_gain(max_gain)?;
@@ -96,8 +96,8 @@ impl ShadingCorrection {
         let dark = match dark {
             None => None,
             Some(d) => {
-                check_same_size(&flat.as_view(), d)?;
-                let d = widen(d);
+                check_same_size(&flat.as_view(), &d)?;
+                let d = widen(&d);
                 for (l, d) in light.data_mut().iter_mut().zip(d.data()) {
                     *l -= d;
                 }
@@ -132,13 +132,13 @@ impl ShadingCorrection {
     pub fn from_image<P: Pixel>(
         img: impl AsImageView<Pixel = P>,
         model: ShadingModel,
-        mask: Option<&ImageView<'_, u8>>,
+        mask: Option<ImageView<'_, u8>>,
         max_gain: f32,
     ) -> Result<Self, Error> {
         check_max_gain(max_gain)?;
         let img = img.as_view();
         if let Some(m) = mask {
-            check_same_size(&img, m)?;
+            check_same_size(&img, &m)?;
         }
         // 1 for a selected pixel; the others are left out and may hold anything.
         let weight = Image::from_fn(img.width(), img.height(), |x, y| {
@@ -354,7 +354,7 @@ mod tests {
     fn an_even_surface_comes_out_at_the_mean_level() {
         let dark = Image::from_fn(W, H, |x, _| 5.0 + (x % 3) as f32);
         let flat = Image::from_fn(W, H, |x, y| light(x, y) + dark.data()[x]);
-        let correction = ShadingCorrection::from_flat(&flat, Some(&dark.as_view()), 10.0).unwrap();
+        let correction = ShadingCorrection::from_flat(&flat, Some(dark.as_view()), 10.0).unwrap();
         let mean = (0..W * H).map(|i| light(i % W, i / W)).sum::<f32>() / (W * H) as f32;
         assert!((correction.level() - mean).abs() < 0.01);
         assert_eq!(correction.limited(), 0);
@@ -378,7 +378,7 @@ mod tests {
             [(ShadingModel::Plane, plane), (ShadingModel::Quadric, light)];
         for (background, light) in cases {
             let img = Image::from_fn(W, H, |x, y| if part(x, y) { f32::NAN } else { light(x, y) });
-            let c = ShadingCorrection::from_image(&img, background, Some(&mask.as_view()), 9.0);
+            let c = ShadingCorrection::from_image(&img, background, Some(mask.as_view()), 9.0);
             let c = c.unwrap();
             for (i, g) in c.gain().data().iter().enumerate() {
                 let want = c.level() / light(i % W, i / W);
@@ -414,7 +414,7 @@ mod tests {
         let mut mask = Image::<u8>::zeros(W, H);
         mask.data_mut()[0] = 1;
         let sigma = ShadingModel::Gaussian { sigma: 2.0 };
-        let c = ShadingCorrection::from_image(&img, sigma, Some(&mask.as_view()), 9.0).unwrap();
+        let c = ShadingCorrection::from_image(&img, sigma, Some(mask.as_view()), 9.0).unwrap();
         assert_eq!(c.gain().data()[W * H - 1], 1.0);
         assert!((c.level() - light(0, 0)).abs() < 1e-3);
     }
@@ -447,8 +447,8 @@ mod tests {
         );
         for (model, mask) in [
             (ShadingModel::Plane, None),
-            (ShadingModel::Plane, Some(&mask.as_view())),
-            (ShadingModel::Quadric, Some(&mask.as_view())),
+            (ShadingModel::Plane, Some(mask.as_view())),
+            (ShadingModel::Quadric, Some(mask.as_view())),
         ] {
             let c = correct(model, mask).unwrap();
             assert!(c.gain().data().iter().all(|g| (g - 1.0).abs() < 1e-4));
@@ -500,13 +500,13 @@ mod tests {
         for got in [
             ShadingCorrection::from_flat(&bad, None, 4.0),
             ShadingCorrection::from_flat(&none, None, 4.0),
-            ShadingCorrection::from_flat(&flat, Some(&flat.as_view()), 4.0),
+            ShadingCorrection::from_flat(&flat, Some(flat.as_view()), 4.0),
             ShadingCorrection::from_image(&bad, ShadingModel::Plane, None, 4.0),
         ] {
             assert!(matches!(got, Err(Error::Degenerate(_))), "{got:?}");
         }
         let got =
-            ShadingCorrection::from_image(&flat, ShadingModel::Plane, Some(&none.as_view()), 4.0);
+            ShadingCorrection::from_image(&flat, ShadingModel::Plane, Some(none.as_view()), 4.0);
         assert_eq!(got, Err(Error::InsufficientData { need: 1, got: 0 }));
         let c = ShadingCorrection::from_flat(&flat, None, 4.0).unwrap();
         assert!(c.apply(Image::<u8>::zeros(4, 5)).is_err());

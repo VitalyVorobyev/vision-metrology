@@ -167,8 +167,8 @@ fn bench_translation(c: &mut Criterion) {
             .estimate(
                 a.as_view(),
                 b.as_view(),
-                Some(&mask.as_view()),
-                Some(&mask.as_view()),
+                Some(mask.as_view()),
+                Some(mask.as_view()),
                 None,
                 &cfg,
             )
@@ -185,8 +185,8 @@ fn bench_translation(c: &mut Criterion) {
                         .estimate(
                             black_box(&a.as_view()),
                             black_box(&b.as_view()),
-                            Some(&mask.as_view()),
-                            Some(&mask.as_view()),
+                            Some(mask.as_view()),
+                            Some(mask.as_view()),
                             None,
                             &cfg,
                         )
@@ -253,8 +253,8 @@ fn bench_similarity(c: &mut Criterion) {
             .estimate(
                 a.as_view(),
                 b.as_view(),
-                Some(&mask.as_view()),
-                Some(&mask.as_view()),
+                Some(mask.as_view()),
+                Some(mask.as_view()),
                 prediction,
                 &cfg,
             )
@@ -279,8 +279,8 @@ fn bench_similarity(c: &mut Criterion) {
                         e.estimate(
                             black_box(&a.as_view()),
                             black_box(&b.as_view()),
-                            Some(&mask.as_view()),
-                            Some(&mask.as_view()),
+                            Some(mask.as_view()),
+                            Some(mask.as_view()),
                             prediction,
                             &cfg,
                         )

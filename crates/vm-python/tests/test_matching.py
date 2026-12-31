@@ -105,13 +105,13 @@ def test_the_searched_image_comes_first():
     for old, name in (
         (lambda: vm.find(template, frame), "template"),
         (lambda: vm.find_topk(template, frame, 2), "template"),
-        (lambda: vm.estimate_scale_moments(model, frame, ROI), "model"),
-        (lambda: vm.estimate_scale_logpolar(model, frame, (100.0, 80.0)), "model"),
-        (lambda: vm.find_scale_invariant_roi(model, frame, ROI), "model"),
-        (lambda: vm.find_scale_invariant_center(model, frame, (100.0, 80.0)), "model"),
+        (lambda: vm.estimate_scale_moments(model, frame, ROI), "scene"),
+        (lambda: vm.estimate_scale_logpolar(model, frame, (100.0, 80.0)), "scene"),
+        (lambda: vm.find_scale_invariant_roi(model, frame, ROI), "scene"),
+        (lambda: vm.find_scale_invariant_center(model, frame, (100.0, 80.0)), "scene"),
         (lambda: vm.find_shape_model(frame, ROI, frame), "roi|model_image"),
     ):
-        with pytest.raises(TypeError, match=f"argument '({name})'"):
+        with pytest.raises(TypeError, match=f"'({name})'"):
             old()
 
 

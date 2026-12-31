@@ -165,7 +165,7 @@ impl ProfileSampler {
     pub fn sample<P: Pixel>(
         &mut self,
         img: impl AsImageView<Pixel = P>,
-        mask: Option<&ImageView<'_, u8>>,
+        mask: Option<ImageView<'_, u8>>,
         stations: &[ProfileStation],
         offsets: &[f32],
         cfg: &ProfileSamplerConfig,
@@ -245,7 +245,7 @@ impl ProfileSampler {
     fn sample_at<P: Pixel>(
         &mut self,
         img: &ImageView<'_, P>,
-        mask: Option<&ImageView<'_, u8>>,
+        mask: Option<ImageView<'_, u8>>,
         k: &Kernel,
         p: (f64, f64),
         n: (f64, f64),
@@ -419,7 +419,7 @@ mod tests {
         ProfileSampler::new()
             .sample(
                 img.as_view(),
-                mask.map(|m| m.as_view()).as_ref(),
+                mask.map(|m| m.as_view()),
                 &[s],
                 &[0.0],
                 &ProfileSamplerConfig { sigma },
@@ -589,7 +589,7 @@ mod tests {
         assert!(matches!(
             sampler.sample(
                 img.as_view(),
-                Some(&mask.as_view()),
+                Some(mask.as_view()),
                 &stations,
                 &offsets,
                 &cfg,

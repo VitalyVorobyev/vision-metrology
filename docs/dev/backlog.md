@@ -255,8 +255,6 @@ moves results or meaning.
   plus a vectorised three-box cascade (`gaussian` above σ = 8).
 - **Two scenes of the [speed page](../evidence/speed.md#a-5-mp-frame) have no benchmark**: the watershed of continuous noise and the
   translation with 1% of the pixels masked at random. Both are over 250 ms at 5 MP. Add them to `five_megapixels`.
-- **`mask` has two types in Rust**: `Option<ImageView>` in `surface`, `HeightMap` and `local_stats`,
-  `Option<&ImageView>` in `prep`, the trackers and `corr`.
 - **`PlaneStep::angle` and `Volume::above`, `below` are `f64` without a standard deviation**, where
   `Step::angle` and `Area::above`, `below` are `Measured`. The rustdoc gives no reason.
 - **Python: a rectangle has `hx` and `hy`**, but `half_size` in `MetrologyShape`, as in Rust.
