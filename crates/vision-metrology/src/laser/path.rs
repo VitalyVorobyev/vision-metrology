@@ -55,6 +55,8 @@ const MAX_SLOPE: f32 = 32.0;
 /// below that. On a short scan it is more, so that over all lines it comes to half of what a piece pays.
 const FAINT_COST: f32 = 0.1;
 const FAINT: f32 = 0.3;
+const YOUNGER_COST: f32 = 0.01;
+const SAME_LIGHT: f32 = 0.3;
 /// What it earns less when a pair that overlaps this one, so another choice of edges on the same
 /// light, is much stronger. In proportion again.
 const BLUR_COST: f32 = 2.0;
@@ -89,13 +91,15 @@ struct Node {
     line: u32,
     /// The candidate before it in its piece, or [`NONE`] where one begins.
     before: u32,
-    /// Whether the course begins again here.
-    again: bool,
     /// The line on which its piece begins.
     begin: u32,
     value: f64,
     /// What its line earned of that.
     earned: f64,
+    /// The line on which its light was first seen, over all paths that follow it.
+    seen: u32,
+    /// Whether a later line has the same light, near where its course goes.
+    goes_on: bool,
     course: Course,
 }
 
@@ -107,6 +111,8 @@ struct Course {
     width: f32,
     strength: f32,
     points: f32,
+    /// Whether it began again at its last point, within a piece.
+    again: bool,
 }
 
 /// How many times larger than for a narrow stripe the tolerances are.
@@ -115,13 +121,14 @@ fn tolerance(width: f32) -> f32 {
 }
 
 impl Course {
-    fn start(pair: &Pair) -> Self {
+    fn start(pair: &Pair, again: bool) -> Self {
         Self {
             at: pair.center,
             slope: 0.0,
             width: pair.width(),
             strength: pair.strength,
             points: 1.0,
+            again,
         }
     }
 
@@ -138,7 +145,10 @@ impl Course {
     /// What it costs to go on to `pair`, `d` pixels from the expected centre and `lines` further on.
     fn cost(&self, pair: &Pair, d: f32, lines: f32) -> f32 {
         let scale = tolerance(self.width);
-        let position = if self.points == 1.0 {
+        let position = if self.again {
+            // Otherwise a jump would be cheaper in two steps.
+            JUMP_COST * d.abs() / scale
+        } else if self.points == 1.0 {
             (d.abs() / (FIRST_SLOPE * lines)).min(1.0)
         } else {
             (d / (JITTER * scale)).powi(2)
@@ -163,6 +173,7 @@ impl Course {
             width: self.width + mean * (pair.width() - self.width),
             strength: self.strength + mean * (pair.strength - self.strength),
             points: n,
+            again: false,
         }
     }
 }
@@ -220,11 +231,12 @@ impl Path {
             pair: *pair,
             line: line as u32,
             before: NONE,
-            again: false,
             begin: line as u32,
             value: new,
             earned: 0.0,
-            course: Course::start(pair),
+            seen: line as u32,
+            goes_on: false,
+            course: Course::start(pair, false),
         }));
         self.again.clear();
         self.again.resize(candidates.len(), (new, NONE));
@@ -238,14 +250,24 @@ impl Path {
                     continue;
                 }
                 let (expected, reach) = prev.course.ahead(lines);
-                let (course, at) = (prev.course, prev.pair);
+
+                let (course, at, seen) = (prev.course, prev.pair, prev.seen);
+                let mut goes_on = prev.goes_on;
+                let close = REACH * tolerance(at.width());
                 for (i, pair, d) in near(candidates, expected, reach) {
-                    let value = value - f64::from(course.cost(pair, d, lines));
+                    let cost = course.cost(pair, d, lines);
+                    let value = value - f64::from(cost);
                     let node = &mut self.nodes[first + i];
+                    let (a, b) = (pair.strength, course.strength);
+                    if d.abs() <= close && cost < 1.0 && a.min(b) >= SAME_LIGHT * a.max(b) {
+                        goes_on = true;
+                        node.seen = node.seen.min(seen);
+                    }
                     if value > node.value {
                         (node.value, node.before) = (value, j as u32);
                     }
                 }
+                self.nodes[j].goes_on = goes_on;
                 let value = value - f64::from(AGAIN_COST);
                 if value <= new {
                     continue;
@@ -263,12 +285,23 @@ impl Path {
             }
         }
 
-        let strongest = candidates.iter().fold(0.0f32, |m, p| m.max(p.strength));
+        for (node, &(_, before)) in (first..).zip(&self.again) {
+            if before != NONE && !self.nodes[before as usize].goes_on {
+                self.nodes[node].seen = self.nodes[node].seen.min(self.nodes[before as usize].seen);
+            }
+        }
         let mut best = (idle, idle_end);
         for (i, pair) in candidates.iter().enumerate() {
-            let faint = ((1.0 - pair.strength / strongest) / FAINT).min(1.0);
-            let earned = f64::from(earned(pair, candidates, edges) - self.faint_cost * faint);
             let node = first + i;
+            let seen = self.nodes[node].seen;
+            let mut stronger = [pair.strength; 2];
+            for (n, p) in self.nodes[first..].iter().zip(candidates) {
+                let k = usize::from(n.seen > seen);
+                stronger[k] = stronger[k].max(p.strength);
+            }
+            let [older, younger] = stronger.map(|s| ((1.0 - pair.strength / s) / FAINT).min(1.0));
+            let faint = (self.faint_cost * older).max(YOUNGER_COST * younger);
+            let earned = f64::from(earned(pair, candidates, edges) - faint);
             let before = self.nodes[node].before;
             if before != NONE {
                 let prev = &self.nodes[before as usize];
@@ -281,10 +314,9 @@ impl Path {
             if before != NONE {
                 let again = Node {
                     before,
-                    again: true,
                     begin: self.nodes[before as usize].begin,
                     value,
-                    course: Course::start(pair),
+                    course: Course::start(pair, true),
                     ..self.nodes[node]
                 };
                 if self.nodes[node].before == NONE {
@@ -357,7 +389,10 @@ impl Path {
                 if !is_short {
                     break;
                 }
-                if (first.again || first.before == NONE) && fits(first.line) && worth > best.0 {
+                if (first.course.again || first.before == NONE)
+                    && fits(first.line)
+                    && worth > best.0
+                {
                     best = (worth, Some((node, first.line)));
                 }
                 if first.before == NONE {
@@ -381,7 +416,7 @@ impl Path {
             let before = &self.nodes[node.before as usize];
             for line in (before.line + 1..node.line).rev() {
                 // Within a jump there is no course to compare with.
-                if !node.again
+                if !node.course.again
                     && let Some(pair) = self.between(before, node, line)
                 {
                     found(line as usize, pair);
