@@ -46,6 +46,7 @@
  "show": [
   "first",
   "second",
+  "single",
   "lost"
  ],
  "licence": "CC-BY-4.0",
