@@ -201,9 +201,7 @@ fn run(case: Case) -> [Metrics; 2] {
                 let mask = occluder.map(|c| occlude(&mut img, c));
                 let mask = mask.as_ref().map(|m| m.as_view());
                 let prior = prior(&shape, len * trial as f64 / TRIALS as f64);
-                let got = tracker
-                    .track(img.as_view(), &prior, mask.as_ref())
-                    .expect("tracked");
+                let got = tracker.track(img.as_view(), &prior, mask).expect("tracked");
                 assert!(got.curve.is_closed());
                 score(&got, &part, occluder, &mut tally);
             }

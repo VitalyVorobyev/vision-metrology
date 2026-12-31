@@ -7,6 +7,7 @@ use vm_primitives::{
 
 use super::config::ShapeModelConfig;
 use super::model::{ModelPoint, ShapeModel, ShapeModelLevel, TeachPoint};
+use crate::Contrast;
 
 /// Hard ceiling on automatically chosen pyramid levels.
 const MAX_AUTO_LEVELS: usize = 5;
@@ -180,7 +181,7 @@ impl ShapeModelBuilder {
         // A fractional `min_contrast` is measured against the ROI, not the
         // whole frame: the background the part sits on is not the contrast the
         // model is made of.
-        let min_contrast = cfg.min_contrast.resolve(sub);
+        let min_contrast = cfg.min_contrast.resolve_for(sub);
         self.pyr.build_with(
             sub,
             crop.levels,
@@ -303,9 +304,11 @@ impl ShapeModel {
         // There is no image here to measure a range against, and inventing one
         // from the edgel strengths would make the threshold depend on the very
         // points it is meant to filter.
-        let min_contrast = cfg.min_contrast.resolve_raw().ok_or(Error::InvalidConfig(
-            "min_contrast: FractionOfRange needs an image; use Contrast::Raw with from_edgels",
-        ))?;
+        let Contrast::Raw(min_contrast) = cfg.min_contrast else {
+            return Err(Error::InvalidConfig(
+                "min_contrast: from_edgels has no image to measure; use Contrast::Raw",
+            ));
+        };
         ensure_finite(edgels.iter().flat_map(|e| [e.p.coords, e.n]))?;
         let pts: Vec<RawPoint> = edgels
             .iter()
@@ -495,7 +498,7 @@ fn check_config(cfg: &ShapeModelConfig) -> Result<(), Error> {
     if !cfg.reference_angle.is_finite() {
         return Err(Error::InvalidConfig("reference_angle must be finite"));
     }
-    if cfg.min_contrast.is_nan() {
+    if cfg.min_contrast.value().is_nan() {
         return Err(Error::InvalidConfig("min_contrast must not be NaN"));
     }
     Ok(())

@@ -195,7 +195,7 @@ fn masked_pixels_never_change_tracking_or_measurement() {
         row[130..200].fill(0);
     }
     let mask = mask.as_view();
-    let got = tracker.track(&img, &open(&prior), Some(&mask)).unwrap();
+    let got = tracker.track(&img, &open(&prior), Some(mask)).unwrap();
     assert!(got.summary.support > 0.3 && got.summary.support < 0.9);
     assert!(
         got.samples
@@ -207,7 +207,7 @@ fn masked_pixels_never_change_tracking_or_measurement() {
             *value = 255 - *value;
         }
     }
-    let trace = explain_ribbon(&mut tracker, &img, &open(&prior), Some(&mask)).unwrap();
+    let trace = explain_ribbon(&mut tracker, &img, &open(&prior), Some(mask)).unwrap();
     assert_eq!(trace.result, got);
     assert_ne!(tracker.track(&img, &open(&prior), None).unwrap(), got);
 }

@@ -9,6 +9,8 @@ use vm_primitives::{
     SubpixRefine,
 };
 
+use crate::contrast::ImageScale;
+
 use super::config::{
     Derivative, EdgeSelect, Locate, MeasureConfig, OffImage, PolaritySelect, RejectReason,
 };
@@ -69,6 +71,8 @@ pub(super) struct Input<'a, P: Pixel> {
 pub struct Caliper {
     placement: Placement,
     cfg: MeasureConfig,
+    /// The config's threshold on the last call's image.
+    threshold: f32,
     det: Edge1DDetector,
     levels_finder: LevelCrossing1D,
     /// The sampler and buffers of [`Derivative::Continuous`].
@@ -153,6 +157,7 @@ impl Caliper {
             det: Edge1DDetector::new(),
             levels_finder: LevelCrossing1D::new(),
             cont: ContinuousProfile::default(),
+            threshold: 0.0,
             cfg,
             profile: Vec::new(),
             cands: Vec::new(),
@@ -268,6 +273,11 @@ impl Caliper {
             .spacing(step, self.placement.profile_len(step))
     }
 
+    /// The response an edge needed on the last call's image.
+    pub(crate) fn threshold(&self) -> f32 {
+        self.threshold
+    }
+
     /// Number of lines averaged across the scan.
     pub(crate) fn across(&self) -> usize {
         self.placement.across_count()
@@ -344,6 +354,8 @@ impl Caliper {
         &mut self,
         input: Input<'_, P>,
     ) -> Result<&[MeasureEdge], RejectReason> {
+        let scale = &mut ImageScale::default();
+        self.threshold = scale.slope(self.cfg.threshold, input.image, input.mask);
         let inside = self.build_profile(input);
         if !inside && self.cfg.profile.off_image == OffImage::Reject {
             self.clear_results();
@@ -522,8 +534,8 @@ impl Caliper {
             sigma: in_samples(self.cfg.profile.sigma, spacing).max(1e-3),
             derivative: derivative_in_samples(self.cfg.profile.derivative, spacing),
             border: self.cfg.profile.border,
-            pos_thresh: self.cfg.threshold,
-            neg_thresh: self.cfg.threshold,
+            pos_thresh: self.threshold,
+            neg_thresh: self.threshold,
             refine,
         }
     }
@@ -540,7 +552,7 @@ impl Caliper {
         // into the detector's thresholds would make a wrong-polarity edge
         // indistinguishable from no edge at all, and those two call for
         // opposite fixes.
-        let threshold = self.cfg.threshold;
+        let threshold = self.threshold;
         let det_cfg = self.detector_config(spacing, refine);
         let want = self.cfg.polarity;
         let denom = profile_denom(self.profile.len());
@@ -726,7 +738,7 @@ fn check(placement: &Placement, cfg: &MeasureConfig) -> Result<(), Error> {
         }
     };
     ensure(
-        !(cfg.threshold.is_nan() || level.is_nan()),
+        !(cfg.threshold.value().is_nan() || level.is_nan()),
         "a caliper's threshold and locate settings must not be NaN",
     )?;
     // An angle in degrees does not pass.
@@ -812,6 +824,7 @@ mod tests {
     use std::num::NonZeroUsize;
 
     use super::Caliper;
+    use crate::Contrast;
     use crate::measure::{
         Derivative, EdgeSelect, EdgeSequence, Locate, MeasureArc, MeasureConfig, MeasureRadial,
         MeasureRect, MeasureStrip, OffImage, PolaritySelect, ProfileConfig, RejectReason,
@@ -1181,7 +1194,7 @@ mod tests {
             cfg
         };
         let configs = [
-            with(|c| c.threshold = f32::NAN),
+            with(|c| c.threshold = Contrast::Raw(f32::NAN)),
             with(|c| c.max_obliquity = f32::NAN),
             with(|c| c.profile.step = 0.0),
             with(|c| c.profile.step = f32::NAN),
@@ -1305,7 +1318,7 @@ mod tests {
                 let read = |start: f32, extent: f32| {
                     let mut cfg = MeasureConfig {
                         locate,
-                        threshold: 1.0,
+                        threshold: Contrast::Raw(1.0),
                         ..MeasureConfig::default()
                     };
                     cfg.profile.derivative = derivative;
@@ -1365,7 +1378,7 @@ mod tests {
         /// bounds) with the given locate method.
         fn textbook(locate: Locate) -> MeasureConfig {
             MeasureConfig {
-                threshold: 0.01,
+                threshold: Contrast::Raw(0.01),
                 locate,
                 profile: ProfileConfig {
                     derivative: Derivative::SmoothThenCentral { radius_px: 3.0 },

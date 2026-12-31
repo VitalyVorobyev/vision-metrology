@@ -4,6 +4,7 @@ use vm_primitives::{
     AsImageView, Circle2f, Ellipse2f, Error, ImageView, Line2f, Pixel, Point2f, Similarity2f, Vec2f,
 };
 
+use crate::contrast::{Contrast, ImageScale};
 use crate::fit::{
     Fit, FitConfig, FitStatus, RectFit, SlotFit, fit_circle, fit_ellipse, fit_line, fit_rect,
     fit_slot,
@@ -342,8 +343,9 @@ impl MetrologyModel {
         let img = img.as_view();
         let objects = core::mem::take(&mut self.objects);
         let mut out = Vec::with_capacity(objects.len());
+        let mut scale = ImageScale::default();
         for obj in &objects {
-            out.push(self.measure_one(&img, fixture, obj));
+            out.push(self.measure_one(&img, fixture, &on_image(obj, &img, &mut scale)));
         }
         self.objects = objects;
         out
@@ -364,6 +366,17 @@ impl MetrologyModel {
             }
         })
     }
+}
+
+/// `obj` with its threshold as a number for `img`, measured once for all calipers.
+pub(crate) fn on_image<P: Pixel>(
+    obj: &MetrologyObject,
+    img: &ImageView<'_, P>,
+    scale: &mut ImageScale,
+) -> MetrologyObject {
+    let mut obj = *obj;
+    obj.measure.threshold = Contrast::Raw(scale.slope(obj.measure.threshold, img, None));
+    obj
 }
 
 /// Measure `obj` with `cal` at each of `placements`, in order, and fit the hits.

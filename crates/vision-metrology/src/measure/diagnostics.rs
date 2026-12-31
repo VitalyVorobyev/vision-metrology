@@ -12,10 +12,12 @@
 
 use vm_primitives::{AsImageView, Error, LevelEdge, Pixel, Similarity2f};
 
+use crate::contrast::ImageScale;
+
 pub use super::edge_track::{EdgeStationTrace, EdgeTrace, explain_edge};
 use super::layout::caliper_placements;
 pub use super::model::CaliperShape;
-use super::model::measure_placed;
+use super::model::{measure_placed, on_image};
 pub use super::ribbon::{
     RibbonCapTrace, RibbonPassTrace, RibbonStationTrace, RibbonTrace, explain_ribbon,
 };
@@ -36,8 +38,8 @@ pub struct CaliperTrace {
     pub samples: usize,
     /// Number of lines averaged across the scan into each sample.
     pub across: usize,
-    /// [`MeasureConfig::threshold`](super::MeasureConfig::threshold): the response an
-    /// edge needed to be a candidate.
+    /// The response an edge needed to be a candidate, in the unit of `response`:
+    /// [`MeasureConfig::threshold`](super::MeasureConfig::threshold) on this image.
     pub threshold: f32,
     /// The averaged profile.
     pub profile: Vec<f32>,
@@ -112,7 +114,7 @@ pub(super) fn explain_input<P: Pixel>(
         spacing: cal.spacing(),
         samples: cal.profile().len(),
         across: cal.across(),
-        threshold: cal.config().threshold,
+        threshold: cal.threshold(),
         profile: cal.profile().to_vec(),
         smoothed,
         response,
@@ -195,10 +197,12 @@ pub fn explain_model<P: Pixel>(
     let img = img.as_view();
     let mut cal: Option<Caliper> = None;
     let mut points = Vec::new();
+    let mut scale = ImageScale::default();
     model
         .objects()
         .iter()
         .map(|obj| {
+            let obj = &on_image(obj, &img, &mut scale);
             let placements = match caliper_placements(obj, fixture) {
                 Ok(placements) => placements,
                 Err(e) => {

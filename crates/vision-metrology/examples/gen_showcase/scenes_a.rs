@@ -2,6 +2,7 @@
 
 use anyhow::{Context, Result, ensure};
 use image::{RgbImage, imageops};
+use vision_metrology::Contrast;
 use vision_metrology::measure::EdgeSequence;
 use vision_metrology::prelude::*;
 use vision_metrology::relate::{Measured, Verdict};
@@ -211,7 +212,7 @@ pub fn run_outliers(clock: &Clock) -> Result<TaskBenchmark> {
         caliper_half_len,
         caliper_half_width: 4.0,
         measure: MeasureConfig {
-            threshold: 4.5,
+            threshold: Contrast::Raw(4.5),
             select: EdgeSelect::Strongest,
             polarity: PolaritySelect::Falling,
             ..Default::default()

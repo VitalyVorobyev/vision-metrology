@@ -2,6 +2,8 @@
 
 #[cfg(feature = "contour")]
 pub mod contour;
+#[cfg(any(feature = "matching", feature = "measure"))]
+mod contrast;
 #[cfg(feature = "corr")]
 pub mod corr;
 #[cfg(feature = "curve")]
@@ -60,6 +62,8 @@ pub mod prelude {
         stretch_contrast, thin_binary, top_hat,
     };
 
+    #[cfg(any(feature = "matching", feature = "measure"))]
+    pub use crate::Contrast;
     #[cfg(all(feature = "contour", feature = "fit"))]
     pub use crate::contour::{
         ArcPrimitive, ContourPrimitive, ContourSegmentConfig, LineSegmentPrimitive,
@@ -91,9 +95,8 @@ pub mod prelude {
     pub use crate::lsd::{LineSegment2f, LsdConfig, LsdDetector};
     #[cfg(feature = "matching")]
     pub use crate::matching::{
-        Contrast, CropSpec, Polarity, Refinement, ShapeMatch, ShapeMatcher, ShapeModel,
-        ShapeModelBuilder, ShapeModelConfig, ShapeModelTuning, ShapeSearchConfig,
-        ShapeSearchTuning,
+        CropSpec, Polarity, Refinement, ShapeMatch, ShapeMatcher, ShapeModel, ShapeModelBuilder,
+        ShapeModelConfig, ShapeModelTuning, ShapeSearchConfig, ShapeSearchTuning,
     };
     #[cfg(feature = "measure")]
     pub use crate::measure::{
@@ -136,6 +139,9 @@ pub mod prelude {
     #[cfg(feature = "warp")]
     pub use crate::warp::{Interp, Map};
 }
+
+#[cfg(any(feature = "matching", feature = "measure"))]
+pub use contrast::Contrast;
 
 // The primitive *types* most callers of this crate need by name (invariant 17).
 // Deliberately an explicit list rather than a glob: a glob would make every

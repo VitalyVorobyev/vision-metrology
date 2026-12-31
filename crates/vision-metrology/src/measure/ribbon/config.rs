@@ -3,10 +3,11 @@
 use std::f32::consts::PI;
 use std::num::NonZeroUsize;
 
-use vm_primitives::Error;
+use vm_primitives::{Error, ImageView, Pixel};
 
 use super::cap_config::{RibbonCapConfig, validate_cap};
 use super::coupling::{RibbonPairing, validate_pairing};
+use crate::contrast::{Contrast, ImageScale};
 use crate::fit::RobustLoss;
 use crate::measure::caliper::check_strip;
 pub(super) use crate::measure::stations::{non_negative, positive};
@@ -45,9 +46,9 @@ pub struct RibbonCaliper {
     /// profile averages. Keep it small on a tight bend, where a straight strip averages
     /// across the curve.
     pub half_width: f32,
-    /// Minimum `|derivative response|` for an edge, on the input pixel scale: re-tune for
-    /// `u16` and `f32` images.
-    pub threshold: f32,
+    /// Minimum `|derivative response|` for an edge, in pixel values per profile
+    /// sample.
+    pub threshold: Contrast,
     /// How each edge is located on the profile. [`Locate::MidpointCrossing`] finds one
     /// edge per profile and is rejected.
     pub locate: Locate,
@@ -205,6 +206,28 @@ impl Default for RibbonConfig {
     }
 }
 
+impl RibbonConfig {
+    /// The config with its thresholds as numbers for `img`, where `mask` is not 0.
+    pub(super) fn resolved<P: Pixel>(
+        &self,
+        img: &ImageView<'_, P>,
+        mask: Option<ImageView<'_, u8>>,
+    ) -> Self {
+        let (mut cfg, mut scale) = (*self, ImageScale::default());
+        for c in [&mut cfg.track.threshold, &mut cfg.measure.threshold] {
+            *c = Contrast::Raw(scale.slope(*c, img, mask));
+        }
+        if let RibbonPairing::Coupled(c) = &mut cfg.pairing {
+            c.absent_level = Contrast::Raw(scale.slope(c.absent_level, img, mask));
+            c.saturation = scale.saturation(c.saturation, img, mask);
+        }
+        if let Some(c) = &mut cfg.ends {
+            c.saturation = scale.saturation(c.saturation, img, mask);
+        }
+        cfg
+    }
+}
+
 /// The strips a stage measures with: long enough to hold a pair at the stage's offset
 /// reach, its clearance and the smoothing kernel,
 /// `max_offset + max_width/2 + clearance + 3σ + step` each side, rounded up so that the
@@ -268,7 +291,7 @@ fn validate_caliper(c: &RibbonCaliper, min_width: f32) -> Result<(), Error> {
         "ribbon half_width must be finite and non-negative",
     )?;
     non_negative(
-        c.threshold,
+        c.threshold.value(),
         "ribbon threshold must be finite and non-negative",
     )?;
     if !(c.max_obliquity > 0.0 && c.max_obliquity <= PI) {

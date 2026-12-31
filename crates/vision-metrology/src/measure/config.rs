@@ -5,6 +5,8 @@ use std::num::NonZeroUsize;
 
 use vm_primitives::{BorderMode, EdgePolarity, SubpixRefine};
 
+use crate::Contrast;
+
 /// Which edges to keep from a profile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[non_exhaustive]
@@ -232,9 +234,9 @@ pub struct MeasureConfig {
     /// Minimum `|derivative response|` for an edge to be reported.
     /// [`Locate::MidpointCrossing`] does not use it.
     ///
-    /// On the input pixel scale, like every other threshold in this library:
-    /// re-tune for `u16` and `f32` images.
-    pub threshold: f32,
+    /// The response is in pixel values per profile sample. The default is
+    /// [`Contrast::GrayLevels`]`(5.0)`, the same contrast in `u8`, `u16` and `f32` images.
+    pub threshold: Contrast,
     /// Which transitions count.
     pub polarity: PolaritySelect,
     /// Which of the surviving edges to return.
@@ -258,7 +260,7 @@ pub struct MeasureConfig {
 impl Default for MeasureConfig {
     fn default() -> Self {
         Self {
-            threshold: 5.0,
+            threshold: Contrast::GrayLevels(5.0),
             polarity: PolaritySelect::default(),
             select: EdgeSelect::default(),
             locate: Locate::default(),

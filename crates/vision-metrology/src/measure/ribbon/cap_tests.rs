@@ -1,5 +1,6 @@
 //! The end rim on small rendered ends with exact geometry.
 
+use crate::Contrast;
 use vm_primitives::{Error, Image, Point2f, Vec2f};
 
 use super::{RibbonCap, RibbonCapReject, RibbonCapper};
@@ -231,7 +232,7 @@ fn configs_out_of_range_are_rejected() {
     let ok = RibbonCapConfig::default();
     let bad: [fn(&mut RibbonCapConfig); 9] = [
         |c| c.sigma = 0.0,
-        |c| c.saturation = f32::NAN,
+        |c| c.saturation = Contrast::Raw(f32::NAN),
         |c| c.reach = 0.9,
         |c| c.min_evidence = 1.0,
         |c| c.min_coverage = 0.0,

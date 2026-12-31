@@ -6,6 +6,7 @@
 mod end_scene;
 
 use end_scene::{End, EndScene};
+use vision_metrology::Contrast;
 use vision_metrology::measure::diagnostics::explain_ribbon;
 use vision_metrology::measure::{
     Derivative, RibbonCapConfig, RibbonCapReject, RibbonConfig, RibbonEnd, RibbonTracker,
@@ -152,8 +153,8 @@ fn a_noise_pair_past_the_end_does_not_move_the_measured_end() {
     let sc = scene();
     let (t, n) = sc.frame();
     let mut cfg = config();
-    cfg.track.threshold = 5.0;
-    cfg.measure.threshold = 5.0;
+    cfg.track.threshold = Contrast::Raw(5.0);
+    cfg.measure.threshold = Contrast::Raw(5.0);
     let along = |p: Point2f| {
         let q = [f64::from(p.x) - sc.b[0], f64::from(p.y) - sc.b[1]];
         (q[0] * t[0] + q[1] * t[1], q[0] * n[0] + q[1] * n[1])

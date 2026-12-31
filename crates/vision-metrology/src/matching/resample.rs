@@ -48,8 +48,9 @@
 use vm_primitives::{Edge2DConfig, Error, Point2f};
 
 use super::build::{MAX_LEVELS, RawPoint, from_raw};
-use super::config::{Contrast, ShapeModelConfig, ShapeModelTuning};
+use super::config::{ShapeModelConfig, ShapeModelTuning};
 use super::model::ShapeModel;
+use crate::Contrast;
 
 /// A narrow scale_range on the resampled model, centered on 1.0 — the
 /// "verify" half of estimate-then-verify. Widening it defeats the point of

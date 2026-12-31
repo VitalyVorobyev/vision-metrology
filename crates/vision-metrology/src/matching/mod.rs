@@ -79,8 +79,7 @@ mod threads;
 
 pub use build::{ContourOrientation, ShapeModelBuilder};
 pub use config::{
-    Contrast, Polarity, Refinement, ShapeModelConfig, ShapeModelTuning, ShapeSearchConfig,
-    ShapeSearchTuning,
+    Polarity, Refinement, ShapeModelConfig, ShapeModelTuning, ShapeSearchConfig, ShapeSearchTuning,
 };
 pub use constraint::PoseConstraint;
 pub use crop::CropSpec;

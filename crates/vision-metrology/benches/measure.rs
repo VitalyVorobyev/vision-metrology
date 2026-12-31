@@ -40,6 +40,7 @@
 use criterion::{Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 use std::num::NonZeroUsize;
+use vision_metrology::Contrast;
 use vision_metrology::measure::{
     Caliper, Derivative, Locate, MeasureConfig, MeasureRect, MeasureStrip, MetrologyModel,
     MetrologyObject, MetrologyShape, OffImage, ProfileConfig,
@@ -137,7 +138,7 @@ fn bar_scene_f32(w: usize, h: usize, x0: usize, x1: usize) -> Image<f32> {
 /// a radius-3 Gaussian, central differences, a three-point parabola, strict bounds.
 fn strip_config(spacing: f32) -> MeasureConfig {
     MeasureConfig {
-        threshold: 0.01,
+        threshold: Contrast::Raw(0.01),
         profile: ProfileConfig {
             sigma: spacing,
             derivative: Derivative::SmoothThenCentral {
@@ -257,7 +258,7 @@ fn bench_caliper_strip_continuous(c: &mut Criterion) {
         ),
     ] {
         let cfg = MeasureConfig {
-            threshold: 0.01,
+            threshold: Contrast::Raw(0.01),
             profile: ProfileConfig {
                 sigma,
                 derivative,
@@ -287,7 +288,7 @@ fn bench_caliper_strip_jittered(c: &mut Criterion) {
         strip((28.0, 48.3), (68.02, 48.31), 0.0, 81, 1),
     ];
     let cfg = MeasureConfig {
-        threshold: 0.01,
+        threshold: Contrast::Raw(0.01),
         profile: ProfileConfig {
             off_image: OffImage::Reject,
             ..ProfileConfig::default()

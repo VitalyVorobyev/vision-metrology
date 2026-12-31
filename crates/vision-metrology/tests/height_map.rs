@@ -1,6 +1,7 @@
 //! `profile::HeightMap` and `fit::fit_plane` on heights with exact truth. Maps from rendered scans
 //! are in `tests/accuracy/laser_features.rs`.
 
+use vision_metrology::Contrast;
 use vision_metrology::corr::{CorrConfig, CorrTemplate, CorrTemplateConfig, find};
 use vision_metrology::fit::{FitConfig, FitStatus, RobustLoss, fit_plane};
 use vision_metrology::measure::{Caliper, MeasureConfig, MeasureRect, RejectReason};
@@ -453,7 +454,7 @@ fn a_caliper_finds_no_edge_at_a_missing_cell() {
             half_width: 1.0,
         };
         let cfg = MeasureConfig {
-            threshold: 0.05,
+            threshold: Contrast::Raw(0.05),
             ..MeasureConfig::default()
         };
         let mut caliper = Caliper::rect(rect, cfg).unwrap();

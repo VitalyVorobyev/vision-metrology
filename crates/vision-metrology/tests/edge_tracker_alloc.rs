@@ -105,7 +105,7 @@ fn a_warmed_up_tracker_allocates_only_its_result() {
                 EdgeTracker::new(EdgeTrackConfig { selection, ..base }).expect("valid");
             let mut run = || {
                 tracker
-                    .track(img.as_view(), &prior, Some(&mask))
+                    .track(img.as_view(), &prior, Some(mask))
                     .expect("tracked")
             };
             run();

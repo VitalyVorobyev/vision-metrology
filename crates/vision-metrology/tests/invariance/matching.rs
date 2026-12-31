@@ -1,5 +1,6 @@
 //! Shape models, the search for them, and the scale of a part against its model.
 
+use vision_metrology::Contrast;
 use vision_metrology::matching::*;
 use vision_metrology::scale::*;
 use vision_metrology::warp::Interp;
@@ -101,7 +102,7 @@ fn built(i: &Raster, f: &Frame, half: bool) -> Reading {
         u8::from(f.unmap([x as f64, y as f64])[1] < 50.0)
     });
     let mask = mask.as_view();
-    let mask = half.then_some(&mask);
+    let mask = half.then_some(mask);
     on_any_depth!(i, |v| geometry(
         ShapeModelBuilder::new().build_with_mask(v, roi, mask, &cfg)
     ))

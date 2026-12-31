@@ -159,8 +159,12 @@ impl EdgeTracker {
         mask: Option<ImageView<'_, u8>>,
         probe: &mut R,
     ) -> Result<TrackedEdge, Error> {
+        // Measured once here, not at every station.
+        let cfg = self.cfg.resolved(img, mask);
+        self.caliper
+            .set_checked_config(cfg.caliper.to_measure_config(cfg.polarity));
         run::run(
-            &self.cfg,
+            &cfg,
             &mut self.caliper,
             &mut self.scratch,
             img,

@@ -1,6 +1,7 @@
 //! The selection on hand-built candidates, and the config's validation. The tracker end
 //! to end is in `tests/edge_tracker.rs`.
 
+use crate::Contrast;
 use vm_primitives::{EdgePolarity, Error, Point2f};
 
 use super::config::{EdgeCoupling, EdgeExpectation, EdgeSelection, EdgeTrackConfig, validate};
@@ -50,7 +51,7 @@ fn coupled(stations: &[Vec<Cand>], cfg: &EdgeCoupling) -> (Vec<Option<f64>>, Edg
     let (cands, runs) = flatten(stations);
     let windows = vec![(-SETUP.reach, SETUP.reach); runs.len()];
     let mut path = EdgePath::default();
-    let absent = -sat(cfg.absent_level, SATURATION);
+    let absent = -sat(cfg.absent_level.value(), SATURATION);
     path.coupled(&cands, &runs, &windows, &SETUP, cfg, absent);
     let chosen = path
         .chosen
@@ -102,7 +103,7 @@ fn a_station_without_a_usable_edge_is_absent() {
     let (chosen, mut path) = coupled(&faint, &EdgeCoupling::default());
     assert_eq!((chosen, path.margin()), (vec![None; 9], None));
     let level = EdgeCoupling {
-        absent_level: 2.0,
+        absent_level: Contrast::Raw(2.0),
         ..EdgeCoupling::default()
     };
     assert_eq!(coupled(&faint, &level).0, vec![Some(0.0); 9]);
@@ -177,7 +178,7 @@ fn out_of_range_settings_are_rejected() {
     let bad: [&dyn Fn(&mut EdgeTrackConfig); 16] = [
         &|c| c.spacing = 0.0,
         &|c| c.max_offset = f32::NAN,
-        &|c| c.saturation = -1.0,
+        &|c| c.saturation = Contrast::Raw(-1.0),
         &|c| c.caliper.profile.sigma = 0.0,
         &|c| c.caliper.half_width = -1.0,
         &|c| c.caliper.max_obliquity = 0.0,
@@ -221,7 +222,7 @@ fn ring(stations: &[Vec<Cand>], cap: Option<usize>) -> Ring {
     };
     let windows = vec![(-setup.reach, setup.reach); runs.len()];
     let cfg = EdgeCoupling::default();
-    let absent = -sat(cfg.absent_level, SATURATION);
+    let absent = -sat(cfg.absent_level.value(), SATURATION);
     let mut path = EdgePath::default();
     match cap {
         Some(cap) => path.coupled_within(&cands, &runs, &windows, &setup, &cfg, absent, cap),

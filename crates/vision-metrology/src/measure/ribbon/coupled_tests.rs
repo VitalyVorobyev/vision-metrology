@@ -1,6 +1,7 @@
 //! Unit tests for the coupled path on profiles given directly: the occlusion and one-sided
 //! case of issue #73, spacing independence, polarity, and the margins.
 
+use crate::Contrast;
 use vm_primitives::{Edge1DConfig, Edge1DDetector, EdgePolarity};
 
 use super::config::RibbonPolarity;
@@ -281,8 +282,8 @@ fn coupled_configs_are_validated() {
         validate(&cfg).is_err()
     };
     assert!(bad(|cfg, _| cfg.min_margin = Some(0.2)));
-    assert!(bad(|_, c| c.saturation = 0.0));
-    assert!(bad(|_, c| c.absent_level = f32::NAN));
+    assert!(bad(|_, c| c.saturation = Contrast::Raw(0.0)));
+    assert!(bad(|_, c| c.absent_level = Contrast::Raw(f32::NAN)));
     assert!(bad(|_, c| c.bin_px = -1.0));
     assert!(bad(|_, c| c.margin_quantile = 0.0));
     assert!(bad(|_, c| c.margin_quantile = 1.5));

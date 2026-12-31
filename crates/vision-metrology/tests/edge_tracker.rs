@@ -607,19 +607,14 @@ fn explaining_returns_what_track_returns() {
         };
         let mut tracker = EdgeTracker::new(cfg).expect("valid");
         let mask = Some(mask.as_view());
-        let before = tracker
-            .track(img.as_view(), &prior, mask.as_ref())
-            .expect("tracked");
-        let trace =
-            explain_edge(&mut tracker, img.as_view(), &prior, mask.as_ref()).expect("tracked");
+        let before = tracker.track(img.as_view(), &prior, mask).expect("tracked");
+        let trace = explain_edge(&mut tracker, img.as_view(), &prior, mask).expect("tracked");
         assert_eq!(trace.result, before);
         // Neither explaining nor a shorter prior, whose buffers are smaller, changes the next run.
         let short = Prior::open(prior.points()[..20].to_vec()).expect("a prior");
         let part = tracker.track(img.as_view(), &short, None).expect("tracked");
         assert!(part.stations.len() < before.stations.len());
-        let after = tracker
-            .track(img.as_view(), &prior, mask.as_ref())
-            .expect("tracked");
+        let after = tracker.track(img.as_view(), &prior, mask).expect("tracked");
         assert_eq!(after, before);
 
         assert_eq!(trace.stations.len(), before.stations.len());

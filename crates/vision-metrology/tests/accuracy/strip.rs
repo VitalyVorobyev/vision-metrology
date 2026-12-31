@@ -29,6 +29,7 @@
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
 use std::num::NonZeroUsize;
 
+use vision_metrology::Contrast;
 use vision_metrology::measure::{
     Caliper, Derivative, EdgeSelect, EdgeSequence, Locate, MeasureArc, MeasureConfig,
     MeasureRadial, MeasureRect, MeasureStrip, OffImage, PolaritySelect, ProfileConfig,
@@ -187,7 +188,7 @@ fn seed(cell: u64, trial: u64) -> u64 {
 /// The textbook settings for a strip sampled every `spacing` px.
 pub(super) fn textbook(locate: Locate, select: EdgeSelect, spacing: f32) -> MeasureConfig {
     MeasureConfig {
-        threshold: 0.01,
+        threshold: Contrast::Raw(0.01),
         polarity: PolaritySelect::Any,
         select,
         locate,

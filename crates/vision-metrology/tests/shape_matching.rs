@@ -4,8 +4,9 @@
 
 use std::num::NonZeroUsize;
 
+use vision_metrology::Contrast;
 use vision_metrology::matching::{
-    ContourOrientation, Contrast, Polarity, Refinement, ShapeMatch, ShapeModel, ShapeModelBuilder,
+    ContourOrientation, Polarity, Refinement, ShapeMatch, ShapeModel, ShapeModelBuilder,
     ShapeModelConfig, ShapeModelTuning, ShapeSearchConfig, ShapeSearchTuning,
 };
 use vision_metrology::{Error, Image, ImageView, Point2f, Polyline2f, Rect2f, Vec2f};

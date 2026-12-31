@@ -198,8 +198,13 @@ impl RibbonTracker {
                 ));
             }
         }
+        // Measured once here, not at every station.
+        let cfg = self.cfg.resolved(img, mask);
+        self.track.set_checked_config(cfg.track.to_measure_config());
+        self.measure
+            .set_checked_config(cfg.measure.to_measure_config());
         run::run(
-            &self.cfg,
+            &cfg,
             &mut self.track,
             &mut self.measure,
             &mut self.scratch,

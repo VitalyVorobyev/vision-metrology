@@ -357,9 +357,7 @@ fn run(case: Case) -> [Metrics; 2] {
                 let mut img = clean.noisy(NOISE_DN, 0xE0 << 8 | trial).to_u8();
                 let mask = occluder.map(|c| occlude(&mut img, c));
                 let mask = mask.as_ref().map(|m| m.as_view());
-                let got = tracker
-                    .track(img.as_view(), &prior, mask.as_ref())
-                    .expect("tracked");
+                let got = tracker.track(img.as_view(), &prior, mask).expect("tracked");
                 score(&got, &ribbon, occluder, &mut tally);
             }
             let m = tally.metrics();

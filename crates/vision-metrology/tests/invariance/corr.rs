@@ -147,9 +147,9 @@ fn agreement(i: &Raster, f: &Frame) -> Reading {
     });
     let (a, mask) = (before(i, f), on.as_view());
     let got = match (&a.pixels, &i.pixels) {
-        (Pixels::U8(p), Pixels::U8(q)) => masked_zncc(a.view(p), i.view(q), Some(&mask), None),
-        (Pixels::U16(p), Pixels::U16(q)) => masked_zncc(a.view(p), i.view(q), Some(&mask), None),
-        (Pixels::F32(p), Pixels::F32(q)) => masked_zncc(a.view(p), i.view(q), Some(&mask), None),
+        (Pixels::U8(p), Pixels::U8(q)) => masked_zncc(a.view(p), i.view(q), Some(mask), None),
+        (Pixels::U16(p), Pixels::U16(q)) => masked_zncc(a.view(p), i.view(q), Some(mask), None),
+        (Pixels::F32(p), Pixels::F32(q)) => masked_zncc(a.view(p), i.view(q), Some(mask), None),
         _ => unreachable!("both have one type"),
     };
     match got {

@@ -206,7 +206,7 @@ impl Filter<'_, '_> {
                 edge: *e,
                 offset,
                 strength,
-                cost: -sat(strength, self.cfg.saturation) + loss as f32,
+                cost: -sat(strength, self.cfg.saturation.value()) + loss as f32,
             });
         }
         if cands.len() > start {
@@ -221,7 +221,7 @@ impl Filter<'_, '_> {
     }
 }
 
-/// Track the edge on `img` along `prior`.
+/// Track the edge on `img` along `prior`, with the thresholds of `cfg` resolved for it.
 pub(super) fn run<P: Pixel, R: Probe>(
     cfg: &EdgeTrackConfig,
     cal: &mut Caliper,
@@ -342,7 +342,7 @@ pub(super) fn run<P: Pixel, R: Probe>(
             &s.windows,
             &setup,
             c,
-            -sat(c.absent_level, cfg.saturation),
+            -sat(c.absent_level.value(), cfg.saturation.value()),
         ),
     }
 
