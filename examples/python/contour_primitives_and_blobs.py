@@ -22,7 +22,9 @@ def main() -> None:
     polylines = graph.polylines()
     assert len(polylines) == 1
     simplified_idx = vm.simplify_polyline_rdp(polylines[0], epsilon=0.6)
-    prims = graph.segment_primitives()[0]
+    (found,) = graph.segment_primitives()
+    assert not found.unexplained
+    prims = found.primitives
 
     lines = [p for p in prims if p.kind == "line"]
     arcs = [p for p in prims if p.kind == "arc"]

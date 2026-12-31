@@ -3,8 +3,8 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use vision_metrology::contour::{
-    ContourBuildConfig, ContourPrimitive, ContourSegmentConfig, NodeKind, build_graph_from_edgels,
-    segment_contour_edge, simplify_polyline_rdp,
+    ContourBuildConfig, ContourPrimitive, ContourSegmentConfig, NodeKind, UnexplainedReason,
+    build_graph_from_edgels, segment_contour_edge, simplify_polyline_rdp,
 };
 use vision_metrology::vm_primitives::edge::{
     Edge2DConfig, Edge2DDetector, Edgel, Hysteresis, SmoothKind,
@@ -51,9 +51,6 @@ pub struct ContourPrimitivesConfig {
     /// Largest distance of a point from its fitted arc, pixels.
     #[schemars(range(min = 0.01))]
     pub max_arc_dev: f32,
-    /// Turning angle treated as a corner, degrees, `[1, 180]`.
-    #[schemars(range(min = 1.0, max = 180.0))]
-    pub corner_angle_deg: f32,
     /// Fewest points of a primitive.
     pub min_segment_points: usize,
     /// Simplification tolerance of the drawn polylines, pixels; 0 keeps every
@@ -80,7 +77,6 @@ impl Default for ContourPrimitivesConfig {
             min_component_size: build.min_component_size,
             max_line_dev: seg.max_line_dev,
             max_arc_dev: seg.max_arc_dev,
-            corner_angle_deg: seg.corner_angle_rad.to_degrees().round(),
             min_segment_points: seg.min_segment_points,
             // The library has no default; drawing only.
             polyline_tolerance: 0.35,
@@ -92,7 +88,6 @@ impl ContourPrimitivesConfig {
     fn validate(&self) -> Result<(), String> {
         in_range("max_line_dev", self.max_line_dev, 0.01, 1.0e4)?;
         in_range("max_arc_dev", self.max_arc_dev, 0.01, 1.0e4)?;
-        in_range("corner_angle_deg", self.corner_angle_deg, 1.0, 180.0)?;
         in_range("polyline_tolerance", self.polyline_tolerance, 0.0, 1.0e4)?;
         if let HysteresisDoc::Manual { low, high } = self.hysteresis {
             in_range("hysteresis.low", low, 0.0, 1.0e7)?;
@@ -132,8 +127,6 @@ impl ContourPrimitivesConfig {
         ContourSegmentConfig {
             max_line_dev: self.max_line_dev,
             max_arc_dev: self.max_arc_dev,
-            smooth_sigma: d.smooth_sigma,
-            corner_angle_rad: self.corner_angle_deg.to_radians(),
             min_segment_points: self.min_segment_points,
             max_arc_radius: d.max_arc_radius,
             min_arc_sweep_rad: d.min_arc_sweep_rad,
@@ -168,6 +161,18 @@ pub enum PrimitiveDto {
     },
 }
 
+/// Points of a contour edge that no line and no arc describes.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct UnexplainedDto {
+    /// Index in [`ContourPrimitivesOutput::polylines`].
+    pub polyline: usize,
+    /// `not_finite`, `too_few_points` (fewer than `min_segment_points`) or `no_fit` (over the
+    /// limits).
+    pub reason: &'static str,
+    /// The points, not simplified.
+    pub points: Vec<[f32; 2]>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ContourPrimitivesOutput {
     /// Number of subpixel edge points.
@@ -176,7 +181,10 @@ pub struct ContourPrimitivesOutput {
     pub polylines: Vec<Vec<[f32; 2]>>,
     /// Points where three or more contour edges meet.
     pub junctions: Vec<[f32; 2]>,
+    /// Neighbours on one polyline share their end point.
     pub primitives: Vec<PrimitiveDto>,
+    /// The rest of the polylines.
+    pub unexplained: Vec<UnexplainedDto>,
 }
 
 fn xy(p: Point2f) -> [f32; 2] {
@@ -197,6 +205,7 @@ pub fn run_with_edgels(
 
     let mut polylines = Vec::with_capacity(graph.edges.len());
     let mut primitives = Vec::new();
+    let mut unexplained = Vec::new();
     for (polyline, edge) in graph.edges.iter().enumerate() {
         let kept = if cfg.polyline_tolerance == 0.0 {
             (0..edge.points.len()).collect()
@@ -205,7 +214,23 @@ pub fn run_with_edgels(
                 .map_err(|e| e.to_string())?
         };
         polylines.push(kept.into_iter().map(|i| xy(edge.points[i])).collect());
-        for primitive in segment_contour_edge(edge, &segment).map_err(|e| e.to_string())? {
+        let found = segment_contour_edge(edge, &segment).map_err(|e| e.to_string())?;
+        unexplained.extend(found.unexplained.iter().map(|u| {
+            let (first, last) = u.range;
+            let n = edge.points.len();
+            let count = (last + n - first) % n + 1;
+            let points = edge.points.iter().cycle().skip(first).take(count);
+            UnexplainedDto {
+                polyline,
+                reason: match u.reason {
+                    UnexplainedReason::NotFinite => "not_finite",
+                    UnexplainedReason::TooFewPoints => "too_few_points",
+                    _ => "no_fit",
+                },
+                points: points.map(|&p| xy(p)).collect(),
+            }
+        }));
+        for primitive in found.primitives {
             match primitive {
                 ContourPrimitive::Line(l) => primitives.push(PrimitiveDto::Line {
                     polyline,
@@ -241,6 +266,7 @@ pub fn run_with_edgels(
             .map(|n| xy(n.p))
             .collect(),
         primitives,
+        unexplained,
     };
     Ok((output, edgels))
 }

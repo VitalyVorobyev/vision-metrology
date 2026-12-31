@@ -49,6 +49,7 @@ export interface EdgesContoursResult {
   polylines: [number, number][][];
   junctions: [number, number][];
   primitives: PrimitiveDto[];
+  unexplained: { polyline: number; reason: string; points: [number, number][] }[];
 }
 
 export interface BlobDto {

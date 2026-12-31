@@ -158,6 +158,15 @@ export const Viewport: React.FC<ViewportProps> = ({
                   />
                 )
               )}
+              {edgesRes.unexplained.map((u, i) => (
+                <polyline
+                  key={`un-${i}`}
+                  fill="none"
+                  stroke="#c482ff"
+                  strokeWidth={1.6}
+                  points={u.points.map(([px, py]) => `${px},${py}`).join(" ")}
+                />
+              ))}
               {edgesRes.junctions.map(([jx, jy], i) => (
                 <circle key={`jn-${i}`} cx={jx} cy={jy} r={2.3} fill="#f43f5e" stroke="#0f172a" strokeWidth={0.6} />
               ))}

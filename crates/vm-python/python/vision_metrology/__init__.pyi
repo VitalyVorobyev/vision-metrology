@@ -3021,16 +3021,15 @@ class ContourSegmentConfig:
     """How a polyline is split into lines and arcs.
 
     `max_line_dev` and `max_arc_dev` are the largest distances of a point from its line or
-    arc, in pixels. A turn above `corner_angle_rad` (default 35 degrees), measured over a
-    stride set by `smooth_sigma` points, is a corner. `min_segment_points` is the least
-    support of a segment. An arc has a radius of at most `max_arc_radius` and sweeps at
-    least `min_arc_sweep_rad` (default 10 degrees). A NaN or a negative value raises
-    `ConfigError` where the settings are used."""
+    arc, in pixels. `min_segment_points` is the least support of a segment. An
+    arc with fewer points goes to the two pieces beside it or takes points from them, within the
+    limits, and is otherwise unexplained. With points of the sides its radius can be far too large
+    where a corner turns by 60 degrees or less. Set 5 to find arcs with a radius of about 3 px, and accept that some sharp
+    corners are arcs too. An arc has a radius of at most `max_arc_radius` and sweeps at least `min_arc_sweep_rad` (default 10 degrees). A
+    NaN or a negative value raises `ConfigError` where the settings are used."""
 
     max_line_dev: float
     max_arc_dev: float
-    smooth_sigma: float
-    corner_angle_rad: float
     min_segment_points: int
     max_arc_radius: float
     min_arc_sweep_rad: float
@@ -3038,9 +3037,7 @@ class ContourSegmentConfig:
         cls,
         max_line_dev: float = 1.0,
         max_arc_dev: float = 1.0,
-        smooth_sigma: float = 1.0,
-        corner_angle_rad: Optional[float] = None,
-        min_segment_points: int = 5,
+        min_segment_points: int = 8,
         max_arc_radius: float = 10000.0,
         min_arc_sweep_rad: Optional[float] = None,
     ) -> ContourSegmentConfig: ...
@@ -3049,8 +3046,8 @@ class ContourSegmentConfig:
 class ContourPrimitive:
     """One line or arc of a segmented contour (`kind` is "line" or "arc").
 
-    `start` and `end` are its end points and `range` the first and last point index it
-    covers, both included. `line` or `circle` holds the fit. An arc also has
+    `start` and `end` are its end points, which it shares with its neighbours, and `range` the
+    first and last point index it covers, both included. `line` or `circle` holds the fit. An arc also has
     `start_angle` and the signed `sweep_angle`, in radians."""
 
     kind: str
@@ -3063,6 +3060,23 @@ class ContourPrimitive:
     circle: Optional[Circle]
     start_angle: Optional[float]
     sweep_angle: Optional[float]
+
+@final
+class UnexplainedStretch:
+    """Points of a contour that no line and no arc describes. `range` is the first and last
+    point index, both included, and `reason` one of "not_finite", "too_few_points" (fewer than
+    `min_segment_points`) and "no_fit" (over the limits)."""
+
+    range: Tuple[int, int]
+    reason: str
+
+@final
+class ContourSegments:
+    """A contour as lines and arcs, in its order. Every point is in the `range` of one of the
+    `primitives` or of one of the `unexplained` stretches."""
+
+    primitives: List[ContourPrimitive]
+    unexplained: List[UnexplainedStretch]
 
 @final
 class ContourGraph:
@@ -3089,8 +3103,9 @@ class ContourGraph:
         """Whether each chain is a closed loop."""
     def segment_primitives(
         self, config: Optional[ContourSegmentConfig] = None
-    ) -> List[List[ContourPrimitive]]:
-        """Every chain split into lines and arcs, one list per chain."""
+    ) -> List[ContourSegments]:
+        """Every polyline split into lines and arcs, one result per polyline. For the longer
+        `chains`, call `segment_polyline(chain.points, chain.closed)`."""
     def chains(self, max_gap: float = 6.0, min_radius: float = 16.0) -> List[ContourChain]:
         """Join the polylines through junctions and small gaps where each continues the other
         best: along one line or arc, with the same side bright.
@@ -4746,10 +4761,11 @@ def segment_polyline(
     points: PointsIn,
     is_closed: bool = False,
     config: Optional[ContourSegmentConfig] = None,
-) -> List[ContourPrimitive]:
-    """Split an ordered `(N, 2)` polyline into lines and arcs. Stretches that fit neither, or
-    with a point that is not finite, are left out. The points must be in pixels: the first
-    split keeps a tolerance of 0.15 to 0.75 px."""
+) -> ContourSegments:
+    """Split an ordered `(N, 2)` polyline into lines and arcs. All pieces are chosen together,
+    at the least cost: the squares of the distances over the scatter of the points, and a price
+    per piece. Neighbours share their end point. A closed contour has no first point. A corner is
+    an arc when its rounding takes about 0.75 px or more off it, and else two lines."""
 def box_mean(img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
     """Box mean of width 2*radius+1, rounded half up, exact in integers."""
 def binomial(img: ImageU8, order: int, border: str = "clamp", value: int = 0) -> ImageU8:
