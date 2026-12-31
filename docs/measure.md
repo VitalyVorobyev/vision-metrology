@@ -117,7 +117,7 @@ taken from a drawing, needs:
 ```rust
 use std::num::NonZeroUsize;
 use vision_metrology::measure::{Caliper, MeasureConfig, MeasureStrip, OffImage, ProfileConfig};
-use vision_metrology::{Image, Point2f};
+use vision_metrology::{Contrast, Image, Point2f};
 
 // A bright bar on columns 16..48.
 let data: Vec<f32> = (0..9 * 64)
@@ -133,7 +133,7 @@ let strip = MeasureStrip {
     across: NonZeroUsize::new(1),
 };
 let cfg = MeasureConfig {
-    threshold: 0.01,
+    threshold: Contrast::Raw(0.01),
     profile: ProfileConfig { off_image: OffImage::Reject, ..ProfileConfig::default() },
     ..MeasureConfig::default()
 };
@@ -161,7 +161,7 @@ is a dark gap on a bright one.
 ```rust
 use std::num::NonZeroUsize;
 use vision_metrology::measure::{Caliper, MeasureConfig, MeasureStrip};
-use vision_metrology::{Image, Point2f};
+use vision_metrology::{Contrast, Image, Point2f};
 
 // Two bright bars, on columns 10..20 and 34..50.
 let data: Vec<f32> = (0..9 * 64)
@@ -179,7 +179,7 @@ let strip = MeasureStrip {
     samples: NonZeroUsize::new(64),
     across: NonZeroUsize::new(1),
 };
-let cfg = MeasureConfig { threshold: 0.01, ..MeasureConfig::default() };
+let cfg = MeasureConfig { threshold: Contrast::Raw(0.01), ..MeasureConfig::default() };
 let mut cal = Caliper::strip(strip, cfg).expect("a caliper that can run");
 for pair in cal.measure_pairs(&img.as_view()).expect("edges") {
     println!("centre {:.2}, width {:.2}", pair.center.x, pair.width);
@@ -251,7 +251,7 @@ converge on one crossing (a staircase read as two steps) report
 ```rust
 use std::num::NonZeroUsize;
 use vision_metrology::measure::{Caliper, Locate, MeasureConfig, MeasureStrip};
-use vision_metrology::{Image, Point2f};
+use vision_metrology::{Contrast, Image, Point2f};
 
 // A step at column 16 on a [0, 1] image.
 let data: Vec<f32> = (0..9 * 64).map(|i| if i % 64 >= 16 { 1.0 } else { 0.0 }).collect();
@@ -264,7 +264,7 @@ let strip = MeasureStrip {
     across: NonZeroUsize::new(1),
 };
 let cfg = MeasureConfig {
-    threshold: 0.01,
+    threshold: Contrast::Raw(0.01),
     locate: Locate::HalfContrast {
         flank_near_px: 3.0,
         flank_far_px: 8.0,
@@ -294,9 +294,18 @@ has both on the same fixtures.
 
 The fields, with their defaults, are in rustdoc.
 
-- **`threshold`** — the minimum `|derivative response|` to report an edge, on
-  the input pixel scale like every other threshold in this library (re-tune for
-  `u16`/`f32`). `MidpointCrossing` does not use it.
+- **`threshold`** — the minimum `|derivative response|` to report an edge, a `Contrast`:
+  a number with its unit. `MidpointCrossing` does not use it.
+  - `Contrast::GrayLevels(v)`, by default 5: grey levels of an 8-bit image. In a `u16` image
+    they are scaled to the smallest range of 8, 10, 12, 14 or 16 bits that holds all its
+    pixels, in an `f32` image to 0..1 when no pixel exceeds 2.
+  - `Contrast::FractionOfRange(f)`: a fraction of the image's largest value less its smallest.
+  - `Contrast::Raw(v)`: the number itself, in the image's own values.
+
+  The first two read the whole image once per call when it is `u16` or `f32`, and the last
+  one never. To run many calipers on one such image, use a `MetrologyModel`, or resolve the
+  threshold once with `Contrast::resolve_slope_for`.
+  The `min_contrast` of `MidpointCrossing` and `HalfContrast` is a plain number in the image's values.
 - **`polarity`** (`PolaritySelect::{Any, Rising, Falling}`) — which
   transitions count. A caliper that should only ever see a dark-to-bright
   edge and instead reports a bright-to-dark one is a useful signal that

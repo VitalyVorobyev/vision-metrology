@@ -2,6 +2,7 @@
 //! costs of a ribbon tracker's coupled pairing. `RibbonConfig.pairing` holds one, or `None`
 //! for per-station pairing.
 
+use super::Contrast;
 use crate::repr::{PyRepr, class_repr};
 use pyo3::prelude::*;
 use vision_metrology::measure::RibbonCoupling as NativeRibbonCoupling;
@@ -11,14 +12,14 @@ use vision_metrology::measure::RibbonCoupling as NativeRibbonCoupling;
 ///
 /// Setting `RibbonConfig.pairing` to one chooses both walls at every station together, as
 /// one exact path along the curve, with states for one visible wall and for absence.
-/// `saturation` and `absent_level` are derivative responses in input units per px; the
+/// `saturation` and `absent_level` are derivative responses in pixel values per px; the
 /// stiffnesses, `switch_cost` and `offset_prior` are dimensionless; the slopes are px per
 /// px of curve; `bin_px` and `margin_tol_px` are px; `margin_quantile` is in (0, 1].
 #[pyclass(get_all, set_all, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct RibbonCoupling {
-    pub saturation: f32,
-    pub absent_level: f32,
+    pub saturation: Contrast,
+    pub absent_level: Contrast,
     pub wall_stiffness: f32,
     pub width_stiffness: f32,
     pub max_wall_slope: f32,
@@ -40,8 +41,8 @@ impl RibbonCoupling {
         bin_px=None, margin_tol_px=None, margin_quantile=None
     ))]
     pub fn new(
-        saturation: Option<f32>,
-        absent_level: Option<f32>,
+        saturation: Option<Contrast>,
+        absent_level: Option<Contrast>,
         wall_stiffness: Option<f32>,
         width_stiffness: Option<f32>,
         max_wall_slope: Option<f32>,
@@ -54,8 +55,8 @@ impl RibbonCoupling {
     ) -> Self {
         let d = NativeRibbonCoupling::default();
         Self {
-            saturation: saturation.unwrap_or(d.saturation),
-            absent_level: absent_level.unwrap_or(d.absent_level),
+            saturation: saturation.unwrap_or(d.saturation.into()),
+            absent_level: absent_level.unwrap_or(d.absent_level.into()),
             wall_stiffness: wall_stiffness.unwrap_or(d.wall_stiffness),
             width_stiffness: width_stiffness.unwrap_or(d.width_stiffness),
             max_wall_slope: max_wall_slope.unwrap_or(d.max_wall_slope),
@@ -90,8 +91,8 @@ class_repr!(RibbonCoupling(
 impl RibbonCoupling {
     pub(super) fn from_native(n: &NativeRibbonCoupling) -> Self {
         Self {
-            saturation: n.saturation,
-            absent_level: n.absent_level,
+            saturation: n.saturation.into(),
+            absent_level: n.absent_level.into(),
             wall_stiffness: n.wall_stiffness,
             width_stiffness: n.width_stiffness,
             max_wall_slope: n.max_wall_slope,
@@ -106,8 +107,8 @@ impl RibbonCoupling {
 
     pub(super) fn to_native(&self) -> NativeRibbonCoupling {
         NativeRibbonCoupling {
-            saturation: self.saturation,
-            absent_level: self.absent_level,
+            saturation: self.saturation.into(),
+            absent_level: self.absent_level.into(),
             wall_stiffness: self.wall_stiffness,
             width_stiffness: self.width_stiffness,
             max_wall_slope: self.max_wall_slope,

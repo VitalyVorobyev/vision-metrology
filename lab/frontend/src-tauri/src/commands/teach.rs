@@ -19,7 +19,7 @@
 //! from contours the user did not choose.
 
 use vision_metrology::contour::{ContourBuildConfig, build_graph_from_edgels};
-use vision_metrology::matching::Contrast;
+use vision_metrology::Contrast;
 use vm_primitives::{Edge2DConfig, Edge2DDetector, Image, ImageView, Rect2f};
 
 use crate::error::AppResult;

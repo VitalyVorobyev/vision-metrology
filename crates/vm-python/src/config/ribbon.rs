@@ -17,6 +17,7 @@ use vision_metrology::measure::{
     RibbonTuning as NativeRibbonTuning,
 };
 
+use super::Contrast;
 use super::measure::{DERIVATIVES, Locate, MeasureConfig, OFF_IMAGES, Profile, profile_names};
 use super::ribbon_cap::RibbonCapConfig;
 use super::ribbon_coupling::RibbonCoupling;
@@ -40,8 +41,8 @@ pub struct RibbonCaliper {
     pub max_offset: f32,
     /// Half-width of each strip along the curve, in px.
     pub half_width: f32,
-    /// Minimum `|derivative response|` for an edge, on the input pixel scale.
-    pub threshold: f32,
+    /// Minimum `|derivative response|` for an edge, in pixel values per profile sample.
+    pub threshold: Contrast,
     /// How each edge is located; `Locate.midpoint_crossing` is rejected.
     pub locate: Locate,
     /// Maximum angle, in radians, between the strip and the image gradient at an edge.
@@ -73,7 +74,7 @@ impl RibbonCaliper {
     pub fn new(
         max_offset: Option<f32>,
         half_width: Option<f32>,
-        threshold: Option<f32>,
+        threshold: Option<Contrast>,
         locate: Option<Locate>,
         max_obliquity: Option<f32>,
         sigma: Option<f32>,
@@ -97,7 +98,7 @@ impl RibbonCaliper {
         Ok(Self {
             max_offset: max_offset.unwrap_or(d.max_offset),
             half_width: half_width.unwrap_or(d.half_width),
-            threshold: threshold.unwrap_or(d.threshold),
+            threshold: threshold.unwrap_or(d.threshold.into()),
             locate: locate.unwrap_or(d.locate),
             max_obliquity: max_obliquity.unwrap_or(d.max_obliquity),
             sigma: sigma.unwrap_or(d.sigma),
@@ -117,7 +118,7 @@ impl RibbonCaliper {
         self.to_native()?;
         Ok(MeasureConfig {
             sigma: self.sigma,
-            threshold: self.threshold,
+            threshold: self.threshold.into(),
             polarity: "any".into(),
             select: "all".into(),
             sequence: Vec::new(),
@@ -165,7 +166,7 @@ impl RibbonCaliper {
         Self {
             max_offset: c.max_offset,
             half_width: c.half_width,
-            threshold: c.threshold,
+            threshold: c.threshold.into(),
             locate: Locate::from_native(c.locate),
             max_obliquity: c.max_obliquity,
             sigma: c.profile.sigma,
@@ -182,7 +183,7 @@ impl RibbonCaliper {
         Ok(NativeRibbonCaliper {
             max_offset: self.max_offset,
             half_width: self.half_width,
-            threshold: self.threshold,
+            threshold: self.threshold.into(),
             locate: self.locate.to_native()?,
             max_obliquity: self.max_obliquity,
             profile: Profile {

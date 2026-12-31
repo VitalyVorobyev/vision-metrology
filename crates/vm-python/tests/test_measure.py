@@ -50,7 +50,7 @@ def test_a_caliper_and_its_trace(dtype):
     assert np.array_equal(caliper.profile(), trace.profile)
     assert (trace.profile[0], trace.profile[30]) == (0, 200) and 0 < trace.smoothed[14] < 200
     assert np.argmax(trace.response) in (14, 15) and len(trace.candidates) == 2
-    assert trace.threshold == vm.MeasureConfig().threshold
+    assert trace.threshold == vm.MeasureConfig().threshold.resolve_slope_for(img) == 5.0
 
     flat = np.full((90, 100), 128, dtype)
     assert rejection(caliper.measure, flat) == rejection(caliper.measure_pairs, flat) == "no_edge"
@@ -69,7 +69,7 @@ def test_caliper_shapes_and_their_moves():
     }
     elsewhere = {"rect": ((9.0, 9.0), 1.0, 5.0, 2.0), "radial": ((9.0, 9.0), 5.0, 1.0, 2.0, 1.0),
                  "strip": ((9.0, 9.0), (20.0, 9.0)), "arc": ((9.0, 9.0), 5.0, 0.0, 1.0, 1.0)}
-    config = vm.MeasureConfig(sigma=1.5, threshold=3.0)
+    config = vm.MeasureConfig(sigma=1.5, threshold=vm.Contrast.raw(3.0))
     for name, (place, xs) in shapes.items():
         there = getattr(vm.Caliper, name)(*place, config=config)
         moved = getattr(vm.Caliper, name)(*elsewhere[name], config=config)
@@ -92,7 +92,7 @@ def test_caliper_shapes_and_their_moves():
 
 
 def strip(start, end, **config):
-    defaults = dict(sigma=1.0, threshold=0.01, derivative="smooth_then_central", kernel_radius_px=3.0)
+    defaults = dict(sigma=1.0, threshold=vm.Contrast.raw(0.01), derivative="smooth_then_central", kernel_radius_px=3.0)
     return vm.Caliper.strip(start, end, samples=64, config=vm.MeasureConfig(**{**defaults, **config}))
 
 
@@ -445,10 +445,21 @@ def test_the_ends_of_a_ribbon():
         capper.measure(image, walls, heading, polarity="grey")
 
 
+def test_the_default_threshold_fits_every_pixel_type():
+    """5 grey levels of an 8-bit image, in each of them; a plain number has no unit."""
+    img = bar(np.uint8)
+    rect = ((44.5, 40.0), 0.0, 30.0, 6.0)
+    want = [e.x for e in vm.Caliper.rect(*rect).measure(img)]
+    for other in (img.astype(np.uint16) * 257, img.astype(np.float32) / 255):
+        assert [e.x for e in vm.Caliper.rect(*rect).measure(other)] == pytest.approx(want, abs=1e-3)
+    with pytest.raises(TypeError, match="threshold"):
+        vm.MeasureConfig(threshold=5.0)
+
+
 def test_a_ribbon_caliper_as_a_measure_config():
-    m = vm.RibbonCaliper(threshold=7.0, sigma=1.5, step=0.5, off_image="reject").to_measure_config()
+    m = vm.RibbonCaliper(threshold=vm.Contrast.raw(7.0), sigma=1.5, step=0.5, off_image="reject").to_measure_config()
     assert (m.select, m.polarity, m.threshold, m.sigma, m.step, m.off_image) == (
-        "all", "any", 7.0, 1.5, 0.5, "reject")
+        "all", "any", vm.Contrast.raw(7.0), 1.5, 0.5, "reject")
 
 
 # ---------------------------------------------------------------------------

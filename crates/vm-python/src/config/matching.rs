@@ -3,7 +3,6 @@
 use crate::error::ConfigError;
 use core::num::NonZeroUsize;
 use pyo3::prelude::*;
-use vision_metrology::matching::Contrast as NativeContrast;
 use vision_metrology::matching::Polarity as NativePolarity;
 use vision_metrology::matching::Refinement as NativeRefinement;
 use vision_metrology::matching::ShapeSearchConfig as NativeShapeSearchConfig;
@@ -13,87 +12,11 @@ use vision_metrology::matching::{
 };
 use vm_primitives::Point2f;
 
+use super::Contrast;
 use super::edge::Edge2DConfig;
 use super::{parse_pre_smooth, pre_smooth_to_str};
 use crate::convert::to_rect;
 use crate::repr::{PyRepr, class_repr};
-
-/// Mirrors `vision_metrology::matching::Contrast`.
-///
-/// A bare `float` cannot stand in for this: which unit it means (Scharr
-/// response on the raw pixel scale, or a fraction of the image's own dynamic
-/// range) is exactly the ambiguity the Rust type exists to remove. Construct
-/// with the two static methods; `min_contrast` parameters accept either.
-#[pyclass(frozen, eq, from_py_object)]
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Contrast {
-    raw: Option<f32>,
-    fraction: Option<f32>,
-}
-
-#[pymethods]
-impl Contrast {
-    /// Absolute Scharr response units on the input pixel scale.
-    #[staticmethod]
-    pub fn raw(value: f32) -> Self {
-        Self {
-            raw: Some(value),
-            fraction: None,
-        }
-    }
-
-    /// A fraction of the response an ideal step from the image's smallest
-    /// value to its largest would produce. Both are measured from the image;
-    /// transfers unchanged between `uint8`, `uint16` and `float32` images of
-    /// the same physical contrast.
-    #[staticmethod]
-    pub fn fraction_of_range(value: f32) -> Self {
-        Self {
-            raw: None,
-            fraction: Some(value),
-        }
-    }
-
-    /// Resolve this contrast threshold into raw Scharr units for `img`
-    /// (`uint8`, `uint16`, or `float32`).
-    pub fn resolve_for(&self, py: Python<'_>, img: &Bound<'_, PyAny>) -> PyResult<f32> {
-        let any = crate::convert::any_image_from_numpy(py, img)?;
-        let native = self.to_native();
-        Ok(py.detach(|| crate::convert::with_any_image!(any, view => native.resolve_for(view))))
-    }
-
-    fn __repr__(&self) -> String {
-        self.py_repr()
-    }
-}
-
-impl PyRepr for Contrast {
-    fn py_repr(&self) -> String {
-        match (self.raw, self.fraction) {
-            (Some(v), _) => format!("Contrast.raw({})", v.py_repr()),
-            (_, Some(f)) => format!("Contrast.fraction_of_range({})", f.py_repr()),
-            _ => unreachable!("constructed only via the two static methods"),
-        }
-    }
-}
-
-impl Contrast {
-    pub fn to_native(self) -> NativeContrast {
-        match (self.raw, self.fraction) {
-            (Some(v), _) => NativeContrast::Raw(v),
-            (_, Some(f)) => NativeContrast::FractionOfRange(f),
-            _ => unreachable!("constructed only via the two static methods"),
-        }
-    }
-
-    fn from_native(c: NativeContrast) -> Self {
-        match c {
-            NativeContrast::Raw(v) => Self::raw(v),
-            NativeContrast::FractionOfRange(f) => Self::fraction_of_range(f),
-            _ => unreachable!("unhandled Contrast variant"),
-        }
-    }
-}
 
 fn parse_polarity(s: &str) -> PyResult<NativePolarity> {
     match s {
@@ -142,7 +65,7 @@ impl Default for ShapeModelConfig {
             max_levels: n.tuning.max_levels.map(NonZeroUsize::get),
             edge: Edge2DConfig::default(),
             pre_smooth: pre_smooth_to_str(n.tuning.pre_smooth),
-            min_contrast: Contrast::from_native(n.min_contrast),
+            min_contrast: n.min_contrast.into(),
             max_points: n.tuning.max_points.map(NonZeroUsize::get),
             origin: n.origin.map(|p| (p.x, p.y)),
             reference_angle: n.reference_angle,
@@ -241,7 +164,7 @@ impl ShapeModelConfig {
         }
         let pre_smooth = parse_pre_smooth(&self.pre_smooth)?;
         Ok(NativeShapeModelConfig {
-            min_contrast: self.min_contrast.to_native(),
+            min_contrast: self.min_contrast.into(),
             origin: self.origin.map(|(x, y)| Point2f::new(x, y)),
             reference_angle: self.reference_angle,
             angle_range: (self.angle_min, self.angle_max),
@@ -391,7 +314,7 @@ impl Default for ShapeSearchConfig {
             roi: n.roi.map(|r| (r.x, r.y, r.width, r.height)),
             angle_range: n.angle_range,
             scale_range: n.scale_range,
-            min_contrast: Contrast::from_native(n.min_contrast),
+            min_contrast: n.min_contrast.into(),
             refinement: "single_fit".to_string(),
             tuning: ShapeSearchTuning::default(),
         }
@@ -477,7 +400,7 @@ impl ShapeSearchConfig {
             roi: self.roi.map(to_rect),
             angle_range: self.angle_range,
             scale_range: self.scale_range,
-            min_contrast: self.min_contrast.to_native(),
+            min_contrast: self.min_contrast.into(),
             refinement,
             tuning: self.tuning.to_native(),
         })

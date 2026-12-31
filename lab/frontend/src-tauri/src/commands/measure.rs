@@ -6,6 +6,7 @@
 //! caliper was rejected and why, and carry its raw profile; the placements are the ones
 //! the measurement used.
 
+use vision_metrology::Contrast;
 use vision_metrology::fit::{FitConfig, RobustLoss};
 use vision_metrology::measure::diagnostics::{CaliperShape, ObjectTrace, explain_model};
 use vision_metrology::measure::{
@@ -79,14 +80,16 @@ fn measure_config_from(m: Option<&crate::types::MeasureConfigIn>) -> NativeMeasu
         ..NativeMeasureConfig::default()
     };
     NativeMeasureConfig {
-        threshold: m.and_then(|c| c.threshold).unwrap_or(base.threshold),
+        threshold: m
+            .and_then(|c| c.threshold)
+            .map_or(base.threshold, Contrast::GrayLevels),
         polarity: m
             .and_then(|c| c.polarity.as_deref())
             .map(|s| polarity_from(Some(s)))
             .unwrap_or(base.polarity),
-        max_obliquity_deg: m
+        max_obliquity: m
             .and_then(|c| c.max_obliquity_deg)
-            .unwrap_or(base.max_obliquity_deg),
+            .map_or(base.max_obliquity, f32::to_radians),
         profile: ProfileConfig {
             sigma: m.and_then(|c| c.sigma).unwrap_or(base.profile.sigma),
             ..base.profile

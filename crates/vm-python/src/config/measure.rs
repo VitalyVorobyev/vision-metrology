@@ -11,6 +11,7 @@ use vision_metrology::measure::{
 };
 use vm_primitives::{BorderMode, SubpixRefine};
 
+use super::Contrast;
 use super::{BORDER_MODES, check_name, not_one_of, parse_border, positive};
 
 /// How a caliper locates an edge on its profile — construct with
@@ -346,7 +347,7 @@ pub struct MeasureConfig {
     /// Minimum `|derivative response|` for an edge to be reported (unused by
     /// `Locate.midpoint_crossing`).
     #[pyo3(set)]
-    pub threshold: f32,
+    pub threshold: Contrast,
     /// "any", "rising" or "falling".
     pub polarity: String,
     /// "all", "first", "last", "strongest" or "in_order".
@@ -403,7 +404,7 @@ impl MeasureConfig {
     ))]
     pub fn new(
         sigma: Option<f32>,
-        threshold: Option<f32>,
+        threshold: Option<Contrast>,
         polarity: Option<String>,
         select: Option<String>,
         sequence: Option<Vec<String>>,
@@ -439,7 +440,7 @@ impl MeasureConfig {
         }
         Ok(Self {
             sigma: sigma.unwrap_or(d.sigma),
-            threshold: threshold.unwrap_or(d.threshold),
+            threshold: threshold.unwrap_or(d.threshold.into()),
             polarity: polarity.unwrap_or(d.polarity),
             select,
             sequence,
@@ -529,7 +530,7 @@ impl Default for MeasureConfig {
         let n = NativeMeasureConfig::default();
         Self {
             sigma: n.profile.sigma,
-            threshold: n.threshold,
+            threshold: n.threshold.into(),
             polarity: "any".to_string(),
             select: "all".to_string(),
             sequence: Vec::new(),
@@ -551,7 +552,7 @@ impl MeasureConfig {
     pub fn to_native(&self) -> PyResult<NativeMeasureConfig> {
         check_name("polarity", &self.polarity, EDGE_POLARITIES)?;
         Ok(NativeMeasureConfig {
-            threshold: self.threshold,
+            threshold: self.threshold.into(),
             polarity: polarity_from(&self.polarity)?,
             select: match self.select.as_str() {
                 "all" => NativeEdgeSelect::All,

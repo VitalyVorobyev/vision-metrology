@@ -169,6 +169,14 @@ def add_tracker_args(parser: argparse.ArgumentParser) -> argparse.ArgumentParser
     return parser
 
 
+def coupling_settings(values: dict[str, float]) -> dict:
+    """The fields of a `RibbonCoupling`, its two responses in grey levels per px."""
+    import vision_metrology as vm
+
+    return {k: vm.Contrast.raw(v) if k in ("absent_level", "saturation") else v
+            for k, v in values.items()}
+
+
 def ribbon_config(polarity: str, min_width: float, max_width: float, args: argparse.Namespace):
     """A `vision_metrology.RibbonConfig`: the library's defaults, with the tracking reach,
     spacing, threshold, profile sigma and final-stage obliquity gate from `args`."""
@@ -177,7 +185,7 @@ def ribbon_config(polarity: str, min_width: float, max_width: float, args: argpa
     base = vm.RibbonConfig()
     track, measure = base.track, base.measure
     for stage in (track, measure):
-        stage.threshold = args.threshold
+        stage.threshold = vm.Contrast.raw(args.threshold)
         stage.sigma = args.sigma
     track.max_offset = args.reach
     measure.max_obliquity = math.radians(args.obliquity)

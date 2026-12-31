@@ -99,7 +99,7 @@ pub struct MeasureRadial {
 /// ```
 /// use std::num::NonZeroUsize;
 /// use vision_metrology::measure::{Caliper, MeasureConfig, MeasureStrip};
-/// use vision_metrology::{Image, Point2f};
+/// use vision_metrology::{Contrast, Image, Point2f};
 ///
 /// // A bright bar on columns 16..48, scanned right to left.
 /// let data: Vec<f32> = (0..9 * 64)
@@ -113,7 +113,7 @@ pub struct MeasureRadial {
 ///     samples: NonZeroUsize::new(64),
 ///     across: NonZeroUsize::new(1),
 /// };
-/// let cfg = MeasureConfig { threshold: 0.01, ..MeasureConfig::default() };
+/// let cfg = MeasureConfig { threshold: Contrast::Raw(0.01), ..MeasureConfig::default() };
 /// let mut cal = Caliper::strip(strip, cfg)?;
 /// let edges = cal.measure(&img.as_view()).expect("two edges");
 /// // Distances from `start` = (63, 4): the edges at x = 47.5 and x = 15.5.

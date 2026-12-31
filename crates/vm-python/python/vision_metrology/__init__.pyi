@@ -148,21 +148,36 @@ class FitConfig:
 
 @final
 class Contrast:
-    """Tagged `min_contrast` unit — construct with `raw` or `fraction_of_range`,
-    never a bare float."""
+    """An edge threshold and its unit: construct it with `raw`, `gray_levels` or
+    `fraction_of_range`. No parameter takes a plain float for it.
+
+    The calipers, the trackers and the ribbon caps compare it with the derivative of a
+    profile, the matcher with the Scharr gradient, which answers a step of height `h` with
+    `16 * h`. `gray_levels` and `fraction_of_range` mean the same contrast in `uint8`,
+    `uint16` and `float32` images."""
 
     @staticmethod
     def raw(value: float) -> Contrast:
-        """A raw gradient response in the units of `Edgel.strength`, which scales with the
-        pixel values."""
+        """A response in the operator's own unit, which scales with the pixel values: for the
+        matcher the unit of `Edgel.strength`."""
+    @staticmethod
+    def gray_levels(value: float) -> Contrast:
+        """Grey levels of an 8-bit image, 255 of which are the image's full scale: 255 for
+        `uint8`; for `uint16` the largest value of 8, 10, 12, 14 or 16 bits, the smallest that
+        holds every pixel; for `float32` 1 when no finite pixel exceeds 2 in magnitude, else
+        255. The full scale of `uint16` follows the brightest pixel: where that is not steady,
+        use `raw`."""
     @staticmethod
     def fraction_of_range(value: float) -> Contrast:
-        """A fraction of the response to a step from the image's smallest value to its
-        largest. Both are measured from the image, not taken from the dtype; when a
-        `ShapeModel` is taught, the image is its ROI. The same value suits `uint8`,
-        `uint16` and `float32` images of equal contrast."""
+        """A fraction of the difference between the image's largest and smallest finite value.
+        Both are measured from the image, not taken from the dtype; when a `ShapeModel` is
+        taught, the image is its ROI."""
     def resolve_for(self, img: ImageAny) -> float:
-        """This threshold as a raw response for `img`."""
+        """The Scharr response this threshold is for the matcher on `img`."""
+    def resolve_slope_for(self, img: ImageAny) -> float:
+        """The derivative response this threshold is for a caliper or a tracker on `img`, in
+        pixel values. To measure one `uint16` or `float32` image with many calls, pass
+        `Contrast.raw` of it."""
 
 @final
 class ShapeSearchTuning:
@@ -518,15 +533,15 @@ class Locate:
 class MeasureConfig:
     """How a caliper samples its profile and finds edges on it; `None` means the default.
 
-    `sigma` (1 px) smooths the profile, sampled every `step` (1 px). `threshold` (5) is
-    the weakest derivative response, in units of the pixel values per pixel. `polarity`
+    `sigma` (1 px) smooths the profile, sampled every `step` (1 px). `threshold`
+    (`Contrast.gray_levels(5)`) is the weakest derivative response per sample. `polarity`
     is "any" (default), "rising" or "falling" along the scan. `max_obliquity` (pi,
     off) is the largest angle in radians between the scan and the image gradient at an edge.
     `border_mode` is "clamp" (default), "reflect101" or "constant" with
     `border_constant`. `locate` defaults to `Locate.gradient_peak()`."""
 
     sigma: float
-    threshold: float
+    threshold: Contrast
     polarity: str
     select: str
     sequence: List[str]
@@ -541,7 +556,7 @@ class MeasureConfig:
     def __new__(
         cls,
         sigma: Optional[float] = None,
-        threshold: Optional[float] = None,
+        threshold: Optional[Contrast] = None,
         polarity: Optional[str] = None,
         select: Optional[str] = None,
         sequence: Optional[List[str]] = None,
@@ -579,7 +594,7 @@ class RibbonCaliper:
 
     max_offset: float
     half_width: float
-    threshold: float
+    threshold: Contrast
     locate: Locate
     max_obliquity: float
     sigma: float
@@ -593,7 +608,7 @@ class RibbonCaliper:
         cls,
         max_offset: Optional[float] = None,
         half_width: Optional[float] = None,
-        threshold: Optional[float] = None,
+        threshold: Optional[Contrast] = None,
         locate: Optional[Locate] = None,
         max_obliquity: Optional[float] = None,
         sigma: Optional[float] = None,
@@ -649,16 +664,16 @@ class RibbonCoupling:
     """The costs of a `RibbonTracker`'s coupled pairing: set `RibbonConfig.pairing` to one
     to choose both walls at every station together, as one exact path along the curve,
     with states for one visible wall and for absence. `saturation` and `absent_level`
-    are derivative responses in input units per px; the stiffnesses, `switch_cost` and
+    are derivative responses per px; the stiffnesses, `switch_cost` and
     `offset_prior` are dimensionless; the slopes are px per px of curve; `bin_px` and
     `margin_tol_px` are px; `margin_quantile` is in (0, 1].
 
-    Defaults: `saturation` 10, `absent_level` 4, `wall_stiffness` 0.2, `width_stiffness`
-    0.5, `max_wall_slope` 1, `max_width_slope` 0.5, `switch_cost` 2, `offset_prior` 0.1,
+    Defaults: `saturation` 10 and `absent_level` 4 grey levels (`Contrast.gray_levels`),
+    `wall_stiffness` 0.2, `width_stiffness` 0.5, `max_wall_slope` 1, `max_width_slope` 0.5, `switch_cost` 2, `offset_prior` 0.1,
     `bin_px` 0.5, `margin_tol_px` 5, `margin_quantile` 0.25."""
 
-    saturation: float
-    absent_level: float
+    saturation: Contrast
+    absent_level: Contrast
     wall_stiffness: float
     width_stiffness: float
     max_wall_slope: float
@@ -670,8 +685,8 @@ class RibbonCoupling:
     margin_quantile: float
     def __new__(
         cls,
-        saturation: Optional[float] = None,
-        absent_level: Optional[float] = None,
+        saturation: Optional[Contrast] = None,
+        absent_level: Optional[Contrast] = None,
         wall_stiffness: Optional[float] = None,
         width_stiffness: Optional[float] = None,
         max_wall_slope: Optional[float] = None,
@@ -707,16 +722,16 @@ class RibbonCapConfig:
     """How a ribbon's end is measured: set `RibbonConfig.ends` to one, or pass one to
     `RibbonCapper`. The rim is searched over rays from the middle of the chord between the
     walls' last points, out to `reach` half chords, for the edge from ribbon to background.
-    `sigma` is the derivative's scale in px; `saturation` the edge response, in input
-    units per px, at which evidence reaches half its full weight; `min_evidence` in
+    `sigma` is the derivative's scale in px; `saturation` the edge response
+    per px at which evidence reaches half its full weight; `min_evidence` in
     [0, 1) and `min_coverage` in (0, 1] decide when the rim is measured. `tuning` is a
     copy: assign a whole new value to change it.
 
-    Defaults: `sigma` 1, `saturation` 10, `reach` 2, `min_evidence` 0.3, `min_coverage`
+    Defaults: `sigma` 1, `saturation` `Contrast.gray_levels(10)`, `reach` 2, `min_evidence` 0.3, `min_coverage`
     0.5."""
 
     sigma: float
-    saturation: float
+    saturation: Contrast
     reach: float
     min_evidence: float
     min_coverage: float
@@ -724,7 +739,7 @@ class RibbonCapConfig:
     def __new__(
         cls,
         sigma: Optional[float] = None,
-        saturation: Optional[float] = None,
+        saturation: Optional[Contrast] = None,
         reach: Optional[float] = None,
         min_evidence: Optional[float] = None,
         min_coverage: Optional[float] = None,
@@ -2036,11 +2051,11 @@ class TrackedRibbon:
 class EdgeCaliper:
     """The strip caliper an `EdgeTracker` measures each station with. `derivative`
     is "derivative_of_gaussian", "smooth_then_central" or "continuous" (default); `border_mode` is "clamp",
-    "reflect101" or "constant"; `off_image` is "fill" or "reject". `half_width` defaults to
-    1 px; the other defaults are those of `MeasureConfig`."""
+    "reflect101" or "constant"; `off_image` is "fill" or "reject". `threshold` is a response
+    per px of scan at any `step`. `half_width` defaults to 1 px; the other defaults are those of `MeasureConfig`."""
 
     half_width: float
-    threshold: float
+    threshold: Contrast
     max_obliquity: float
     sigma: float
     step: float
@@ -2052,7 +2067,7 @@ class EdgeCaliper:
     def __new__(
         cls,
         half_width: Optional[float] = None,
-        threshold: Optional[float] = None,
+        threshold: Optional[Contrast] = None,
         max_obliquity: Optional[float] = None,
         sigma: Optional[float] = None,
         step: Optional[float] = None,
@@ -2083,17 +2098,18 @@ class EdgeExpectation:
 class EdgeCoupling:
     """The costs of an `EdgeTracker`'s coupled selection. `absent_level` is a
     derivative response per px; `max_slope` is px of offset per px of curve;
-    `bin_px` is the offset grid. Defaults: `absent_level` 4, `stiffness` 0.2, `max_slope`
+    `bin_px` is the offset grid. Defaults: `absent_level`
+    `Contrast.gray_levels(4)`, `stiffness` 0.2, `max_slope`
     1, `switch_cost` 2, `bin_px` 0.5."""
 
-    absent_level: float
+    absent_level: Contrast
     stiffness: float
     max_slope: float
     switch_cost: float
     bin_px: float
     def __new__(
         cls,
-        absent_level: Optional[float] = None,
+        absent_level: Optional[Contrast] = None,
         stiffness: Optional[float] = None,
         max_slope: Optional[float] = None,
         switch_cost: Optional[float] = None,
@@ -2137,13 +2153,14 @@ class EdgeTrackConfig:
     `coupling`'s costs) or "independent". `expected` defaults to an
     `EdgeExpectation` on the prior; `None` removes it, and with it what keeps a
     parallel edge from taking the curve. `spacing` defaults to 4 px, `max_offset` to
-    10 px and `saturation` to 10."""
+    10 px and `saturation`, the response per px at which an edge's score is half its ceiling,
+    to `Contrast.gray_levels(10)`."""
 
     polarity: str
     spacing: float
     max_offset: float
     caliper: EdgeCaliper
-    saturation: float
+    saturation: Contrast
     expected: Optional[EdgeExpectation]
     selection: str
     coupling: EdgeCoupling
@@ -2154,7 +2171,7 @@ class EdgeTrackConfig:
         spacing: Optional[float] = None,
         max_offset: Optional[float] = None,
         caliper: Optional[EdgeCaliper] = None,
-        saturation: Optional[float] = None,
+        saturation: Optional[Contrast] = None,
         expected: Optional[EdgeExpectation] = EdgeExpectation(),
         selection: Optional[str] = None,
         coupling: Optional[EdgeCoupling] = None,

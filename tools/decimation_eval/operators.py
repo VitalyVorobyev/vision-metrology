@@ -21,7 +21,7 @@ SEARCH = 12
 MOVE = (3, -2)       # whole pixels added to every shift
 
 
-THRESHOLD = 1.       # grey levels per pixel, below the weakest edge of `places` at every sigma
+THRESHOLD = vm.Contrast.raw(1.)  # grey levels per pixel, below the weakest edge of `places` at every sigma
 
 
 def config(**kw):

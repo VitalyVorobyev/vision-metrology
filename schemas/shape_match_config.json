@@ -151,7 +151,21 @@
             "raw"
           ],
           "additionalProperties": false,
-          "description": "Scharr response units on the input pixel scale (a unit step answers 16).\nNot negative."
+          "description": "Response in the tool's own unit, on the input pixel scale. Not negative."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "gray_levels": {
+              "type": "number",
+              "format": "float"
+            }
+          },
+          "required": [
+            "gray_levels"
+          ],
+          "additionalProperties": false,
+          "description": "Grey levels of an 8-bit image. Not negative."
         },
         {
           "type": "object",
@@ -165,10 +179,10 @@
             "fraction_of_range"
           ],
           "additionalProperties": false,
-          "description": "Fraction of the response to a step over the image's full dynamic range,\nin `[0, 1]`."
+          "description": "Fraction of the difference between the image's largest and smallest value,\nin `[0, 1]`."
         }
       ],
-      "description": "A floor on gradient magnitude, with its unit."
+      "description": "An edge threshold, with its unit. A caliper compares it with the derivative of its profile,\nthe shape matcher with the Scharr gradient, which answers a step of height `h` with `16 h`."
     }
   }
 }

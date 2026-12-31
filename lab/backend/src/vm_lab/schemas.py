@@ -212,6 +212,7 @@ class MeasureConfigIn(StrictIn):
     """Overrides for `vm.MeasureConfig`; unset fields fall back to library defaults."""
 
     sigma: float | None = None
+    # Grey levels of an 8-bit image, whatever the image's depth.
     threshold: float | None = None
     polarity: Literal["bright_to_dark", "dark_to_bright", "either"] | None = None
     max_obliquity_deg: float | None = None
@@ -753,6 +754,7 @@ class RibbonRequest(BaseModel):
     spacing: float = Field(default=4.0, gt=0.0)
     max_offset: float = Field(default=24.0, gt=0.0)
     half_width: float = Field(default=2.0, ge=0.0)
+    # As in `MeasureConfigIn`.
     threshold: float = Field(default=12.0, gt=0.0)
     coupled: bool = True
     passes: int = Field(default=3, ge=1, le=10)

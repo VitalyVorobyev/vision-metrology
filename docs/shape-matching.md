@@ -92,8 +92,8 @@ The single most effective knob is `ShapeModelConfig::min_contrast`, the gradient
 floor a reference-image edge must clear to enter the model. It is a
 `Contrast`, not a bare `f32`: `Contrast::Raw(v)` is `v` Scharr response units
 on the input pixel scale (the default), while `Contrast::FractionOfRange(f)` resolves to `f · 16 · (max − min)` of the
-image being processed, so the same `f` transfers between `u8`, `u16` and `f32`
-input unchanged. `ShapeSearchConfig::min_contrast`, which gates the *scene*
+image being processed and `Contrast::GrayLevels(v)` to `16 · v` grey levels of an 8-bit image, so the same number
+transfers between `u8`, `u16` and `f32` input. `ShapeSearchConfig::min_contrast`, which gates the *scene*
 instead of the model, is the same type but needs no such tuning: keep it low. Its
 default, `Raw(10.0)`, found the part at the right pose on 96% of the 342 images of a
 [study](evidence/contrast.md), with models taught at a suitable floor. Use a fraction of

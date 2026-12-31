@@ -162,7 +162,7 @@ available, and it separates less.
 | `polarity` | light | The ribbon is darker than its background |
 | `min_width`, `max_width` | 30, 80 px | Always: set the range that the part allows, with some room |
 | `track.max_offset` | 15 px | The prior can be further off than this. A wider reach also reaches more wrong lines |
-| `track.threshold`, `measure.threshold` | 5 | Faint walls are missed (lower), or texture is taken for walls (raise). It is in the image's intensity units |
+| `track.threshold`, `measure.threshold` | 5 grey levels | Faint walls are missed (lower), or texture is taken for walls (raise). It is a [`Contrast`](measure.md#measureconfig) |
 | `measure.max_obliquity` | 30°, in radians | The walls are [rough](#rough-or-faint-walls) |
 | `measure.max_offset` | 3 px | The ribbon wiggles more tightly than the curve follows, and stations are rejected with `Offset` |
 | `spacing` | 4 px | You need more or fewer stations. It does not change how stiff the curve is |
@@ -173,14 +173,14 @@ available, and it separates less.
 
 `track` holds the wide search of the tracking, `measure` the strict one of the final stage.
 
-**In Python, `cfg.measure.threshold = 3` changes nothing,** and gives no error: `track`, `measure` and
+**In Python, `cfg.measure.sigma = 2` changes nothing,** and gives no error: `track`, `measure` and
 `tuning` are copies. Change the copy and assign it back:
-`m = cfg.measure; m.threshold = 3; cfg.measure = m`. A new `RibbonCaliper()` has the tracking defaults, also
+`m = cfg.measure; m.sigma = 2; cfg.measure = m`. A new `RibbonCaliper()` has the tracking defaults, also
 when you use it for `measure`.
 
-**Scale the intensity settings with the image.** They are both thresholds, `saturation` and
-`absent_level` of [`RibbonCoupling`], and `saturation` of [`RibbonCapConfig`]. For a `u16` image that
-holds 8-bit data shifted up, multiply them by 256.
+**The intensity settings fit every pixel type.** Both thresholds, `saturation` and
+`absent_level` of [`RibbonCoupling`], and `saturation` of [`RibbonCapConfig`] are grey levels of an
+8-bit image by default, `Contrast::GrayLevels`.
 
 ### Rough or faint walls
 
@@ -234,7 +234,7 @@ use vision_metrology::{Error, ImageView};
 
 fn masked(
     img: &ImageView<'_, u8>,
-    mask: &ImageView<'_, u8>,
+    mask: ImageView<'_, u8>,
     prior: &Curve,
 ) -> Result<TrackedRibbon, Error> {
     let mut cfg = RibbonConfig {

@@ -1,8 +1,9 @@
 //! `find` — mirrors `lab/backend/src/vm_lab/routers/find.py`'s `run_find`.
 
 use vision_metrology::matching::{
-    Contrast, Refinement, ShapeMatch, ShapeMatcher, ShapeSearchConfig, ShapeSearchTuning,
+    Refinement, ShapeMatch, ShapeMatcher, ShapeSearchConfig, ShapeSearchTuning,
 };
+use vision_metrology::Contrast;
 use vm_primitives::{Image, Rect2f};
 
 use crate::error::{AppError, AppResult, not_found};

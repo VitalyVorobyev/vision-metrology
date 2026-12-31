@@ -271,7 +271,7 @@ export const App: React.FC = () => {
           JSON.stringify({
             half_width: calHalfWidth,
             sigma: calSigma,
-            threshold: calThreshold,
+            threshold: { gray_levels: calThreshold },
             polarity: calPolarity,
             derivative:
               calDeriv === "dog"

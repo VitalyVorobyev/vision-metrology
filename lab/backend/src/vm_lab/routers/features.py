@@ -526,12 +526,12 @@ async def features_ribbon(req: RibbonRequest) -> RibbonResponse:
         track_cal = vm.RibbonCaliper(
             max_offset=req.max_offset,
             half_width=req.half_width,
-            threshold=req.threshold,
+            threshold=vm.Contrast.gray_levels(req.threshold),
         )
         measure_cal = vm.RibbonCaliper(
             max_offset=min(req.max_offset, 10.0),
             half_width=req.half_width,
-            threshold=req.threshold,
+            threshold=vm.Contrast.gray_levels(req.threshold),
         )
         cfg = vm.RibbonConfig(
             polarity=req.polarity,

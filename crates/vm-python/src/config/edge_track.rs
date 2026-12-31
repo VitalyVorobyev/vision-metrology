@@ -18,6 +18,7 @@ use vision_metrology::measure::{
     PolaritySelect as NativePolaritySelect,
 };
 
+use super::Contrast;
 use super::measure::{DERIVATIVES, OFF_IMAGES, Profile, profile_names};
 use super::{BORDER_MODES, check_name, not_one_of};
 
@@ -29,7 +30,7 @@ const LOSSES: &[&str] = &["none", "huber", "tukey"];
 /// `vision_metrology::measure::EdgeCaliper`.
 ///
 /// `half_width` is the strip's half-width along the curve, px; `threshold` the minimum
-/// `|derivative response|` for an edge, in input units per px of scan at any `step`; `max_obliquity` the
+/// `|derivative response|` for an edge, in pixel values per px of scan at any `step`; `max_obliquity` the
 /// largest angle in radians between the strip and the gradient at an edge. `sigma` and `step` are
 /// px; `border_mode` is "clamp", "reflect101" or "constant"; `derivative` is "derivative_of_gaussian",
 /// "smooth_then_central" or "continuous" (the default); `off_image` is "fill" or "reject".
@@ -37,7 +38,7 @@ const LOSSES: &[&str] = &["none", "huber", "tukey"];
 #[derive(Debug, Clone)]
 pub struct EdgeCaliper {
     pub half_width: f32,
-    pub threshold: f32,
+    pub threshold: Contrast,
     pub max_obliquity: f32,
     pub sigma: f32,
     pub step: f32,
@@ -59,7 +60,7 @@ impl EdgeCaliper {
     ))]
     pub fn new(
         half_width: Option<f32>,
-        threshold: Option<f32>,
+        threshold: Option<Contrast>,
         max_obliquity: Option<f32>,
         sigma: Option<f32>,
         step: Option<f32>,
@@ -81,7 +82,7 @@ impl EdgeCaliper {
         let d = Self::from_native(&NativeEdgeCaliper::default());
         Ok(Self {
             half_width: half_width.unwrap_or(d.half_width),
-            threshold: threshold.unwrap_or(d.threshold),
+            threshold: threshold.unwrap_or(d.threshold.into()),
             max_obliquity: max_obliquity.unwrap_or(d.max_obliquity),
             sigma: sigma.unwrap_or(d.sigma),
             step: step.unwrap_or(d.step),
@@ -117,7 +118,7 @@ impl EdgeCaliper {
             profile_names(&c.profile);
         Self {
             half_width: c.half_width,
-            threshold: c.threshold,
+            threshold: c.threshold.into(),
             max_obliquity: c.max_obliquity,
             sigma: c.profile.sigma,
             step: c.profile.step,
@@ -132,7 +133,7 @@ impl EdgeCaliper {
     fn to_native(&self) -> PyResult<NativeEdgeCaliper> {
         Ok(NativeEdgeCaliper {
             half_width: self.half_width,
-            threshold: self.threshold,
+            threshold: self.threshold.into(),
             max_obliquity: self.max_obliquity,
             profile: Profile {
                 sigma: self.sigma,
@@ -185,13 +186,13 @@ class_repr!(EdgeExpectation(offset, width, weight));
 /// The costs of an `EdgeTracker`'s coupled selection — mirrors
 /// `vision_metrology::measure::EdgeCoupling`.
 ///
-/// `absent_level` is a derivative response in input units per px: an edge weaker than it
+/// `absent_level` is a derivative response in pixel values per px: an edge weaker than it
 /// loses to absence. `stiffness` and `switch_cost` are dimensionless; `max_slope` is px
 /// of offset per px of curve; `bin_px` is the offset grid, px.
 #[pyclass(get_all, set_all, from_py_object)]
 #[derive(Debug, Clone, Copy)]
 pub struct EdgeCoupling {
-    pub absent_level: f32,
+    pub absent_level: Contrast,
     pub stiffness: f32,
     pub max_slope: f32,
     pub switch_cost: f32,
@@ -205,7 +206,7 @@ impl EdgeCoupling {
         absent_level=None, stiffness=None, max_slope=None, switch_cost=None, bin_px=None
     ))]
     pub fn new(
-        absent_level: Option<f32>,
+        absent_level: Option<Contrast>,
         stiffness: Option<f32>,
         max_slope: Option<f32>,
         switch_cost: Option<f32>,
@@ -213,7 +214,7 @@ impl EdgeCoupling {
     ) -> Self {
         let d = NativeEdgeCoupling::default();
         Self {
-            absent_level: absent_level.unwrap_or(d.absent_level),
+            absent_level: absent_level.unwrap_or(d.absent_level.into()),
             stiffness: stiffness.unwrap_or(d.stiffness),
             max_slope: max_slope.unwrap_or(d.max_slope),
             switch_cost: switch_cost.unwrap_or(d.switch_cost),
@@ -365,7 +366,7 @@ impl EdgeTrackTuning {
 /// With "any" on a thin bar or a line, which of its two walls is followed is arbitrary.
 /// `spacing` is the station spacing along the prior and `max_offset` the search
 /// half-width along the normal, both px. `saturation` is the derivative response, in
-/// input units per px, at which an edge's score is half its ceiling. `expected` is an
+/// pixel values per px, at which an edge's score is half its ceiling. `expected` is an
 /// `EdgeExpectation`, by default one on the prior; `None` removes it, and with it what
 /// keeps a parallel edge from taking the curve. `selection` is "coupled" (default), which chooses all
 /// stations together with `coupling`'s costs, or "independent", each station's best
@@ -377,7 +378,7 @@ pub struct EdgeTrackConfig {
     pub spacing: f32,
     pub max_offset: f32,
     pub caliper: EdgeCaliper,
-    pub saturation: f32,
+    pub saturation: Contrast,
     pub expected: Option<EdgeExpectation>,
     pub selection: String,
     pub coupling: EdgeCoupling,
@@ -398,7 +399,7 @@ impl EdgeTrackConfig {
         spacing: Option<f32>,
         max_offset: Option<f32>,
         caliper: Option<EdgeCaliper>,
-        saturation: Option<f32>,
+        saturation: Option<Contrast>,
         expected: Option<EdgeExpectation>,
         selection: Option<String>,
         coupling: Option<EdgeCoupling>,
@@ -414,7 +415,7 @@ impl EdgeTrackConfig {
             spacing: spacing.unwrap_or(d.spacing),
             max_offset: max_offset.unwrap_or(d.max_offset),
             caliper: caliper.unwrap_or(d.caliper),
-            saturation: saturation.unwrap_or(d.saturation),
+            saturation: saturation.unwrap_or(d.saturation.into()),
             expected,
             selection: selection.unwrap_or(d.selection),
             coupling: coupling.unwrap_or(d.coupling),
@@ -441,7 +442,7 @@ impl EdgeTrackConfig {
             spacing: n.spacing,
             max_offset: n.max_offset,
             caliper: EdgeCaliper::from_native(&n.caliper),
-            saturation: n.saturation,
+            saturation: n.saturation.into(),
             expected: n.expected.map(|_| EdgeExpectation::new(None, None, None)),
             selection: "coupled".into(),
             coupling: EdgeCoupling::new(None, None, None, None, None),
@@ -462,7 +463,7 @@ impl EdgeTrackConfig {
         let selection = match self.selection.as_str() {
             "independent" => NativeEdgeSelection::Independent,
             "coupled" => NativeEdgeSelection::Coupled(NativeEdgeCoupling {
-                absent_level: c.absent_level,
+                absent_level: c.absent_level.into(),
                 stiffness: c.stiffness,
                 max_slope: c.max_slope,
                 switch_cost: c.switch_cost,
@@ -475,7 +476,7 @@ impl EdgeTrackConfig {
             spacing: self.spacing,
             max_offset: self.max_offset,
             caliper: self.caliper.to_native()?,
-            saturation: self.saturation,
+            saturation: self.saturation.into(),
             expected: self.expected.map(|e| NativeEdgeExpectation {
                 offset: e.offset,
                 width: e.width,

@@ -121,9 +121,10 @@ Each Rust config is a Python class with keyword arguments, for example
   matches. Omit `max_matches` to default to one, or pass a positive integer to set a cap.
 - **Search effort is nested.** `ShapeSearchConfig.tuning` (`ShapeSearchTuning`) holds
   `greediness`, `max_candidates` and the other rarely touched fields.
-- **Contrast thresholds carry their unit.** Use `vm.Contrast.raw(v)` (Scharr response on
-  the input pixel scale) or `vm.Contrast.fraction_of_range(f)` (transfers between `uint8`
-  and `uint16`).
+- **Contrast thresholds carry their unit.** `vm.Contrast.gray_levels(v)` (grey levels
+  of an 8-bit image) and `vm.Contrast.fraction_of_range(f)` mean the same contrast in `uint8`,
+  `uint16` and `float32` images; `vm.Contrast.raw(v)` is the operator's own response on the
+  input pixel scale. A plain number is refused.
 - **Hysteresis is a pair of optionals.** With `Edge2DConfig.low_thresh` and `high_thresh`
   both `None` (the default), the thresholds are chosen from each frame. Setting either one
   fixes both, and the one left at `None` is `0.0`.

@@ -107,12 +107,14 @@ _POLARITY = {"bright_to_dark": "falling", "dark_to_bright": "rising", "either": 
 def _measure_config(obj: MeasureObjectIn) -> vm.MeasureConfig:
     # `select="strongest"` matches `MetrologyObject::new`'s Rust default (model.rs): a
     # caliper on a nominal edge reports that edge, not every edge it crosses.
+    # The lab's requests hold grey levels and degrees.
+    threshold, obliquity = obj.measure.threshold, obj.measure.max_obliquity_deg
     return vm.MeasureConfig(
         sigma=obj.measure.sigma,
-        threshold=obj.measure.threshold,
+        threshold=None if threshold is None else vm.Contrast.gray_levels(threshold),
         polarity=_POLARITY[obj.measure.polarity],
         select="strongest",
-        max_obliquity_deg=obj.measure.max_obliquity_deg,
+        max_obliquity=None if obliquity is None else math.radians(obliquity),
     )
 
 

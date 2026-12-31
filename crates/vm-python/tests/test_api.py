@@ -176,7 +176,8 @@ def other_values(value):
         str: lambda: [n for n in NAMES if n != value],
         tuple: lambda: [tuple(v + 1 if isinstance(v, int) else v + 0.123456789 for v in value)],
         list: lambda: [["rising", "either"]],
-        vm.Contrast: lambda: [vm.Contrast.fraction_of_range(0.123456789)],
+        vm.Contrast: lambda: [make(0.123456789) for make in (
+            vm.Contrast.raw, vm.Contrast.gray_levels, vm.Contrast.fraction_of_range)],
         vm.Refine: lambda: [vm.Refine.lucas_kanade(7), vm.Refine.none()],
         vm.Locate: lambda: [vm.Locate.midpoint_crossing(5, 0.123456789),
                             vm.Locate.gradient_peak("centroid", 4)],
@@ -355,10 +356,11 @@ UNCHECKED = """RibbonCaliper.border_constant RibbonCaliper.kernel_radius_px Ribb
     LsdConfig.downscale_levels
     MeasureConfig.border_constant MeasureConfig.kernel_radius_px MeasureConfig.locate
     MeasureConfig.sequence MomentScaleConfig.min_area PieceConfig.min_points RigPoseConfig.anchor
-    ShapeModelConfig.max_points ShapeModelConfig.min_contrast
-    ShapeModelConfig.min_points_per_level ShapeSearchConfig.min_contrast
+    ShapeModelConfig.max_points
+    ShapeModelConfig.min_points_per_level
     ShapeSearchTuning.last_level ShapeSearchTuning.max_candidates""".split()
-BAD_VALUES = [NAN, -1.0, 0.0, INF, -1, 0, "zz", (NAN, 1.0), (1.0, -1.0), (NAN,) * 4, (-5, -5)]
+BAD_VALUES = [NAN, -1.0, 0.0, INF, -1, 0, "zz", (NAN, 1.0), (1.0, -1.0), (NAN,) * 4, (-5, -5),
+              vm.Contrast.raw(NAN), vm.Contrast.gray_levels(-1.0)]
 
 
 def refusals(name, field):

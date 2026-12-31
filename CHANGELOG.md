@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to its principal point, and says which one. `PlaneGrid::covering` finds the grid,
   `Plane3::reference_from_plane` is the pose of a plane's own frame, and `corr::masked_zncc` says how well two views agree.
   Also in Python.
+- **Python: every mask may be a `bool` array**, such as `image > 100`, beside `uint8`. This includes the inputs of the
+  binary morphology and of `label_components`.
 - **`Measured::with_allowance`** adds in quadrature, before `Tolerance::check`, what the standard deviation does not
   hold. Also in Python.
 - The [performance guide](docs/performance.md) starts with [what is proven](docs/performance.md#what-is-proven), task by task, and the accuracy
@@ -42,6 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **One setting finds the same edges in 8 bits, 16 bits and 0 to 1.** `Contrast` has a third unit, `GrayLevels`, and the
+  calipers, the trackers and the ribbon caps take a `Contrast` for their thresholds. The defaults are grey levels of an 8-bit
+  image, so a float image of 0 to 1 no longer measures nothing. `Contrast::resolve_slope_for` gives the number for one image.
 - **The tracker of long, narrow shapes says "ribbon" everywhere**: `measure::RibbonTracker` and all types beside
   it, in Rust, Python, the lab and the tools. A ribbon is any shape with a centreline and a width. Results are the same
   to the bit. The old names are gone: see [Migration](#migration).
@@ -129,6 +134,10 @@ Rows in bold run without an error and give other results.
 | Angles in degrees: `max_obliquity_deg` of `MeasureConfig`, `EdgeCaliper` and `RibbonCaliper`, `CorrTemplateTuning::coarse_angle_step_deg` and `min_angle_step_deg`, `LaserProfileConfig::min_incidence_deg`, also in Python | Radians: `max_obliquity`, `coarse_angle_step`, `min_angle_step`, `min_incidence`. Python takes the last three by name only | the compiler; `TypeError` or `AttributeError` in Python. Values above π are refused |
 | npm: `max_obliquity_deg`, `corner_angle_deg` and `angle_range_deg` in the configurations | `max_obliquity`, `corner_angle`, `angle_range`, in radians | the error "unknown field" |
 | **npm: `angle_deg` of a match, `start_angle_deg` and `sweep_angle_deg` of an arc** | **`angle`, `start_angle`, `sweep_angle`, in radians** | **`undefined` in JavaScript; the compiler in TypeScript only with types of your own** |
+| `matching::Contrast` | `vision_metrology::Contrast`. In the prelude as before | the compiler |
+| A number for `threshold` of `MeasureConfig`, `EdgeCaliper` and `RibbonCaliper`, `saturation` of `EdgeTrackConfig`, `RibbonCoupling` and `RibbonCapConfig`, and `absent_level` of `EdgeCoupling` and `RibbonCoupling` | `Contrast::GrayLevels(v)` for a number chosen on 8-bit images, `Contrast::Raw(v)` for any other | the compiler; `TypeError` in Python |
+| **The defaults of those settings were 5, 10 and 4 in the values of any image** | **The same grey levels of an 8-bit image, scaled for `u16` and `f32`. An image of 0 to 1 is measured, where it had no edges. In a `u16` image of more than 8 bits, weak edges that passed are gone: set `Contrast::Raw(5.0)` to keep them. 8-bit images measure the same** | **nothing** |
+| npm: `threshold` of the caliper as a number | `{ gray_levels: 5 }`, `{ raw: 5 }` or `{ fraction_of_range: 0.02 }` | the error at the call |
 | An optional mask, or the dark image of `ShadingCorrection::from_flat`, as `Option<&ImageView<..>>` | By value, `Option<ImageView<..>>`: `Some(mask.as_view())` | the compiler |
 | `segment::grow_regions`, `RegionGrowConfig`; in Python also `Segmenter.grow_regions`; in the lab the mode `region_grow` | `watershed` on the gradient magnitude, with one marker for each region | the compiler; `AttributeError` in Python; 422 from the lab |
 | The feature `segment` turned on `contour` | Name `contour` too, if you build without the default features | the compiler |

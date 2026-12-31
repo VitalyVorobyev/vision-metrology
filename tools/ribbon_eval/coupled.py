@@ -188,7 +188,7 @@ def sample(img: np.ndarray, prior: np.ndarray, cfg: CoupledConfig) -> Profiles:
         sigma=cfg.sigma,
         # The caliper's response is a difference per profile sample, so its threshold
         # and amplitudes scale with the step; here both are per px.
-        threshold=cfg.threshold * cfg.step,
+        threshold=vm.Contrast.raw(cfg.threshold * cfg.step),
         polarity="any",
         select="all",
         step=cfg.step,

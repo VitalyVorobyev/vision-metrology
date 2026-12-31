@@ -2,7 +2,8 @@
 //! mirrors `lab/backend/src/vm_lab/routers/models.py`, plus the geometry and
 //! crop commands a UI needs to *show* what was taught.
 
-use vision_metrology::matching::{Contrast, ShapeModelBuilder, ShapeModelConfig, ShapeModelTuning};
+use vision_metrology::matching::{ShapeModelBuilder, ShapeModelConfig, ShapeModelTuning};
+use vision_metrology::Contrast;
 use vision_metrology::warp::Interp;
 use vm_primitives::{BorderMode, Image, Point2f};
 

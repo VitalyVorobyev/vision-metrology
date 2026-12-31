@@ -288,6 +288,9 @@ def model_data(model):
 
 # Images ----------------------------------------------------------------------
 
+case("Contrast.resolve_slope_for",
+     lambda img: vm.Contrast.fraction_of_range(0.1).resolve_slope_for(img),
+     permutation_invariant=True, img=noise())
 case("Contrast.resolve_for", lambda img: vm.Contrast.fraction_of_range(0.1).resolve_for(img),
      permutation_invariant=True, img=noise())
 case("detect_edges", lambda img: vm.detect_edges(img), img=bracket())

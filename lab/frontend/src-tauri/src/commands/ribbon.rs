@@ -4,6 +4,7 @@ use std::num::NonZeroUsize;
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
+use vision_metrology::Contrast;
 use vision_metrology::curve::Curve;
 use vision_metrology::measure::{
     RibbonCaliper, RibbonConfig, RibbonCoupling, RibbonPairing, RibbonPolarity, RibbonTracker,
@@ -122,13 +123,13 @@ pub fn features_ribbon(state: &AppState, req: RibbonRequest) -> AppResult<Ribbon
     let track = RibbonCaliper {
         max_offset: req.max_offset,
         half_width: req.half_width,
-        threshold: req.threshold,
+        threshold: Contrast::GrayLevels(req.threshold),
         ..RibbonCaliper::default()
     };
     let measure = RibbonCaliper {
         max_offset: req.max_offset.min(10.0),
         half_width: req.half_width,
-        threshold: req.threshold,
+        threshold: Contrast::GrayLevels(req.threshold),
         ..RibbonCaliper::default()
     };
     let tuning = RibbonTuning {

@@ -6,11 +6,12 @@ use std::num::NonZeroUsize;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use vision_metrology::matching::{
-    Contrast, Polarity, Refinement, ShapeMatcher, ShapeModelBuilder, ShapeModelConfig,
-    ShapeModelTuning, ShapeSearchConfig, ShapeSearchTuning,
+    Polarity, Refinement, ShapeMatcher, ShapeModelBuilder, ShapeModelConfig, ShapeModelTuning,
+    ShapeSearchConfig, ShapeSearchTuning,
 };
 use vision_metrology::{ImageView, Rect2f};
 
+use crate::contrast::ContrastDoc;
 use crate::{image_view, in_range, parse_config, to_json};
 
 /// Which reversals of edge contrast still count as the object.
@@ -42,47 +43,6 @@ impl From<PolarityDoc> for Polarity {
             PolarityDoc::Match => Self::Match,
             PolarityDoc::IgnoreGlobal => Self::IgnoreGlobal,
             PolarityDoc::IgnoreLocal => Self::IgnoreLocal,
-        }
-    }
-}
-
-/// A floor on gradient magnitude, with its unit.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum ContrastDoc {
-    /// Scharr response units on the input pixel scale (a unit step answers 16).
-    /// Not negative.
-    Raw(f32),
-    /// Fraction of the response to a step over the image's full dynamic range,
-    /// in `[0, 1]`.
-    FractionOfRange(f32),
-}
-
-impl From<Contrast> for ContrastDoc {
-    fn from(c: Contrast) -> Self {
-        match c {
-            Contrast::Raw(v) => Self::Raw(v),
-            Contrast::FractionOfRange(f) => Self::FractionOfRange(f),
-            // `Contrast` is non-exhaustive; the defaults are the variants above.
-            _ => Self::Raw(0.0),
-        }
-    }
-}
-
-impl From<ContrastDoc> for Contrast {
-    fn from(c: ContrastDoc) -> Self {
-        match c {
-            ContrastDoc::Raw(v) => Self::Raw(v),
-            ContrastDoc::FractionOfRange(f) => Self::FractionOfRange(f),
-        }
-    }
-}
-
-impl ContrastDoc {
-    fn validate(self, name: &str) -> Result<(), String> {
-        match self {
-            Self::Raw(v) => in_range(name, v, 0.0, 1.0e7),
-            Self::FractionOfRange(f) => in_range(name, f, 0.0, 1.0),
         }
     }
 }

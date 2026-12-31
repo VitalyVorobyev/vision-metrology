@@ -11,6 +11,7 @@ use vision_metrology::measure::{
 };
 use vision_metrology::{EdgePolarity, ImageView, Point2f};
 
+use crate::contrast::ContrastDoc;
 use crate::{image_view, in_range, parse_config, to_json};
 
 /// Which intensity transitions, along the scan, count as edges.
@@ -63,9 +64,8 @@ pub struct CaliperConfig {
     /// Gaussian smoothing of the profile, pixels, `[0.1, 20]`.
     #[schemars(range(min = 0.1, max = 20.0))]
     pub sigma: f32,
-    /// Smallest derivative response reported as an edge, grey levels per pixel.
-    #[schemars(range(min = 0.0))]
-    pub threshold: f32,
+    /// Smallest derivative response per pixel reported as an edge.
+    pub threshold: ContrastDoc,
     /// Edge direction to keep. Pairs ignore it.
     pub polarity: CaliperPolarity,
     /// Edges to report. Pairs ignore it.
@@ -85,7 +85,7 @@ impl Default for CaliperConfig {
             // The library has no default caliper width.
             half_width: 8.0,
             sigma: d.profile.sigma,
-            threshold: d.threshold,
+            threshold: d.threshold.into(),
             polarity: match d.polarity {
                 PolaritySelect::Rising => CaliperPolarity::Rising,
                 PolaritySelect::Falling => CaliperPolarity::Falling,
@@ -113,7 +113,7 @@ impl CaliperConfig {
     fn validate(&self) -> Result<(), String> {
         in_range("half_width", self.half_width, 0.0, 500.0)?;
         in_range("sigma", self.sigma, 0.1, 20.0)?;
-        in_range("threshold", self.threshold, 0.0, 1.0e7)?;
+        self.threshold.validate("threshold")?;
         in_range("max_obliquity", self.max_obliquity, 0.0, PI)?;
         if let CaliperDerivative::SmoothThenCentral { radius_px } = self.derivative {
             in_range("derivative.radius_px", radius_px, 0.0, 100.0)?;
@@ -125,7 +125,7 @@ impl CaliperConfig {
     fn measure_config(&self) -> MeasureConfig {
         let d = MeasureConfig::default();
         MeasureConfig {
-            threshold: self.threshold,
+            threshold: self.threshold.into(),
             polarity: match self.polarity {
                 CaliperPolarity::Any => PolaritySelect::Any,
                 CaliperPolarity::Rising => PolaritySelect::Rising,

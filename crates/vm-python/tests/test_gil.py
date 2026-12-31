@@ -224,11 +224,11 @@ def on_two_images(name):
     return dict(call=call, arrays=[a, b])
 
 
-@gil("Contrast.resolve_for")
-def resolve_for(_):
+@gil("Contrast.resolve_for", "Contrast.resolve_slope_for")
+def resolve_for(name):
     img = u8_noise()
-    contrast = vm.Contrast.fraction_of_range(0.1)
-    return dict(call=lambda: contrast.resolve_for(img), arrays=[img])
+    resolve = getattr(vm.Contrast.fraction_of_range(0.1), name.split(".")[1])
+    return dict(call=lambda: resolve(img), arrays=[img])
 
 
 @gil("Edge2DDetector.detect", "LsdDetector.detect")

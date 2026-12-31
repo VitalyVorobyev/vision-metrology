@@ -11,20 +11,17 @@
 //!   `Auto`; setting either selects `Manual`, and a threshold left at `None`
 //!   defaults to `0.0`. This keeps `Edge2DConfig()` a flat kwarg bag instead of
 //!   introducing a second small type for a single either/or choice.
-//! - **`Contrast`.** `matching::Contrast::{Raw, FractionOfRange}` *is* exposed
-//!   as its own small tagged pyclass — `Contrast.raw(v)` /
-//!   `Contrast.fraction_of_range(f)` — rather than collapsed onto a bare
-//!   `float`. Unlike `Hysteresis`, a bare float would have to silently pick
-//!   one variant, and picking the wrong one changes behaviour by up to 257x
-//!   between `uint8` and `uint16` images (see [`Contrast`]'s own docs, and
-//!   `matching::Contrast` in Rust). `min_contrast` parameters default to
-//!   `Contrast.raw(...)` at the value the native `Default` uses.
+//! - **`Contrast`.** `vision_metrology::Contrast` is its own small pyclass,
+//!   `Contrast.gray_levels(v)` and so on, rather than a bare `float`, which would have to
+//!   pick one unit silently: a wrong one is off by up to 257x between `uint8` and `uint16`
+//!   images.
 //! - **Nested tuning.** `ShapeSearchConfig.tuning: ShapeSearchTuning` mirrors
 //!   the Rust split one-to-one: the top-level fields say *what* is being
 //!   searched for, `tuning`'s six fields say *how hard* the search works.
 
 use crate::error::ConfigError;
 
+mod contrast;
 mod corr;
 mod edge;
 mod edge_track;
@@ -38,6 +35,7 @@ mod ribbon_cap;
 mod ribbon_coupling;
 mod scale;
 
+pub use contrast::Contrast;
 pub use corr::{
     CorrConfig, CorrSearchTuning, CorrTemplateConfig, CorrTemplateTuning, DisplacementConfig,
     Refine,
@@ -48,7 +46,7 @@ pub use edge_track::{
 };
 pub use fit::FitConfig;
 pub use lsd::LsdConfig;
-pub use matching::{Contrast, ShapeModelConfig, ShapeSearchConfig, ShapeSearchTuning};
+pub use matching::{ShapeModelConfig, ShapeSearchConfig, ShapeSearchTuning};
 pub use measure::{Locate, MeasureConfig};
 pub use profile::PieceConfig;
 pub use ribbon::{RibbonCaliper, RibbonConfig, RibbonTuning};
