@@ -63,6 +63,13 @@ these pixels, scattered dead pixels would leave little evidence. With 1% of dead
 [error](evidence/reduced-photographs.md#masked-registration-before-and-after) hardly grows, with 10%
 it doubles.
 
+**With 15% or more dead pixels small images return `InsufficientSupport`**, because hardly any pixel has a whole valid
+neighbourhood: at 20% nearly all images of 96 px do. The better remedy is to fill each dead pixel with
+the mean of its valid neighbours in the 3×3 block, and to leave it out of the mask. On drawn textures that registered every image with
+up to 30% of dead pixels, to 0.01 px in the median. Where they have to stay excluded, `min_support` of 100 in place of 400 accepts all
+at 20%, to 0.02 to 0.05 px. At 30% it does not help
+([numbers](evidence/registration.md#many-dead-pixels)). Neither is for large areas that are not valid.
+
 Each refinement freezes its observations at the start: the valid previous pixels whose
 current-image taps stay valid for every shift within ±½ px of the seed, and how each is read. The
 set is re-frozen only if the shift leaves that window, so taps entering or leaving validity cannot
@@ -98,6 +105,14 @@ of both images and the residual variance. It is large in a direction in which th
 nothing but noise, so compare it with a limit of your own: `Accepted` does not. It does not include model bias, mask errors, repeated
 patterns or accumulated sequence drift, and is not a manufacturing tolerance.
 
+The covariance is that of the noise alone. Two cases make it too small:
+- **Images with hardly any noise:** only the bias of interpolation is left, and the covariance is near zero.
+- **Scattered dead pixels:** with 5% of them the errors are 1.1 to 1.7 times the stated deviation, and 3 times on fine texture, because
+  the pixels beside them are read with linear interpolation.
+
+**Smooth 8-bit images without noise are off by up to 0.036 px** (blur of σ 3 px, contrast with a standard deviation of 20 grey levels), because
+rounding to whole grey levels removes the detail between them. With 16 bits or `f32` it is 0.0001 px.
+
 The regional check refines four image quadrants where sufficient two-dimensional
 texture exists; `regions` reports how many succeeded. With at least two, every pair of
 regional shifts is compared by a covariance-normalized test,
@@ -122,7 +137,12 @@ noise and on HPatches development self-pairs, and real strips' quadrants disagre
 more than noise, so the default tolerates more (0.1 px). A smaller floor rejects more model error at the
 cost of coverage; an observable
 rotation of a 320×97 strip is rejected at either. [performance.md](performance.md) has
-the numbers for both. Acceptance with an unavailable regional check does not certify a
+the numbers for both.
+
+**The regional check may refuse pairs that version 0.5.0 accepted, and the order of the two images matters.** On four private sequences 470 of 1428
+pairs are accepted, and were 553. In the worst of them one quadrant really moves differently, and the
+pull towards half pixels hid it. With the two images exchanged 593 are accepted, because the slopes come from the other image
+([evidence](evidence/registration.md#real-data-masked-translation)). Acceptance with an unavailable regional check does not certify a
 translation-only scene, and there is no estimate of rotation or deformation in this
 operator.
 

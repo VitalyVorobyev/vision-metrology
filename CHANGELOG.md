@@ -57,9 +57,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     0.010–0.079 to 0.005 px on images of the eye. 84% and 77% of the tries are accepted, and were 59–70% and 53–74%. None is
     more than 0.5 px off, where 543 were on images of the eye at a noise of 3.
   - **Shifts move** by 0.01 to 0.06 px in the median, and 95% of them by less than 0.16 px, on private camera strips. Fewer of those pairs are accepted, 470 in place of
-    553 of 1428, and on one sequence 13 in place of 63: the regional check sees more departure from a translation. Forward and backward shifts
+    553 of 1428, and on one sequence 13 in place of 63: the regional check sees departures from a translation that the pull hid.
+    With the two images exchanged 593 are accepted, and were 528. Forward and backward shifts
     agree within 0.10 px in 95% of them, 0.19 before.
   - **The covariance is honest where the images hold only noise in one direction.** It was small there, and is now large.
+  - **With 15% or more scattered dead pixels small images are refused** as `InsufficientSupport`: a slope needs a valid 3×3 block.
+    At 20%, 0 to 13 of 100 pairs of 96 px are accepted, and 83 to 91 of 160 px, where all were.
+    [Fill single dead pixels, or lower `min_support`](docs/registration.md#search-and-refinement).
   - The outer pixels hold less evidence, one more ring of the current image, and `support` is smaller. With 10% of the pixels masked
     at random the shift on parts can be a little worse than before, 0.019 px in place of 0.013.
   - **Where a background is clipped to 0 or 255**, shifts of drawn scenes are off by 0.07 px (rms), 0.18 before.
@@ -133,6 +137,8 @@ Rows in bold run without an error and give other results.
 | Lab: the sample image `sample_bead_ribbon.png` | `sample_ribbon.png`. Loading the samples again adds it beside the old one | the list of images |
 | `corr::SimilarityEstimator` and the feature `corr-experimental`, `vision_metrology.experimental` in Python | `TranslationEstimator`, or `ShapeMatcher` for a part that turns | the compiler, in Python the import |
 | **`TranslationEstimator`: shifts up to 0.15 px towards half pixels under noise, and small covariances where only noise fixes the shift** | **No pull, and large covariances there. A limit on `covariance` may refuse more** | **nothing** |
+| `TranslationEstimator` accepted pairs with 15 to 30% of scattered dead pixels | `InsufficientSupport` on small images. Fill single dead pixels from their neighbours and leave them out of the mask, or set `min_support` to 100, which helps up to 20% | the status |
+| `TranslationEstimator` accepted pairs whose quadrants move differently, because the pull towards half pixels hid it | `ModelMismatch`, and another set of pairs is accepted when the images are exchanged. If such pairs have to pass, raise `RegionCheck::bias_floor_px` to the disagreement that you allow | the status |
 | **`InspectConfig::min_images` was 3 by default** | **10. Pixels learned from 3 to 9 images are no longer judged, and `judged` is smaller. Add good images, or set `min_images: 3`** | **nothing** |
 | `SurfaceInspector::new` accepted a reference of 3 to 9 images with the default settings | `InsufficientData`, in Python `ValueError`. Add good images, or set `min_images` | the error, at run time |
 | **`Histogram::percentile` and `stretch_contrast` could take a neighbouring value for a percentage such as 99.9, too high or too low** | **The value at the exact rank. Percentages that `f32` holds exactly, such as 1, 50 and 99, give the same as before** | **nothing** |

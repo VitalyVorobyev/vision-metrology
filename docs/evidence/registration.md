@@ -30,6 +30,35 @@ with stripes only, the estimator of 0.5.0 accepted 2761 shifts that were more th
 0.15 px. The noise of the current image looked like texture to its own slopes. Now there are 8.
 Such shifts are still `Accepted`, with a large covariance.
 
+## Many dead pixels
+
+Drawn textures of contrast 25 grey levels with a noise of 3, blur of σ 1.5 px, shifts within ±3 px, 100 pairs per
+number. The dead pixels are scattered at random and masked, at the same places in both images or at other places in each: the two
+numbers of a cell. Errors are distances in px, of the accepted pairs.
+
+| Dead | Size, px | 0.5.0: accepted % | Now | `min_support` 100 | Filled, no mask |
+|---:|---:|---|---|---|---|
+| 10% | 96 | 100 / 81 | 100 / 81 | – | 100 / 100 |
+| 15% | 96 | 100 / 100 | 89 / 89 | 100 / 100 | 100 / 100 |
+| 20% | 96 | 100 / 100 | 13 / 0 | 100 / 100 | 100 / 100 |
+| 20% | 128 | 100 / 100 | 47 / 0 | 100 / 100 | 100 / 100 |
+| 20% | 160 | 100 / 100 | 91 / 83 | 100 / 100 | 100 / 100 |
+| 30% | 96 | 3 / 0 | 0 / 0 | 10 / 0 | 100 / 100 |
+| 30% | 160 | 100 / 100 | 2 / 0 | 29 / 0 | 100 / 100 |
+
+| At 20% | Median error | 95% | Error over stated deviation (rms) |
+|---|---|---|---|
+| 0.5.0 | 0.026 to 0.033 | 0.058 to 0.070 | 2.3 to 4.0 |
+| `min_support` 100 | 0.016 to 0.037 | 0.041 to 0.079 | 1.1 to 1.2 |
+| Filled | 0.005 to 0.008 | 0.008 to 0.017 | 1.3 to 1.7 |
+
+- **The loss is new.** A pixel now needs a valid 3×3 block in the previous image for its slope, and at 20% only 13% have one. The
+  status is `InsufficientSupport`, not a wrong shift.
+- **Filling is better than masking, already at 5%.** Each dead pixel gets the mean of the valid pixels in its 3×3 block, in both images. At σ 1
+  and 3 px and 128 px the median error is 0.007 to 0.010 px at 5 to 30%, and 0.011 to 0.049 px with the mask at 5 to 20%. Not tested on photographs.
+- **`min_support` below 100 changes nothing at 20%.** At 30%, 25 accepts 1 to 96% with errors of up to 0.23 px. A low value
+  also admits coarser levels to the search: at 15% and 160 px up to 16% were then refused as `LowScore`.
+
 ## Real data: masked translation
 
 Evaluated on all adjacent pairs of six private 320×97 camera-strip sequences:
@@ -48,9 +77,20 @@ annotations are not distributed.
 | D | 20 → 19 / 259 | 0.015 → 0.023 | 0.130 → 0.046 |
 | all | 553 → 470 / 1428 | 0.015 → 0.018 | 0.193 → 0.099 |
 
-**Fewer pairs are accepted, and the worst ones close better.** Nearly all that are lost are lost to the regional
-check, most on C: its quadrants disagree by 0.59 px in the median, and did by 0.44 px. The median closure is
-no better. Closure is a check of consistency: an error that both directions share does not show in it.
+**Fewer pairs are accepted, and the worst ones close better.** 137 pairs are lost and 54 gained. All the lost ones are now
+`ModelMismatch`. On C, which loses 50 of its 63, one quadrant really moves differently, by 0.58 px in an independent fit that treats both images alike.
+The old pull towards half pixels hid it. The median closure is no better. Closure is a check of consistency: an error that both directions share does not show in it.
+
+**Acceptance depends on the order of the two images**, because the slopes come from the first. With the images exchanged,
+593 of the 1428 pairs are accepted, and were 528:
+
+| Accepted, 0.5.0 → now | A | B | C | D | all |
+|---|---|---|---|---|---|
+| in the order of the frames | 265 → 263 | 205 → 175 | 63 → 13 | 20 → 19 | 553 → 470 |
+| exchanged | 266 → 280 | 216 → 216 | 25 → 75 | 21 → 22 | 528 → 593 |
+| both | 251 → 248 | 167 → 151 | 25 → 13 | 16 → 15 | 459 → 427 |
+
+A caller for whom a wrong acceptance is costly can require both orders.
 
 | Held-out run, estimator of 0.5.0 | Accepted / pairs | Closure median / p95, px |
 |---|---|---|
@@ -70,7 +110,9 @@ nonzero closure, and local covariance does not account for accumulated drift.
 **A local similarity did not help.** With scale and rotation added to the same fit, 95% of the accepted pairs of A–D closed
 within 0.27 px, against 0.10 px for translation (medians 0.077 and 0.018 px), at the same coverage. That is the largest
 distance at a corner of the strip. At its centre it is 0.11 px in 95% and 0.027 px in the median, still no better than translation. The
-library therefore has no such estimator.
+library therefore has no such estimator. The comparison ran on an earlier state of the new fit, without its step for
+sharp edges, where translation accepted 483 of the pairs and not 470. A second check on the 289 pairs that both accept gave
+0.276 against 0.095 px at the corners.
 
 In the local propagation demonstration, run with a fixed 0.5 px regional limit, a saved
 generated ribbon at frame 150 of sequence A is transported independently in both

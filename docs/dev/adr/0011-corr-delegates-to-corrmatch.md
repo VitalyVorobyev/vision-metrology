@@ -1,7 +1,7 @@
 # ADR-0011: Cross-correlation delegates to corrmatch
 
 - Status: Accepted
-- Date: 2026-12-23
+- Date: 2026-12-31
 
 ## Context
 
@@ -92,11 +92,14 @@ That contract is not represented by corrmatch's current high-level matching inte
     masks, robust weights and slopes of `v` in its response.
 - **Translation is the only masked motion model.** A local similarity on the same fit closed forwards and backwards within
   0.27 px in 95% of the accepted pairs of the development sequences, against 0.10 px for translation, so it was
-  removed. A motion model with more parameters has to close as well as translation does.
+  removed. That ran on an earlier state of the fit, before the steps with `M`: translation accepted 483 pairs, and accepts 470 now. A second check on
+  the 289 pairs that both accept gave 0.276 against 0.095 px. A motion model with more parameters has to close as well as translation does.
 - **Excluded pixels contribute no evidence.** Every pyramid cell and interpolation
   footprint requires all source mask pixels to be valid. A pixel whose four points along an axis are not all valid is
   read with two, and dropped if those are not valid either. Dropping it at once was tried: with 10% of dead pixels
-  nothing was left to register. No border fill is registration evidence.
+  nothing was left to register. The slope of `u` needs a valid 3×3 block, so with 20% of dead pixels small images are
+  refused as `InsufficientSupport`. That loss is accepted, because the status is honest and the caller can fill single pixels
+  ([evidence](../../evidence/registration.md#many-dead-pixels)). No border fill is registration evidence.
 - **Acceptance is explicit.** Search ambiguity, support, conditioning, search limits,
   refinement convergence and spatially separated regional shifts qualify a result.
   Regions that lack texture cannot certify the motion model. Photometric residuals

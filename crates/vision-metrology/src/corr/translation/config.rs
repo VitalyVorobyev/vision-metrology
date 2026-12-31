@@ -7,7 +7,8 @@ use vm_primitives::Error;
 pub struct TranslationConfig {
     /// Half extent of the search around the prediction, in full-resolution pixels.
     pub search_radius: NonZeroUsize,
-    /// Minimum number of jointly valid pixels at full resolution.
+    /// Minimum number of jointly valid pixels at full resolution. The refinement counts only those
+    /// with a valid 3×3 block in the previous image and valid neighbours in the current one.
     pub min_support: NonZeroUsize,
     /// Minimum integer-search ZNCC, in `[-1, 1]`. `None` = no floor.
     pub min_score: Option<f32>,
