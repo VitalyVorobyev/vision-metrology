@@ -70,16 +70,19 @@ outline, 1.44 px at worst, and by 0.37 px for a width. An outline is where coppe
 
 | | Result | The figure fails |
 |---|---:|---:|
-| Outlines followed within 2 px, by a piece within 25° of their direction | 99.2% | under 98% |
-| Right pieces / false pieces | 68 / 3 | over 3 false |
+| Outlines followed within 2 px, by a piece within 25° of their direction | 99.4%, 21 points missed | under 99%, or over 25 points |
+| The same with the corners of the outlines rounded to one trace width, 7.4 px | 22 points missed | |
+| Right pieces / false pieces | 120 / 2 | over 2 false |
 | Stations with both edges | 16 of 16 | under 16 |
-| Width: mean error / rms error | −0.25 / 0.38 px | from 0.35 / 0.5 px |
+| Width: mean error / rms error | −0.15 / 0.26 px | from 0.35 / 0.5 px |
 
-- **The false pieces** are a bright spot in one via, a reflection on a rim, and a bit of rim that the reading left out.
+- **The false pieces** are a bright spot in one via, and a line of 9 px at the lower right where a trace bends.
+- **The missed points are mostly not missed by the fits.** 19 of the points on the outlines have no edge point within 2 px and 25°, or 17 with
+  rounded corners. They lie 1.7 to 2.4 px beside the edge, or at sharp corners of the reading where the copper is round. No way of cutting the edges into pieces can follow them.
 - **The error of a width is as large as the difference between two readings**, so the labels cannot say which part of it is the library's.
-  Calipers of the library on the same stations agree with the fits to 0.16 px (rms). They are a cross-check, not the truth.
-- **What the numbers do not show:** short straight runs beside a via are often fitted as shallow arcs, and corners stay open by a pixel or
-  two. The kind of a piece and its ends are not scored.
+  Calipers of the library on the same stations agree with the fits to 0.17 px (rms). They are a cross-check, not the truth.
+- **What the numbers do not show:** short straight runs beside a via are sometimes fitted as shallow arcs. The kind of a piece and its ends are
+  not scored. One short stretch in the figure is described by neither a line nor an arc, and is drawn in violet.
 - **Without the library:** where the grey value crosses half its height, the same 16 widths differ from the labels by −0.16 px on average and 0.18 px
   rms, and the 40 outlines by 0.76 px rms. A second such check, by another reviewer, cut the widths square to the trace and gave −0.18, 0.32 and 0.73 px. The scripts are not kept.
 - **Wrong results fail:** traces 2 px narrower, every other piece left out, and all pieces moved by 1 px up, down, left or right. An error common
@@ -181,6 +184,43 @@ By scene, with the default and σ 2. The gaps are 1, 2, 4, 7 and 10 px wide, and
 Nearly all wrong joins are where texture touches a rim and leaves it at a small angle: there about
 1 scored join in 15 to 45 is wrong. Look at the shape of such a chain, not at its gaps. `cargo test --release -p vision-metrology --all-features --test
 contour_chains -- --ignored --nocapture` prints the scenes.
+
+### Rounded corners
+
+Regular polygons with sides of 40 px and round corners are drawn 100 grey levels brighter than their surroundings, with a blur of
+σ 1 px. Each cell has ten angles against the pixel grid. An answer is right when it has one line per side, one arc per corner and
+nothing else. With `min_segment_points` at 5, these are right of 40, at 0, 1, 2 and 5 grey levels of noise together:
+
+| Corner radius | Turns by 120° | 90° | 60° | 45° |
+|---|---:|---:|---:|---:|
+| 3 px | 40 | 39 | **0** (0.46 px) | **0** (0.25 px) |
+| 5 px | 40 | 40 | 38 (0.77 px) | **0** (0.41 px) |
+| 8 px | 40 | 40 | 40 | **20** (0.66 px) |
+| 12 px | 40 | 39 | 39 | 34 (0.99 px) |
+| 20 px | 40 | 40 | 40 | 40 |
+| 40 px | 40 | 40 | 40 | 40 |
+
+In brackets is what the rounding takes off the sharp corner. Below about 0.75 px the corner comes back as two lines that meet. Above
+that all 600 answers up to 2 grey levels are right, and 189 of 200 at 5: the 45° corners of radius 12 px are right in 4 of 10.
+`cargo test --release -p vision-metrology --all-features --test accuracy rounded -- --ignored --nocapture` prints every cell.
+
+**By default a piece needs 8 points.** A shorter rounding goes to the two lines beside it when they stay within their limits, takes points
+from them when it stays an arc over the same bend, and is otherwise an unexplained stretch. Right answers of 40, and the median radius
+without noise:
+
+| Corner radius | 120° | 90° | 60° | 45° |
+|---|---:|---:|---:|---:|
+| 3 px | 27, 3.2 px | **1**, 3.8 px | 0 | 0 |
+| 5 px | 40, 4.9 px | 36, 5.2 px | **3**, 6.3 px | 0 |
+| 8 px | 40, 7.9 px | 40, 8.0 px | 35, **10.2 px** | 14, **15.9 px** |
+| 12 px | 40, 12.0 px | 39, 12.0 px | 40, 12.0 px | 39, 12.3 px |
+| 20 and 40 px | 80 | 80 | 80 | 80 |
+
+**An arc of about 8 points at a corner of 60° or less can have a radius that is far too large,** as the bold ones: points of the sides make up the 8. Set
+`min_segment_points` to 5 to measure such a radius.
+
+**Sharp corners:** at 60 angles, squares without blur gave 54 closed outlines. By default all 54 are four lines. With 5 points 24 are, and the others
+have an arc at a corner, over which the detector has spread the points.
 
 ### Pose limits
 

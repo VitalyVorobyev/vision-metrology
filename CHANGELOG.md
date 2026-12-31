@@ -42,6 +42,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`segment_polyline` chooses all lines and arcs of a contour together**, at the least cost, in place of a split that was merged
+  step by step. Neighbours share their end point, a closed contour gives the same pieces wherever it begins, and **no point is left out without a
+  word**: the result is `ContourSegments`, with the `primitives` and the `unexplained` stretches and why. **Pieces, ends and counts change.**
+  On the outlines of a board photo, traced through junctions, 120 pieces are right and 2 false where 68 were right and 3 false, 21 points are missed where 26 were,
+  and the widths are 0.26 px off (rms) where they were 0.38. Squares with sharp corners come back as four lines, and corners of a
+  radius from 5 px at 90° as arcs ([evidence](docs/evidence/pcb.md#rounded-corners)). `smooth_sigma` and `corner_angle_rad` are gone, and
+  `min_segment_points` is 8 by default, up from 5.
+  Also in Python, the npm package and the lab.
 - **The tracker of long, narrow shapes says "ribbon" everywhere**: `measure::RibbonTracker` and all types beside
   it, in Rust, Python, the lab and the tools. A ribbon is any shape with a centreline and a width. Results are the same
   to the bit. The old names are gone: see [Migration](#migration).
@@ -122,6 +130,10 @@ Rows in bold run without an error and give other results.
 | **`Histogram::percentile` and `stretch_contrast` could take a neighbouring value for a percentage such as 99.9, too high or too low** | **The value at the exact rank. Percentages that `f32` holds exactly, such as 1, 50 and 99, give the same as before** | **nothing** |
 | **`Edge2DDetector` left gaps in edges near 45°, so `min_component_size`, `min_length` or a score cutoff may be set for the pieces** | **Longer edges, up to 5% more edgels and more junctions in texture. Check cutoffs that were only just enough** | **nothing** |
 | **A shape model with more edges than `max_points` scored low, and `min_score` may allow for that** | **The same model, taught again, scores up to 1.0. Raise `min_score` if it was lowered for this. Saved models score as before** | **nothing** |
+| `segment_polyline`, `segment_contour_edge` and Python's `graph.segment_primitives` returned a list of pieces | `ContourSegments`: use `.primitives`, and look at `.unexplained` | the compiler; in Python `TypeError`, when it is iterated |
+| `ContourSegmentConfig::smooth_sigma` and `corner_angle_rad`, in npm `corner_angle_deg` | Remove them. Nothing replaces them | the compiler; the error, at run time |
+| **`ContourSegmentConfig::min_segment_points` was 5 by default, also in Python and the npm package** | **8. An arc of 5 to 7 points goes to its neighbours, takes points from them or is in `unexplained`. Set 5 to get it as it is, and check for arcs at sharp corners** | **nothing** |
+| **Pieces ended at their own first and last point, and short ones between two others were dropped** | **Neighbours share an end, and short straight runs are less often shallow arcs. Check counts and lengths** | **nothing** |
 
 ## [0.5.0] – 2026-12-24
 
