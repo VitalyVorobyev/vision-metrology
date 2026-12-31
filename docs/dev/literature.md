@@ -6,14 +6,12 @@ What is known outside this repository about each operator, and what to take from
 - **[By topic](#by-topic)**: what the library uses, how good that is, and the better alternative.
 - **Three repairs**, from the papers behind them: [lines and arcs](#lines-and-arcs-from-a-contour),
   [the laser stripe](#a-laser-stripe-as-one-path), [registration bias](#registration-without-phase-bias).
-- **[Unexplored](#unexplored)**: what nobody here has looked at.
+- **[Unexplored](#unexplored)**: what has not been tried here.
 
 Each reference says how much of it was read: **[full]** the whole text, **[part]** the passages
 used here, **[abstract]** the abstract or landing page, **[record]** only a catalogue record.
 Code under a copyleft licence is never ported: write from the paper. Patent status is what Google
 Patents shows, which it calls an assumption; no claims were read.
-
-An algorithm that enters the library updates its row, and its ADR cites it.
 
 ## By topic
 
@@ -71,7 +69,7 @@ measured in it. The bound to compare one with is in [M9].
 
 | Topic | Here | Verdict | Better alternative, and what it gains |
 |---|---|---|---|
-| Stripe | [`laser`](../../crates/vision-metrology/src/laser): edge pairs, greedy tracker | **Behind** in telling a stripe from none | [Below](#a-laser-stripe-as-one-path). Steger's ridge centre [L1] is an option for the position: in one gauge study its gap repeats to 0.038 mm against 0.047 for a grey centroid, at 4 times the time, and the authors still chose the centroid [L2] |
+| Stripe | [`laser`](../../crates/vision-metrology/src/laser): edge pairs, greedy tracker | **Behind** in telling a stripe from none | [Below](#a-laser-stripe-as-one-path). For the position, Steger's ridge centre [L1] has no clear gain. In one gauge study with four operators, the repeatability and reproducibility of a gap was 0.038 mm against 0.047 for a grey centroid with a guide on the gauge, and 0.063 against 0.054 without. It took 4 times as long, and the authors chose the centroid [L2] |
 | Profiles | [`profile`](../../crates/vision-metrology/src/profile): step at the edge, correlated σ | Current. NIST also extrapolates a line from each side [L3] | Minimum-zone flatness: least squares can only overstate the zone |
 | Regions | [`segment`](../../crates/vision-metrology/src/segment), [`morph`](../../crates/vm-primitives/src/morph) | Dated, in speed only | Labelling by blocks [L4]. No ratio verified |
 | Surface | [`surface`](../../crates/vision-metrology/src/surface): mean and spread per pixel | Dated | One false-alarm limit for regions of the deviation map [L5]. Learned methods lead on public sets but stay under 60% AU-PRO on the set made to be hard [L6] |
@@ -226,24 +224,27 @@ interpolation.
 | Shape | 0 at `f` = 0 and ½, largest near ¼ | 0 at ½, largest beside whole pixels |
 | Grows with | Fine texture | Noise, and *smooth* texture, as the slopes get small |
 | Repair | A better interpolant | Slopes from the *previous* image, which do not share the noise: the inverse-compositional step |
-| Source | Schreier 2000 [abstract], Turner 2015 [full]. Turner finds it with a search that uses no slopes at all | Shao 2015 [abstract], confirmed by experiment in Baldi 2022 [abstract]. The covariance is our derivation |
+| Source | Schreier 2000 [abstract], Turner 2015 [full]. Turner finds it with a search that uses no slopes at all | Shao 2015 [abstract], confirmed by experiment in Baldi 2022 [abstract]. Su 2016 [abstract] has a formula for other interpolants. The covariance is our derivation |
 
 The bias in the [backlog](backlog.md) grows with blur and nearly vanishes without noise, so it is the second
-kind. A throwaway simulation agrees (96 px window, contrast 20 grey levels, largest mean error over six phases):
+kind. A throwaway simulation agrees. It fits the shift, gain and offset by plain least squares, in a 96 px window with a
+contrast of 20 grey levels. The errors are the largest of six phases, each the mean of 6 images:
 
 | Texture blur, noise | Forward, bilinear | Inverse, bilinear | Inverse, 4-point |
 |---|---|---|---|
-| 1 px, none | 0.012 px | 0.021 | 0.007 |
-| 1 px, 6 grey levels | 0.107 | 0.020 | 0.006 |
-| 1.5 px, 6 grey levels | 0.185 | 0.012 | 0.006 |
+| 1 px, none | 0.001 px | 0.020 | 0.007 |
+| 1 px, 3 grey levels | 0.021 | 0.020 | 0.007 |
+| 1.5 px, 3 grey levels | 0.042 | 0.010 | 0.002 |
+| 3 px, 3 grey levels | 0.123 | 0.006 | 0.007 |
 
 **Take**
 
-1. **Change both.** The inverse step alone removes the noise bias, but makes the noise-free one *larger*
-   than today. Measure each change on its own.
+1. **Change both, and expect a price.** The inverse step alone removes the noise bias, but brings an interpolation bias
+   that today's fit does not have. With 4-point weights 0.007 px of it remains on fine texture without noise, where
+   today has 0.001. Measure each change on its own, and the case without noise too.
 2. **Slope by a central difference or another odd operator**, which has no weight on its own pixel. This is our
    reading of Shao's condition that the operator be "chosen properly".
-3. **Start with the 4-point weights of `displacement`.** If the noise-free part is still too large, take the
+3. **Start with the 4-point weights of `displacement`.** If 0.007 px on fine texture is too much, take the
    fourth-order Keys kernel (6 taps) or a cubic B-spline. At features of 2–4 px Turner has at most 0.03 px for
    bilinear, 0.007 for that kernel and 0.003 for the spline, at 2.9 and 31.5 times the bilinear time.
 4. **"Cubic" is not enough of a name.** Turner's bicubic and third-order Keys kernels have the *same* 0.03 px as
@@ -252,15 +253,15 @@ kind. A throwaway simulation agrees (96 px window, contrast 20 grey levels, larg
    comes from: 3.7 to 780 times less error with least squares, 1.4 to 22 with a robust cost. The support
    shrinks as the kernel widens.
 6. **If the slope is smoothed, smooth both images alike.** In Briand, six slope operators differ little, except one that
-   is worse. Central differences lead slightly at low noise, 5-tap Farid kernels from about 20 grey levels.
+   is worse. Central differences are slightly ahead up to 5 grey levels of noise, and behind from 20. The 3-tap
+   Farid kernel beats the 5-tap at 20, and the 5-tap leads clearly only at 50.
 
 **Watch**
 
-- **The two errors have opposite signs** in the forward scheme, so at some noise level they cancel. Sweep
-  the phase at several noise levels, and without noise.
+- **Simulate the whole fit.** Without gain and offset, the forward scheme shows an error of 0.025 px in the first row of the
+  table, which the library does not have.
 - **No gain in speed.** Robust weights change with each step, so the normal matrix is rebuilt, in Briand too.
 - **Gain and offset** are not in Briand's model. `corr/subpixel.rs` has the version with both.
-- Baldi's highlights call the bias tiny above 20% contrast, whatever the scheme. Weak texture is where it matters.
 
 **Not read:** Shao, Baldi and Schreier are closed or refuse automated access. Read Shao before the ADR relies on more than
 the abstract.
@@ -268,35 +269,42 @@ the abstract.
 **Licence:** Briand's code is BSD-2-Clause.
 
 - Shao, Dai, He, *Noise robustness and parallel computation of the inverse compositional Gauss–Newton algorithm*, 2015: <https://doi.org/10.1016/j.optlaseng.2015.03.005>
-- Baldi, Santucci, Bertolino, *Experimental assessment of noise robustness*, 2022: <https://doi.org/10.1016/j.optlaseng.2022.107012>
+- Baldi, Santucci, Bertolino, *Experimental assessment of noise robustness*, 2022, abstract as quoted by a search engine: <https://doi.org/10.1016/j.optlaseng.2022.107012>
 - Schreier, Braasch, Sutton, *Systematic errors in digital image correlation caused by intensity interpolation*, 2000: <https://doi.org/10.1117/1.1314593>
 - Turner, Reu, Crozier, *Evaluation of various interpolants available in DICe*, Sandia 2015: <https://www.osti.gov/servlets/purl/1170515>
 - Briand, Facciolo, Sánchez, *Improvements of the inverse compositional algorithm*, IPOL 2018 [full]: <https://www.ipol.im/pub/art/2018/222/>
-- Su, Zhang, Gao, *Noise-induced bias for convolution-based interpolation*, 2016 [abstract]: <https://doi.org/10.1364/OE.24.001175>
+- Su, Zhang, Gao, Xu, *Noise-induced bias for convolution-based interpolation*, 2016 [abstract]: <https://doi.org/10.1364/OE.24.001175>
 
 ## Unexplored
 
-Nobody has tried these here. A line is a question, not a plan. What needs a decision on scope says so.
+Not tried here. A line is a question, not a plan. It says what is already known, and *Scope* marks what needs a
+decision on scope first.
 
 **Edges and shapes**
-- Corners and junctions as measured points, with a covariance ([Field of Junctions](https://arxiv.org/abs/2011.13866) [abstract]).
-- The bias of two edges a few pixels apart, which each smooth the other.
+- Corners and junctions located directly in the image, with a covariance ([Field of Junctions](https://arxiv.org/abs/2011.13866) [abstract]).
+  Known: `line_line_intersection` gives the corner of two fitted lines, and a contour's junction sits on an edge point.
+- Correcting the bias of two edges a few pixels apart. Known: [its size](../evidence/edges-and-calipers.md), up to 3.4 px on bars of 2 and 3 px.
 - Fitting a small hole to the pixels themselves, through blur and pixel area ([Chojnacki, Szpak](https://arxiv.org/abs/1807.06814) [abstract]).
-- Arcs and ellipses without a prior ([ELSDc](https://github.com/potato34/ELSDc), AGPL-3.0; [AAMED](https://github.com/Li-Zhaoxi/AAMED), GPL-2.0) [abstract]. Scope.
-- A whole uncertainty budget: the definition of the edge, light, lens and scale. NPL carries the uncertainty through Canny by Monte Carlo ([MS 49](https://eprintspublications.npl.co.uk/9719/1/MS49.pdf) [part]).
+  Known: how far a small round edge reads inside ([backlog](backlog.md#measurement)).
+- Ellipses found in an image without a start ([ELSDc](https://github.com/potato34/ELSDc), AGPL-3.0; [AAMED](https://github.com/Li-Zhaoxi/AAMED), GPL-2.0) [abstract]. Scope.
+  Known: lines and arcs, from contours.
+- One uncertainty budget for a dimension: the definition of the edge, light, lens and scale. NPL carries the uncertainty through Canny by Monte Carlo ([MS 49](https://eprintspublications.npl.co.uk/9719/1/MS49.pdf) [part]).
+  Known: the part from [the fit](../evidence/dimensions.md), and the error of [real lengths](../evidence/physical.md).
 
 **Matching**
-- The chance that a match is false. The score does not separate wrong matches.
+- The chance that a given match is false. Known: [how many are](../evidence/matching.md).
 - Parts of several bodies that move against each other. The patent has expired.
 - A comparison with other matchers on public images ([Gao et al.](https://arxiv.org/abs/2303.08438) [abstract]). They hold perspective, so a similarity matcher needs a subset.
 
 **Laser and surface**
 - The time profile of each pixel as the stripe passes, which corrects errors at edges and changes of reflectance ([Curless, Levoy](https://graphics.stanford.edu/papers/spacetime/) [abstract]). Needs dense steps.
-- Several exposures of one stripe on shiny parts.
+- Merging several exposures of one stripe on shiny parts. Known: [what saturation does](../evidence/profiles.md), on synthetic images.
 - Light polarisation against reflections between surfaces ([Clark et al.](https://doi.org/10.1016/S0262-8856(96)01126-2) [record]). Needs hardware.
 - How near the stripe noise is to the limit that speckle sets ([Dorsch et al.](https://cris.fau.de/publications/110424204/) [abstract]).
+  Known: the [scatter at two speckle contrasts](../evidence/profiles.md), on synthetic images.
 - Photometric stereo for scratches, deflectometry for mirrors, fringe projection for height ([review](https://www.osti.gov/pages/servlets/purl/1469785) [abstract]). Scope.
 
 **Metric**
-- Telecentric, tilted and line-scan cameras ([Steger](https://doi.org/10.1007/s11263-016-0964-8) [record]).
+- Telecentric and line-scan cameras ([Steger](https://doi.org/10.1007/s11263-016-0964-8) [record]).
+  Known: tilted sensors are refused ([backlog](backlog.md#measurement)), and on [one laser head](../evidence/physical.md) leaving the tilt out cost nothing.
 - Generic camera models. On four cameras [Schöps et al.](https://arxiv.org/abs/1912.02908) [part] have a median test error of 0.018–0.072 px, against 0.036–0.091 px for OpenCV's model.
