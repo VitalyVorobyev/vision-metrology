@@ -270,6 +270,6 @@ so `sigma` is too.
 - **Look at several profiles.** A stain or a reflection moves along the part, a real gap does not.
 - **Set a robust loss**, and read the reason when a piece has none.
 - **Do not saturate** the stripe at an edge that you measure.
-- Keep speckle low. At a contrast of 0.3 the scatter of a step is three times that at 0.1, and 6 %
-  of the gaps between sharp edges are above 3 `sigma`, or 12 % with a floor in the gap, by up to 0.3 mm
+- Keep speckle low. At a contrast of 0.3 the scatter of a step is three times that at 0.1, and 8 %
+  of the gaps between sharp edges are above 3 `sigma`, by up to 0.3 mm
   ([evidence](evidence/profiles.md#wrong-and-sure-of-it)).
