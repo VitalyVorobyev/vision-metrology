@@ -12,7 +12,6 @@ doc = false
 
 [dev-dependencies]
 vision-metrology = { path = "../vision-metrology", version = "0.5", features = ["serde", "corr-experimental"] }
-vm-primitives = { path = "../vm-primitives", version = "0.5" }
 nalgebra = { workspace = true }
 
 [lints]

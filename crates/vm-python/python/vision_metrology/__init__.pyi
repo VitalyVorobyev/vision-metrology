@@ -2893,10 +2893,10 @@ class LaserExtractConfig:
     the strength of the weaker edge, in the image's intensity units.
 
     The stripe is chosen over all lines together: the pairs that follow a smooth course for
-    `min_lines` lines or more. Shorter pieces are not reported, because the edges of a target
-    or part, noise and dirt make many. A stripe among many edges as strong as its own, as on a
-    lit target, needs up to 4 times as many. A scan of fewer than `2 * min_lines` lines asks for half
-    of its lines. A piece may be missing on `max_gap_lines` lines in a row; after a longer gap a
+    `min_lines` lines or more. Shorter pieces are not reported, because noise and dirt make many. A
+    stripe among many edges as strong as its own, as in strong noise, needs up to 4 times as
+    many. A piece that the first or the last line cuts off needs about half, and a scan of fewer than
+    `2 * min_lines` lines asks for half of its lines. A piece may be missing on `max_gap_lines` lines in a row; after a longer gap a
     new one begins.
 
     `smoothing_half_window` above 0 applies a running median, whose window shrinks towards

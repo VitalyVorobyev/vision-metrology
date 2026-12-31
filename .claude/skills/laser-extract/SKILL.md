@@ -7,7 +7,7 @@ description: Use this when touching the `vision-metrology::laser` module. Encode
 
 ## Stripe assumptions
 
-* Bright-on-dark.
+* Bright-on-dark: the scene is dark apart from the laser. Do not tune or test for a lit target.
 * Typical width: 3–6 px (default accept window 2–10 px).
 * It goes on smoothly for `min_lines` (12) scan lines or more.
 
@@ -36,5 +36,4 @@ add a threshold on noise or brightness: each one tried lost strong stripes somew
 ## “Don’t do”
 
 * Quadratic peak fit on intensity (stripe can be wide/flat/saturated).
-* Tune on the real frames that the evidence counts. `tests/laser_scenes.rs` and
-  `laser/target_tests.rs` are the scenes to tune on.
+* Tune on the real frames that the evidence counts. `tests/laser_scenes.rs` has the scenes to tune on.

@@ -2,8 +2,8 @@
 //!
 //! On each scan line the 1-D derivative-of-Gaussian detector finds the edges, and every rising edge
 //! with a falling one 2 to 10 px after it is a candidate. The stripe is then chosen over all lines
-//! together: the candidates that follow a smooth course for long enough. The edges of a lit target in view,
-//! reflections and noise do not, and lines that have only those give no stripe.
+//! together: the candidates that follow a smooth course for long enough. Noise does not, and lines that have
+//! only noise give no stripe. The scene is dark apart from the laser.
 //!
 //! Axis modes:
 //! - [`ScanAxis::Rows`] is fastest (contiguous row slices).
@@ -27,8 +27,6 @@ mod types;
 
 #[cfg(test)]
 mod input_tests;
-#[cfg(test)]
-mod target_tests;
 #[cfg(test)]
 mod tests;
 

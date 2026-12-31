@@ -30,7 +30,7 @@ pub struct LaserStripeConfig {
     /// strength of the weaker edge, doubled.
     pub min_score: f32,
     /// The shortest piece of stripe that counts, scans, `[1, 100000]`. A piece follows a smooth
-    /// course; one among many edges as strong, as on a lit target, needs up to 4 times as many.
+    /// course; one among many edges as strong, as in strong noise, needs up to 4 times as many.
     #[schemars(range(min = 1, max = 100_000))]
     pub min_lines: usize,
     /// Smallest stripe width, pixels.

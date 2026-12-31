@@ -90,11 +90,9 @@ pub(super) fn extract_samples<P: Pixel>(
         candidates: found,
         path,
     } = scratch;
-    // Half of a short scan is enough, or it could never hold a stripe.
-    let min_lines = cfg.min_lines.min(scan_range.len().div_ceil(2));
-    path.reset(min_lines, cfg.tuning.max_gap_lines);
+    path.reset(scan_range.len(), cfg.min_lines, cfg.tuning.max_gap_lines);
     for scan_i in scan_range.clone() {
-        let peaks = detector.detect_validated(lines.line(scan_i), &cfg.tuning.edge_cfg);
+        let peaks = detector.peaks_validated(lines.line(scan_i), &cfg.tuning.edge_cfg);
         candidates(peaks, cfg, found);
         path.push(found, peaks);
     }

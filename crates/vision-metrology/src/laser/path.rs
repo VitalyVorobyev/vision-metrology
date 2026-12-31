@@ -3,8 +3,7 @@
 //! Each line offers a few candidate pairs of edges, or nothing. A path takes at most one from each
 //! line, in pieces. A piece earns 1 for each line it is on, or less where other edges as strong lie
 //! about it. It pays for every deviation from a smooth course, and `min_lines` once. So it counts only
-//! when it goes on smoothly for longer than that, and a line that no piece needs stays empty. The edges
-//! of a lit target are as strong as those of a stripe, but they do not line up for long.
+//! when it goes on smoothly for longer than that, and a line that no piece needs stays empty.
 //!
 //! The expected place on the next line follows from the slope that each candidate keeps from its own
 //! best path. In everything else the search is exact. A path that was worse up to a candidate is not
@@ -43,7 +42,9 @@ const SLOPE_POINTS: f32 = 6.0;
 /// The number of points that the width and the strength are averaged over.
 const SHAPE_POINTS: f32 = 4.0;
 
-/// Edges within this distance of a pair, in pixels, count as its rivals ...
+/// Noise gives many edges, and where only a part of the line is noisy a chain of 12 pairs that fit is
+/// common. So a line earns less where edges about as strong lie about the pair. Edges within this
+/// distance of it, in pixels, count as its rivals ...
 const RIVAL_REACH: f32 = 100.0;
 /// ... when they are this many times as strong as its weaker edge.
 const RIVAL_STRENGTH: f32 = 0.7;
@@ -65,6 +66,8 @@ struct Node {
     line: u32,
     /// The candidate before it in its piece, or [`NONE`] where one begins.
     before: u32,
+    /// The line on which its piece begins.
+    begin: u32,
     value: f64,
     course: Course,
 }
@@ -140,18 +143,24 @@ pub(super) struct Path {
     best: Vec<(f64, u32)>,
     /// What a piece costs once.
     enter: f64,
+    /// The lines from which on a piece pays that in full, though the scan cuts it off.
+    min_lines: usize,
     max_gap: usize,
 }
 
 impl Path {
-    /// Begin with no line. A piece needs `min_lines` lines, and may pass over `max_gap` in a row.
-    pub(super) fn reset(&mut self, min_lines: usize, max_gap: usize) {
+    /// Begin a scan of `lines` lines. A piece needs `min_lines`, or half of a shorter scan, and may
+    /// pass over `max_gap` in a row.
+    pub(super) fn reset(&mut self, lines: usize, min_lines: usize, max_gap: usize) {
         self.nodes.clear();
         self.lines.clear();
         self.lines.push(0);
         self.best.clear();
-        // So that exactly `min_lines` are worth it.
-        self.enter = min_lines.max(1) as f64 - 0.5;
+        let least = min_lines.min(lines.div_ceil(2)).max(1);
+        // So that exactly `least` are worth it.
+        self.enter = least as f64 - 0.5;
+        // A short scan has asked for less already.
+        self.min_lines = if least < min_lines { 0 } else { least };
         // Beyond this a new piece costs less.
         self.max_gap = max_gap.min((self.enter / GAP_COST) as usize);
     }
@@ -169,6 +178,7 @@ impl Path {
             pair: *pair,
             line: line as u32,
             before: NONE,
+            begin: line as u32,
             value: idle - self.enter,
             course: Course::start(pair),
         }));
@@ -179,6 +189,10 @@ impl Path {
                 let prev = self.nodes[j];
                 let (expected, reach) = prev.course.ahead(lines);
                 let value = prev.value - GAP_COST * gap as f64;
+                if value <= idle - self.enter {
+                    // A new piece is worth as much.
+                    continue;
+                }
                 let from = candidates.partition_point(|p| p.center < expected - reach);
                 for (i, pair) in candidates.iter().enumerate().skip(from) {
                     let d = pair.center - expected;
@@ -201,7 +215,8 @@ impl Path {
             if before != NONE {
                 let prev = &self.nodes[before as usize];
                 let lines = line as f32 - prev.line as f32;
-                self.nodes[i].course = prev.course.follow(pair, lines);
+                let (begin, course) = (prev.begin, prev.course.follow(pair, lines));
+                (self.nodes[i].begin, self.nodes[i].course) = (begin, course);
             }
             let fainter = BRIGHTER * (1.0 - pair.strength / strongest);
             self.nodes[i].value += f64::from(earned(pair, edges) - fainter);
@@ -213,26 +228,67 @@ impl Path {
         self.lines.push(self.nodes.len() as u32);
     }
 
-    /// Call `found` with every line that has a stripe, from the last to the first, and its pair.
+    /// Call `found` with every line that has a stripe, and its pair.
+    ///
+    /// The first and the last line cut off pieces. Where no other piece is, one of fewer than
+    /// `min_lines` lines that touches them is enough when it is worth half of a whole one.
     pub(super) fn trace(&self, mut found: impl FnMut(usize, &Pair)) {
         let mut lines = self.best.len();
-        while let Some(&(_, end)) = self.best[..lines].last() {
-            if end == NONE {
-                return;
-            }
-            let mut node = &self.nodes[end as usize];
-            found(node.line as usize, &node.pair);
-            while node.before != NONE {
-                let before = &self.nodes[node.before as usize];
-                for line in (before.line + 1..node.line).rev() {
-                    if let Some(pair) = self.between(before, node, line) {
-                        found(line as usize, pair);
-                    }
+        let Some(&(_, end)) = self.best.last() else {
+            return;
+        };
+        // Where the last whole piece ends, and where the first piece of all begins.
+        let whole = if end == NONE {
+            0
+        } else {
+            self.nodes[end as usize].line + 1
+        };
+        let mut first = lines as u32;
+        let last_line = self.nodes_of(lines - 1);
+        if let Some(cut) = self.best_cut(last_line, |n| n.begin >= whole) {
+            first = cut.begin;
+            self.trace_piece(cut, &mut found);
+        }
+        while let Some(&(_, end)) = self.best[..lines].last()
+            && end != NONE
+        {
+            let node = &self.nodes[end as usize];
+            first = node.begin;
+            lines = first as usize;
+            self.trace_piece(node, &mut found);
+        }
+        let before = 0..self.lines[first as usize] as usize;
+        if let Some(cut) = self.best_cut(before, |n| n.begin == 0) {
+            self.trace_piece(cut, &mut found);
+        }
+    }
+
+    /// The best of the `nodes` that `fits` and end a short piece worth half of a whole one.
+    fn best_cut(&self, nodes: Range<usize>, fits: impl Fn(&Node) -> bool) -> Option<&Node> {
+        let worth = |n: &Node| {
+            let before = (n.begin as usize).checked_sub(1);
+            n.value - before.map_or(0.0, |line| self.best[line].0) + self.enter
+        };
+        self.nodes[nodes]
+            .iter()
+            .filter(|n| ((n.line - n.begin) as usize) + 1 < self.min_lines)
+            .filter(|n| fits(n) && worth(n) > 0.5 * self.enter)
+            // The first of equals.
+            .min_by(|a, b| worth(b).total_cmp(&worth(a)))
+    }
+
+    /// Call `found` with every line of the piece that ends on `node`, from the last to the first.
+    fn trace_piece<'a>(&'a self, mut node: &'a Node, found: &mut impl FnMut(usize, &Pair)) {
+        found(node.line as usize, &node.pair);
+        while node.before != NONE {
+            let before = &self.nodes[node.before as usize];
+            for line in (before.line + 1..node.line).rev() {
+                if let Some(pair) = self.between(before, node, line) {
+                    found(line as usize, pair);
                 }
-                node = before;
-                found(node.line as usize, &node.pair);
             }
-            lines = node.line as usize;
+            node = before;
+            found(node.line as usize, &node.pair);
         }
     }
 

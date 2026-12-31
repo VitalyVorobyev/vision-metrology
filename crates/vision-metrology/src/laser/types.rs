@@ -150,10 +150,11 @@ pub struct LaserExtractConfig {
     /// jump, in which it may be missing on up to
     /// [`max_gap_lines`](LaserExtractTuning::max_gap_lines) lines in a row.
     ///
-    /// Shorter pieces are not reported: edges of a target or part, noise and dirt make many. A
-    /// stripe that jumps, bends sharply or flickers needs a little more, and one among many edges
-    /// as strong as its own, as on a lit target, up to 4 times as many. A scan of fewer than
-    /// `2 * min_lines` lines asks for half of its lines. 0 is the same as 1.
+    /// Shorter pieces are not reported, since noise and dirt make many. A stripe that jumps, bends
+    /// sharply or flickers needs a little more, and one among many edges as strong as its own, as in
+    /// strong noise, up to 4 times as many. A piece that the first or the last line of the scan cuts
+    /// off needs about half, and so does every piece in a scan of fewer than `2 * min_lines` lines,
+    /// which asks for half of its lines. 0 is the same as 1.
     pub min_lines: usize,
     /// Search behaviour: the knobs a working setup rarely touches.
     pub tuning: LaserExtractTuning,

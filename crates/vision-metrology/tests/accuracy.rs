@@ -2156,7 +2156,7 @@ const ROWS: &[Row] = &[
         sigma_envelope: 0.039,
     },
     Row {
-        // Measured: |bias| 0.0014, sigma 0.0136. ~1.5x, rounded.
+        // Measured: |bias| 0.0014, sigma 0.0127. ~1.5x, rounded.
         name: "profile_step",
         measure: laser_features::step_height,
         bias_envelope: 0.0021,
@@ -2199,7 +2199,7 @@ const ROWS: &[Row] = &[
         sigma_envelope: 0.033,
     },
     Row {
-        // Measured: |bias| 0.0004, sigma 0.0068. ~1.5x, rounded. The bias is the mean of the noise, so its
+        // Measured: |bias| 0.0005, sigma 0.0068. ~1.5x, rounded. The bias is the mean of the noise, so its
         // envelope is a tenth of sigma or more.
         name: "profile_ribbon_crown",
         measure: laser_features::ribbon_crown,
@@ -2207,7 +2207,7 @@ const ROWS: &[Row] = &[
         sigma_envelope: 0.01,
     },
     Row {
-        // Measured: |bias| 0.0131, sigma 0.0190. ~1.5x, rounded.
+        // Measured: |bias| 0.0138, sigma 0.0197. ~1.5x, rounded.
         name: "height_map_volume",
         measure: laser_features::dome_volume,
         bias_envelope: 0.02,

@@ -153,7 +153,8 @@ fn the_settings_suit_every_pixel_type() {
 }
 
 /// A piece of the stripe counts from `min_lines` lines on, through gaps of `max_gap_lines`. After a
-/// longer one a new piece begins. A scan of few lines asks for half of them.
+/// longer one a new piece begins. A scan of few lines asks for half of them, and so does a piece that
+/// the first or the last line of a scan cuts off.
 #[test]
 fn a_piece_counts_from_its_shortest_length_on() {
     let found = |lit: &dyn Fn(usize) -> bool, lines: usize, cfg: &LaserExtractConfig| {
@@ -195,6 +196,15 @@ fn a_piece_counts_from_its_shortest_length_on() {
             right,
             "{max_gap_lines}"
         );
+    }
+    let cut: [(&dyn Fn(usize) -> bool, usize); 4] = [
+        (&|y| y < 6, 6),
+        (&|y| y < 5, 0),
+        (&|y| y >= H - 6, 6),
+        (&|y| y >= H - 5 || (30..60).contains(&y), 30),
+    ];
+    for (i, (lit, right)) in cut.into_iter().enumerate() {
+        assert_eq!(found(lit, H, &cfg(12, 5)), right, "cut off {i}");
     }
     for (lines, lit, right) in [(16, 8, 8), (16, 7, 0), (1, 1, 1)] {
         assert_eq!(

@@ -17,7 +17,7 @@
       "type": "integer",
       "format": "uint",
       "minimum": 1,
-      "description": "The shortest piece of stripe that counts, scans, `[1, 100000]`. A piece follows a smooth\ncourse; one among many edges as strong, as on a lit target, needs up to 4 times as many.",
+      "description": "The shortest piece of stripe that counts, scans, `[1, 100000]`. A piece follows a smooth\ncourse; one among many edges as strong, as in strong noise, needs up to 4 times as many.",
       "maximum": 100000,
       "default": 12
     },

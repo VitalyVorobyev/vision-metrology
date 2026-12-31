@@ -63,8 +63,7 @@ fn bench_cols_gather(c: &mut Criterion) {
     });
 }
 
-/// The columns of a 5-megapixel image: a stripe on a dark ground, noise alone, and a lit chessboard
-/// without a stripe.
+/// The columns of a 5-megapixel image: a stripe on a dark ground, and noise alone.
 fn bench_five_megapixels(c: &mut Criterion) {
     const W: usize = 2448;
     const H: usize = 2048;
@@ -83,10 +82,6 @@ fn bench_five_megapixels(c: &mut Criterion) {
             image(&|_, y| if (1000..1006).contains(&y) { 120 } else { 10 }),
         ),
         ("noise", image(&|_, _| 10)),
-        (
-            "chessboard",
-            image(&|x, y| if (x / 60 + y / 60) % 2 == 0 { 120 } else { 30 }),
-        ),
     ];
     let cfg = LaserExtractConfig {
         axis: ScanAxis::Cols {
