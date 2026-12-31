@@ -35,9 +35,9 @@ misses at 0.70 were on the bottom row and the right edge. All three settings
 produced zero extras on the board and the two negative photos. Every scene
 hit the candidate cap.
 
-On this 960×720 board, a shared 0.70 threshold takes 33.5 ms per search,
-compared with 36.2 ms for the split thresholds and 37.6 ms for a shared 0.65 threshold.
-The extra recall at a final cutoff of 0.70 costs about 3 ms on this scene.
+On this 960×720 board, a shared 0.70 threshold takes 32.5 ms per search,
+compared with 37.5 ms for the split thresholds and 38.2 ms for a shared 0.65 threshold.
+The extra recall at a final cutoff of 0.70 costs about 5 ms on this scene.
 
 On the [trace photo](../assets/sources/pcb_traces.png), count the labelled locations
 within 2.5 px of a detected boundary at each stage. The solder rim is an
@@ -81,7 +81,7 @@ outline, 1.44 px at worst, and by 0.37 px for a width. An outline is where coppe
 - **What the numbers do not show:** short straight runs beside a via are often fitted as shallow arcs, and corners stay open by a pixel or
   two. The kind of a piece and its ends are not scored.
 - **Without the library:** where the grey value crosses half its height, the same 16 widths differ from the labels by −0.16 px on average and 0.18 px
-  rms, and the 40 outlines by 0.76 px rms. A second such check, by another reviewer, gave −0.18, 0.32 and 0.73 px. The scripts are not kept.
+  rms, and the 40 outlines by 0.76 px rms. A second such check, by another reviewer, cut the widths square to the trace and gave −0.18, 0.32 and 0.73 px. The scripts are not kept.
 - **Wrong results fail:** traces 2 px narrower, every other piece left out, and all pieces moved by 1 px up, down, left or right. An error common
   to all widths shows only from 0.1 px narrower or 0.6 px wider.
 
@@ -209,27 +209,27 @@ tolerance. Check the fitted pose and measurement uncertainty separately.
 
 ### PCB stage timings
 
-Apple M4 Pro, single thread, idle machine, Rust 1.100 release build
+Apple M4 Pro, single thread, little other work on the machine, Rust 1.101 release build, 2026-12-26
 (`cargo bench -p vision-metrology --all-features --bench real_pcb`). These estimates exclude
-image decoding, Python conversion and overlay rendering. Other work ran beside the two searches, which makes
-them about 5% too long. They were taken before the edge detector closed gaps
-[near 45°](edges-and-calipers.md#edges-near-45-in-noise). Since then, counted in processor cycles, detection takes 0.93 of
-its time on this photo, the graph 1.02, the fits 1.45 because their edges are longer, and the three together about 1.2. On the
-photos of the Arduino and the bearing the three together take 1.01 and 1.03 of their time. The searches take 1.02.
-Detection with `Hysteresis::Manual` gains nothing: on seven photos it takes 0.95 to 1.08 of its time, and up to 1.10
-with both thresholds at 0.
+image decoding, Python conversion and overlay rendering.
 
 | Operation | Estimate | Confidence interval |
 |---|---:|---:|
-| Teach one 25 × 31 pad | 15.7 µs | 15.6–15.7 µs |
-| Search 960 × 720, score 0.70 | 33.5 ms | 33.4–33.7 ms |
-| Search 960 × 720, score 0.65 | 37.6 ms | 37.5–37.6 ms |
-| Detect edges on 960 × 699 traces | 4.67 ms | 4.66–4.68 ms |
-| Build graph from edgels | 7.58 ms | 7.56–7.61 ms |
-| Fit primitives on graph edges | 10.8 ms | 10.8–10.8 ms |
-| Detect, build and fit together | 23.4 ms | 23.4–23.5 ms |
+| Teach one 25 × 31 pad | 13.4 µs | 13.4–13.5 µs |
+| Search 960 × 720, score 0.70 | 32.5 ms | 32.4–32.6 ms |
+| Search 960 × 720, score 0.65 | 38.2 ms | 38.0–38.5 ms |
+| Detect edges on 960 × 699 traces | 2.76 ms | 2.75–2.77 ms |
+| Build graph from edgels | 7.48 ms | 7.46–7.51 ms |
+| Fit primitives on graph edges | 16.4 ms | 16.3–16.4 ms |
+| Detect, build and fit together | 26.5 ms | 26.5–26.5 ms |
 
-A full detect, build and fit makes 40,874 allocation requests, nearly all in the fits.
+The fits took 10.8 ms and the three together 23.4 ms before the edge detector closed gaps
+[near 45°](edges-and-calipers.md#edges-near-45-in-noise): the edges are longer now. Detection took 4.67 ms. That change explains only
+a small part of its gain, 0.93 of the processor cycles; the rest was not looked into. Against the detector before the change, in cycles,
+the three together take 1.01 and 1.03 of the time on the photos of the Arduino and the bearing, and the searches 1.02.
+Detection with `Hysteresis::Manual` takes 0.95 to 1.08 on seven photos, and up to 1.10 with both thresholds at 0.
+
+Before that change, a full detect, build and fit made 40,874 allocation requests, nearly all in the fits.
 The total includes output containers and counts every reallocation.
 
 ### Reusing search and stripe buffers
