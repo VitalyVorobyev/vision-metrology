@@ -333,9 +333,9 @@ fn shapes() {
         across.print_with("  place of the corner along the profile", phase);
         radius.print("  radius");
     }
-    header("Beads: section (mm2) and crown (mm)");
+    header("Ribbons: section (mm2) and crown (mm)");
     for (w, c) in [(4.0, 0.3), (6.0, 1.0), (8.0, 2.5)] {
-        let [area, crown] = bead_cells(TRIALS, w, c);
+        let [area, crown] = ribbon_cells(TRIALS, w, c);
         area.print_with(&format!("{w} mm wide, {c} mm high: section"), phase * w);
         crown.print_with("  crown", phase);
     }
@@ -345,13 +345,13 @@ fn shapes() {
 #[test]
 #[ignore = "a table"]
 fn crowns() {
-    let bead = |x: f64| (25.0 - x * x).max(16.0).sqrt() - 4.0;
+    let ribbon = |x: f64| (25.0 - x * x).max(16.0).sqrt() - 4.0;
     let rib = |x: f64, w: f64, c: f64| if x.abs() < w / 2.0 { c } else { 0.0 };
     type Shape = Box<dyn Fn(f64) -> Option<f64> + Sync>;
-    let hole = |h: f64| -> Shape { Box::new(move |x| (x.abs() > h).then(|| bead(x))) };
+    let hole = |h: f64| -> Shape { Box::new(move |x| (x.abs() > h).then(|| ribbon(x))) };
     // Name, shape, half the width of the range, height, width of the smoothing.
     let cases: [(&str, Shape, f32, f64, f32); 13] = [
-        ("bead of 6 by 1 mm", hole(-1.0), 3.5, 1.0, 1.0),
+        ("ribbon of 6 by 1 mm", hole(-1.0), 3.5, 1.0, 1.0),
         (
             "no samples over 0.2 mm at the crown",
             hole(0.1),
@@ -398,14 +398,14 @@ fn crowns() {
             1.0,
         ),
         (
-            "shallow bead, 3 by 0.15 mm",
+            "shallow ribbon, 3 by 0.15 mm",
             Box::new(|x| Some(((7.575f64).powi(2) - x * x).max(7.425 * 7.425).sqrt() - 7.425)),
             2.0,
             0.15,
             1.0,
         ),
         (
-            "shallow bead, 10 by 0.3 mm",
+            "shallow ribbon, 10 by 0.3 mm",
             Box::new(|x| {
                 Some((41.8167f64.powi(2) - x * x).max(41.5167 * 41.5167).sqrt() - 41.5167)
             }),

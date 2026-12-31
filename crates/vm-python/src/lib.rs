@@ -55,21 +55,21 @@ use pyo3::wrap_pyfunction;
 use crate::config::SimilarityConfig;
 use crate::config::{MotionNoise, RigPoseConfig, RigPoseTuning, RigSmootherConfig};
 use config::{
-    BeadCaliper, BeadCapConfig, BeadCapTuning, BeadConfig, BeadCoupling, BeadTuning, Contrast,
-    CorrConfig, CorrSearchTuning, CorrTemplateConfig, CorrTemplateTuning, DisplacementConfig,
-    Edge2DConfig, FitConfig, Locate, LogPolarScaleConfig, LsdConfig, MeasureConfig,
-    MomentScaleConfig, Refine, RegionCheck, ScaleInvariantConfig, ShapeModelConfig,
-    ShapeSearchConfig, ShapeSearchTuning, TranslationConfig, TranslationTuning,
+    Contrast, CorrConfig, CorrSearchTuning, CorrTemplateConfig, CorrTemplateTuning,
+    DisplacementConfig, Edge2DConfig, FitConfig, Locate, LogPolarScaleConfig, LsdConfig,
+    MeasureConfig, MomentScaleConfig, Refine, RegionCheck, RibbonCaliper, RibbonCapConfig,
+    RibbonCapTuning, RibbonConfig, RibbonCoupling, RibbonTuning, ScaleInvariantConfig,
+    ShapeModelConfig, ShapeSearchConfig, ShapeSearchTuning, TranslationConfig, TranslationTuning,
 };
 use corr_py::{CorrMatch, CorrTemplate, Displacement, displacement, find, find_topk};
 use curve_py::{Curve, CurveFrames, CurvePoint, NearestPoint, OffsetCurve, OffsetDefect};
 use detector::Edge2DDetector;
 use match_py::{CropSpec, LevelInfo, ShapeMatcher, ShapeModel};
 use measure_py::{
-    BeadCap, BeadCapRejected, BeadCapTrace, BeadCapper, BeadEnd, BeadEnds, BeadPass, BeadPassTrace,
-    BeadSolve, BeadStationTrace, BeadTrace, BeadTracker, Caliper, CaliperDiagnostics,
-    CaliperPlacement, CaliperTrace, MeasureRejected, MetrologyError, MetrologyModel,
-    MetrologyObject, MetrologyResult, MetrologyShape, ObjectTrace, TrackedBead,
+    Caliper, CaliperDiagnostics, CaliperPlacement, CaliperTrace, MeasureRejected, MetrologyError,
+    MetrologyModel, MetrologyObject, MetrologyResult, MetrologyShape, ObjectTrace, RibbonCap,
+    RibbonCapRejected, RibbonCapTrace, RibbonCapper, RibbonEnd, RibbonEnds, RibbonPass,
+    RibbonPassTrace, RibbonSolve, RibbonStationTrace, RibbonTrace, RibbonTracker, TrackedRibbon,
 };
 use metric_py::{
     BrownConrady5, CameraModel, PinholeIntrinsics, Plane3, PlaneGrid, load_laser_plane,
@@ -105,12 +105,12 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ShapeSearchConfig>()?;
     m.add_class::<MeasureConfig>()?;
     m.add_class::<Locate>()?;
-    m.add_class::<BeadCaliper>()?;
-    m.add_class::<BeadTuning>()?;
-    m.add_class::<BeadConfig>()?;
-    m.add_class::<BeadCoupling>()?;
-    m.add_class::<BeadCapTuning>()?;
-    m.add_class::<BeadCapConfig>()?;
+    m.add_class::<RibbonCaliper>()?;
+    m.add_class::<RibbonTuning>()?;
+    m.add_class::<RibbonConfig>()?;
+    m.add_class::<RibbonCoupling>()?;
+    m.add_class::<RibbonCapTuning>()?;
+    m.add_class::<RibbonCapConfig>()?;
     m.add_class::<config::EdgeCaliper>()?;
     m.add_class::<config::EdgeExpectation>()?;
     m.add_class::<config::EdgeCoupling>()?;
@@ -138,8 +138,8 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Segmenter>()?;
     m.add_class::<Caliper>()?;
     m.add_class::<MetrologyModel>()?;
-    m.add_class::<BeadTracker>()?;
-    m.add_class::<BeadCapper>()?;
+    m.add_class::<RibbonTracker>()?;
+    m.add_class::<RibbonCapper>()?;
     m.add_class::<measure_py::EdgeTracker>()?;
     m.add_class::<measure_py::TrackedEdge>()?;
     m.add_class::<measure_py::EdgeTrace>()?;
@@ -187,16 +187,16 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<CaliperTrace>()?;
     m.add_class::<ObjectTrace>()?;
     m.add_class::<CaliperDiagnostics>()?;
-    m.add_class::<TrackedBead>()?;
-    m.add_class::<BeadPass>()?;
-    m.add_class::<BeadSolve>()?;
-    m.add_class::<BeadTrace>()?;
-    m.add_class::<BeadPassTrace>()?;
-    m.add_class::<BeadStationTrace>()?;
-    m.add_class::<BeadCap>()?;
-    m.add_class::<BeadEnd>()?;
-    m.add_class::<BeadEnds>()?;
-    m.add_class::<BeadCapTrace>()?;
+    m.add_class::<TrackedRibbon>()?;
+    m.add_class::<RibbonPass>()?;
+    m.add_class::<RibbonSolve>()?;
+    m.add_class::<RibbonTrace>()?;
+    m.add_class::<RibbonPassTrace>()?;
+    m.add_class::<RibbonStationTrace>()?;
+    m.add_class::<RibbonCap>()?;
+    m.add_class::<RibbonEnd>()?;
+    m.add_class::<RibbonEnds>()?;
+    m.add_class::<RibbonCapTrace>()?;
     m.add_class::<CorrMatch>()?;
     m.add_class::<Displacement>()?;
     m.add_class::<Translation>()?;
@@ -209,7 +209,7 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Exceptions
     m.add("ConfigError", m.py().get_type::<error::ConfigError>())?;
     m.add("MeasureRejected", m.py().get_type::<MeasureRejected>())?;
-    m.add("BeadCapRejected", m.py().get_type::<BeadCapRejected>())?;
+    m.add("RibbonCapRejected", m.py().get_type::<RibbonCapRejected>())?;
 
     // metric: free functions
     m.add_function(wrap_pyfunction!(pixel_to_plane, m)?)?;

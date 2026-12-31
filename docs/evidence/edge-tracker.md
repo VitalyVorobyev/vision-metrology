@@ -5,7 +5,7 @@ The headline numbers are in the [performance guide](../performance.md).
 
 ## The edge tracker
 
-`EdgeTracker` follows one wall of the bead fixture's ribbon (`tests/accuracy/edge_track.rs`):
+`EdgeTracker` follows one wall of the synthetic ribbon (`tests/accuracy/edge_track.rs`):
 40 px wide, 60 DN of contrast, 2 DN of seeded noise over five trials, along a line, an arc
 and a sine, with the default config for the wall's polarity (the edge expected on the
 prior, width 7 px) and stations every 4 px. Each case

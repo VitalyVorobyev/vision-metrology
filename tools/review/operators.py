@@ -274,7 +274,7 @@ def surface(img, s, inputs):
     return layers, summary
 
 
-# The tracker of a long shape with two edges. This is the only place that knows its library name.
+# The tracker of a long shape with two edges, and its name up to release 0.5.0.
 RIBBON_NAMES = ("Ribbon", "Bead")
 
 

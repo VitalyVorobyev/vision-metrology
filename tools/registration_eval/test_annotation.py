@@ -15,7 +15,7 @@ import annotate
 import annotation
 import annotations_eval
 from manifest import Sequence
-from synthetic import BEAD_HALF, BEAD_Y, generate
+from synthetic import RIBBON_HALF, RIBBON_Y, generate
 
 
 def crossing(station, normal, polyline):
@@ -75,7 +75,7 @@ def test_stations_are_uniform_seeded_and_normal_to_the_curve(synthetic):
     length = annotation.arc_lengths(seed_curve[0])[-1]
     for k, entry in enumerate(first):
         assert k*length/10 <= entry['s'] < (k + 1)*length/10
-        assert np.allclose(entry['normal'], [0, 1]) and np.isclose(entry['station'][1], BEAD_Y)
+        assert np.allclose(entry['normal'], [0, 1]) and np.isclose(entry['station'][1], RIBBON_Y)
     spread = annotation.uniform_sections(curves, 40, seed=0)
     assert sorted({e['frame'] for e in spread}) == [0, 1, 2, 3]
     for entry in spread:
@@ -92,16 +92,16 @@ def test_profile_shows_both_walls_and_marks_hidden_samples(synthetic):
     sequence, _ = synthetic
     image, visible = sequence.image(0), sequence.visible(0)
     for method in ('cubic', 'sampler'):
-        p = annotation.profile(image, visible, [60., BEAD_Y], [0., 1.], method=method)
+        p = annotation.profile(image, visible, [60., RIBBON_Y], [0., 1.], method=method)
         assert np.allclose(np.diff(p['offsets']), annotation.STEP) and p['valid'].all()
         t, d = p['offsets'], p['derivative']
         rising, falling = t[np.argmax(np.where(t < 0, d, -np.inf))], t[np.argmin(np.where(t > 0, d, np.inf))]
-        assert abs(rising + BEAD_HALF) < .2 and abs(falling - BEAD_HALF) < .2, (method, rising, falling)
+        assert abs(rising + RIBBON_HALF) < .2 and abs(falling - RIBBON_HALF) < .2, (method, rising, falling)
     # Upwards from below the stationary block, which visibility excludes.
     p = annotation.profile(image, visible, [130., 30.], [0., -1.], half_length=8)
     assert p['valid'][p['offsets'] < 2].all() and not p['valid'][p['offsets'] > 6].any()
     assert np.isnan(p['values'][~p['valid']]).all()
-    pixels, origin = annotation.crop(image, [60., BEAD_Y], 10)
+    pixels, origin = annotation.crop(image, [60., RIBBON_Y], 10)
     assert pixels.shape == (21, 21) and pixels.dtype == np.uint8 and origin == (50, 38)
 
 
@@ -155,8 +155,8 @@ def test_annotations_round_trip_through_the_manifest(synthetic, tmp_path):
     inline['annotations'] = reread.annotations
     sequence.path.write_text(json.dumps(inline))
     assert Sequence(sequence.path).annotations == reread.annotations
-    exact = {'frame': 0, 'station': 3, 'point': [60., BEAD_Y], 'normal': [0., 1.],
-             'left': [60., BEAD_Y - BEAD_HALF], 'right': [60., BEAD_Y + BEAD_HALF]}
+    exact = {'frame': 0, 'station': 3, 'point': [60., RIBBON_Y], 'normal': [0., 1.],
+             'left': [60., RIBBON_Y - RIBBON_HALF], 'right': [60., RIBBON_Y + RIBBON_HALF]}
     inline['annotations'] = reread.annotations + [exact]
     sequence.path.write_text(json.dumps(inline))
     mixed = Sequence(sequence.path)
@@ -279,7 +279,7 @@ def test_the_page_round_trips_through_loopback(synthetic):
         assert after['progress'] == [1, 4]
         overview = json.loads(call('/api/overview?frame=2'))
         assert overview['frames'] == [0, 1, 2, 3]
-        added = json.loads(call('/api/station', {'frame': 2, 'point': [70., BEAD_Y + 1]}))
+        added = json.loads(call('/api/station', {'frame': 2, 'point': [70., RIBBON_Y + 1]}))
         assert added['added'] and added['progress'] == [1, 6]
     finally:
         httpd.shutdown()

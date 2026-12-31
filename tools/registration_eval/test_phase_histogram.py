@@ -7,7 +7,7 @@ from scipy.ndimage import gaussian_filter
 
 import phase_histogram as ph
 from manifest import Sequence
-from synthetic import BEAD_HALF, BEAD_Y, generate
+from synthetic import RIBBON_HALF, RIBBON_Y, generate
 
 
 def smooth_field(tmp_path, frames=10, blur=3.):
@@ -81,16 +81,16 @@ def test_the_library_sampler_agrees_with_the_reference(tmp_path):
 def test_masks_decide_which_edges_count_on_the_generator_sequence(tmp_path):
     s = Sequence(generate(tmp_path / 'synthetic', frames=4))
 
-    def bead_walls(image):
-        # One edgel on each bead wall, one on the substrate, one on the frame border.
+    def ribbon_walls(image):
+        # One edgel on each ribbon wall, one on the substrate, one on the frame border.
         x = np.array([80., 80., 80., 0.])
-        y = np.array([BEAD_Y - BEAD_HALF, BEAD_Y + BEAD_HALF, 20.3, 50.])
+        y = np.array([RIBBON_Y - RIBBON_HALF, RIBBON_Y + RIBBON_HALF, 20.3, 50.])
         return x, y, np.zeros(4), np.ones(4)
 
-    visible = ph.evaluate(s, 'visibility', locate=bead_walls)
-    valid = ph.evaluate(s, 'validity', locate=bead_walls)
+    visible = ph.evaluate(s, 'visibility', locate=ribbon_walls)
+    valid = ph.evaluate(s, 'validity', locate=ribbon_walls)
     assert visible['frames'] == 4 and visible['y']['edges'] == 12 and visible['x']['edges'] == 0
-    assert valid['y']['edges'] == 4, 'the registration mask excludes the bead and its walls'
+    assert valid['y']['edges'] == 4, 'the registration mask excludes the ribbon and its walls'
     real = ph.evaluate(s, 'visibility')
     assert real['pooled']['edges'] > 1000 and len(real['pooled']['normalized']) == ph.BINS
 

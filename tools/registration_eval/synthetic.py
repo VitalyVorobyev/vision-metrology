@@ -1,7 +1,7 @@
 """Write a synthetic `sequence.json`: a textured substrate under known similarity motion.
 
-A light bead with two boundaries rides on the substrate. Each frame's mask excludes the
-bead (dilated by 3 px) and a stationary block, so registration sees only substrate. The
+A light ribbon with two boundaries rides on the substrate. Each frame's mask excludes the
+ribbon (dilated by 3 px) and a stationary block, so registration sees only substrate. The
 visibility mask excludes only the stationary block. The sequence splits into two groups,
 so its middle pair is a handover. Truth holds every frame's pose relative to frame 0.
 """
@@ -18,7 +18,7 @@ from scipy.special import erf
 from anchors import matrix
 
 SHAPE = (97, 161)
-BEAD_Y, BEAD_HALF = 48., 4.
+RIBBON_Y, RIBBON_HALF = 48., 4.
 BLOCK = (slice(8, 26), slice(118, 146))
 
 
@@ -35,11 +35,11 @@ def render(frame, shape=SHAPE):
     u, v = xy[0].reshape(shape), xy[1].reshape(shape)
     values = (100 + 25*np.sin(u*.17+v*.13) + 20*np.cos(u*.08-v*.21)
               + 15*np.sin(u*.31+v*.07) + 10*np.cos(u*.03+v*.39))
-    bead = .5*(erf((v-(BEAD_Y-BEAD_HALF))/.8) - erf((v-(BEAD_Y+BEAD_HALF))/.8))
-    values = values*(1-bead) + 215*bead
+    ribbon = .5*(erf((v-(RIBBON_Y-RIBBON_HALF))/.8) - erf((v-(RIBBON_Y+RIBBON_HALF))/.8))
+    values = values*(1-ribbon) + 215*ribbon
     values += np.random.default_rng(7919*frame+1).uniform(-2, 2, values.shape)
     values[BLOCK] = 235.
-    valid = np.abs(v-BEAD_Y) > BEAD_HALF+3
+    valid = np.abs(v-RIBBON_Y) > RIBBON_HALF+3
     valid[BLOCK] = False
     return np.clip(np.rint(values), 0, 255).astype(np.uint8), valid
 
@@ -65,17 +65,17 @@ def generate(out_dir, frames=20, shape=SHAPE):
         entries.append({'image': f'frames/{frame:05}.png', 'mask': f'masks/{frame:05}.png',
                         'visibility': 'visibility.png', 'group': 0 if frame < frames//2 else 1})
     xs = np.arange(10., shape[1]-10, 10.)
-    left = [[x, BEAD_Y-BEAD_HALF] for x in xs]
-    right = [[x, BEAD_Y+BEAD_HALF] for x in xs]
+    left = [[x, RIBBON_Y-RIBBON_HALF] for x in xs]
+    right = [[x, RIBBON_Y+RIBBON_HALF] for x in xs]
     manifest = {
         'version': 1, 'name': out.name, 'convention': 'pixel_centres', 'split': 'development',
         'provenance': {'source': 'synthetic', 'generator': 'tools/registration_eval/synthetic.py'},
         'frames': entries,
-        'seed': {'frame': 0, 'polyline': [[x, BEAD_Y] for x in xs],
+        'seed': {'frame': 0, 'polyline': [[x, RIBBON_Y] for x in xs],
                  'provenance': 'synthetic truth at frame 0',
                  'walls': [left, right],
                  'sections': [{'s': float(x-xs[0]), 'normal': [0., 1.], 'left': l, 'right': r,
-                               'center': [x, BEAD_Y], 'width': 2*BEAD_HALF}
+                               'center': [x, RIBBON_Y], 'width': 2*RIBBON_HALF}
                               for x, l, r in zip(xs, left, right)]},
         'truth': {'motion': [list(pose(frame)) for frame in range(frames)],
                   'boundaries': [[transform(left, f), transform(right, f)] for f in range(frames)]},

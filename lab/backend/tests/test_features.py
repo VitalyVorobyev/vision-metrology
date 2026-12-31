@@ -1,4 +1,4 @@
-"""Filters, features, beads, scale and displacements over the lab's samples."""
+"""Filters, features, ribbons, scale and displacements over the lab's samples."""
 
 from __future__ import annotations
 
@@ -48,11 +48,11 @@ def test_features(client, ids):
     laser = features("laser", "sample_laser_stripe.png", axis="cols", sigma=1.5, min_score=5.0)
     assert laser["sample_count"] > 150 and laser["coverage"] > 0.6
     assert laser["mean_width"] is not None and len(laser["overlay"]) > 50
-    bead = features("bead", "sample_bead_ribbon.png", prior=[[16.0, 96.0], [240.0, 96.0]], polarity="light",
+    ribbon = features("ribbon", "sample_ribbon.png", prior=[[16.0, 96.0], [240.0, 96.0]], polarity="light",
                     min_width=6.0, max_width=36.0, spacing=4.0, max_offset=28.0, coupled=True)
-    assert bead["station_count"] >= 50 and bead["n_used"] >= 35 and bead["support"] > 0.7
-    assert bead["path_evidence"] > 0.4 and bead["width_mean"] == pytest.approx(18.0, abs=2.0)
-    assert len(bead["overlay"]) > 50
+    assert ribbon["station_count"] >= 50 and ribbon["n_used"] >= 35 and ribbon["support"] > 0.7
+    assert ribbon["path_evidence"] > 0.4 and ribbon["width_mean"] == pytest.approx(18.0, abs=2.0)
+    assert len(ribbon["overlay"]) > 50
 
 
 def test_the_scale_of_a_part(client, ids):

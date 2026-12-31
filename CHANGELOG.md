@@ -42,6 +42,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The tracker of long, narrow shapes says "ribbon" everywhere**: `measure::RibbonTracker` and all types beside
+  it, in Rust, Python, the lab and the tools. A ribbon is any shape with a centreline and a width. Results are the same
+  to the bit. The old names are gone: see [Migration](#migration).
 - **`thin_binary`, `watershed` and `TranslationEstimator` are several times faster** on large images. A
   2448×2048 mask with a bar 400 px thick is thinned about 40 times faster, and masks of thin lines take as long
   as before. Skeletons and labels are the same. `watershed` with few seeds needs more memory: 120 MB in place of
@@ -71,8 +74,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for images that see only a line of the plane. A grid that it fits itself is at most 2000 px high, as in the desktop app.
 - Lab: the backend needs Python 3.11 or newer, which the fixed versions of Pillow need. The
   `vision-metrology` wheel still runs on 3.10.
-- The [bead guide](docs/bead.md) is shorter. How the tracker works is on the
-  [evidence page](docs/evidence/bead.md#how-the-tracker-works).
+- The [ribbon guide](docs/ribbon.md) is shorter. How the tracker works is on the
+  [evidence page](docs/evidence/ribbon.md#how-the-tracker-works).
 
 
 ### Fixed
@@ -109,6 +112,11 @@ Rows in bold run without an error and give other results.
 
 | Before | After | Found by |
 |---|---|---|
+| `BeadTracker`, `BeadConfig`, `TrackedBead` and every other type of `measure` with `Bead` in its name, also in Python | The same name with `Ribbon`: `RibbonTracker`, `RibbonConfig`, `TrackedRibbon` | the compiler; an exception in Python |
+| `measure::diagnostics::explain_bead` | `measure::diagnostics::explain_ribbon` | the compiler |
+| Messages of `Error::InvalidConfig`, `Error::Degenerate` and `ConfigError` with the word `bead` | They say `ribbon` | a comparison of the text |
+| Lab: `POST /api/features/bead`, the command `features_bead` and the page `/features/bead` | `/api/features/ribbon`, `features_ribbon`, `/features/ribbon`. The fields stay | the answer: 404, or an error in the desktop app |
+| Lab: the sample image `sample_bead_ribbon.png` | `sample_ribbon.png`. Loading the samples again adds it beside the old one | the list of images |
 | **`InspectConfig::min_images` was 3 by default** | **10. Pixels learned from 3 to 9 images are no longer judged, and `judged` is smaller. Add good images, or set `min_images: 3`** | **nothing** |
 | `SurfaceInspector::new` accepted a reference of 3 to 9 images with the default settings | `InsufficientData`, in Python `ValueError`. Add good images, or set `min_images` | the error, at run time |
 | **`Histogram::percentile` and `stretch_contrast` could take a neighbouring value for a percentage such as 99.9, too high or too low** | **The value at the exact rank. Percentages that `f32` holds exactly, such as 1, 50 and 99, give the same as before** | **nothing** |
@@ -257,7 +265,7 @@ lists what to change, and which calls run without an error and give other result
   calibration target project to within 0.0002 px of where the calibration put them.
 - **Python: `ConfigError`**, a `ValueError`, for a setting or an argument that no image can be
   processed with. Only the text told it from a bad image.
-- The bead guide says [how far to trust a tracked line](docs/bead.md#is-it-the-right-line), with
+- The bead guide says [how far to trust a tracked line](https://github.com/VitalyVorobyev/vision-metrology/blob/v0.5.0/docs/bead.md#is-it-the-right-line), with
   a gate on the support and the path evidence together and its false-accept rate, measured on
   cracks in concrete. The lab shows the path evidence beside the support.
 - The shape-matching guide says [what to do with parts that are not rigid](docs/shape-matching.md#parts-that-are-not-rigid),

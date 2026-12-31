@@ -9,7 +9,7 @@ Evaluated on all adjacent pairs of six private 320×97 camera-strip sequences:
 development sequences A–D, which select settings, and held-out sequences E and F, which use
 the identical frozen configuration. Each frame belongs to one camera group, and a group
 change is a handover, counted as an explicit failure. Caller masks exclude stationary
-foreground, unlit regions, the tracked bead's support and registered blank-difference
+foreground, unlit regions, the tracked ribbon's support and registered blank-difference
 support; foreground is dilated by 3 px. Caller preprocessing uses masked normalized DoG at
 sigma 1/4 px; registration uses the native estimator defaults. Source images and
 annotations are not distributed.
@@ -42,7 +42,7 @@ registration and anchored sequence consistency need separate validation.
 Median distances to another estimator's saved raw motion estimates are 0.024, 0.074,
 0.047, 0.065, 0.020 and 0.153 px. Those saved estimates are generated comparisons,
 not independent motion ground truth. Blank differences give foreground support;
-precise bead boundaries still come from original bead images.
+precise ribbon boundaries still come from original ribbon images.
 
 In the local propagation demonstration, run with a fixed 0.5 px regional limit, a saved
 generated ribbon at frame 150 of sequence A is transported independently in both

@@ -1,9 +1,9 @@
-"""Calipers, metrology models and the bead and edge trackers through the bindings."""
+"""Calipers, metrology models and the ribbon and edge trackers through the bindings."""
 
 import numpy as np
 import pytest
 import vision_metrology as vm
-from test_array_inputs import bead_image, canon, capsule, disc, step_image
+from test_array_inputs import ribbon_image, canon, capsule, disc, step_image
 
 DTYPES = pytest.mark.parametrize("dtype", [np.uint8, np.uint16, np.float32])
 
@@ -302,7 +302,7 @@ def test_rectangles_ellipses_and_slots():
 
 
 # ---------------------------------------------------------------------------
-# Beads
+# Ribbons
 # ---------------------------------------------------------------------------
 
 ALONG = np.array([np.cos(np.radians(20.0)), np.sin(np.radians(20.0))])
@@ -310,42 +310,42 @@ NORMAL = np.array([-ALONG[1], ALONG[0]])
 MIDDLE = np.array([120.0, 100.0])
 
 
-def test_a_bead_and_its_trace():
-    image, prior = bead_image()  # 40 px wide, the prior 6 px off along +n
+def test_a_ribbon_and_its_trace():
+    image, prior = ribbon_image()  # 40 px wide, the prior 6 px off along +n
     image[:, 150:170] = 40  # a break: those stations find no edge
-    tracker = vm.BeadTracker()
-    bead = tracker.track(image, prior)
-    n = len(bead.reject)
-    seen = np.array([r is None for r in bead.reject])
-    assert "no_edge" in bead.reject and bead.rejects["no_edge"] >= 2
-    assert (bead.n_used, bead.support) == (seen.sum(), pytest.approx(seen.mean()))
-    assert bead.longest_gap >= 16 and bead.stop in ("converged", "pass_limit")
-    assert bead.spacing == pytest.approx(4, abs=0.1)
-    for array in (bead.centerline, bead.normals, bead.center, bead.first, bead.second):
+    tracker = vm.RibbonTracker()
+    ribbon = tracker.track(image, prior)
+    n = len(ribbon.reject)
+    seen = np.array([r is None for r in ribbon.reject])
+    assert "no_edge" in ribbon.reject and ribbon.rejects["no_edge"] >= 2
+    assert (ribbon.n_used, ribbon.support) == (seen.sum(), pytest.approx(seen.mean()))
+    assert ribbon.longest_gap >= 16 and ribbon.stop in ("converged", "pass_limit")
+    assert ribbon.spacing == pytest.approx(4, abs=0.1)
+    for array in (ribbon.centerline, ribbon.normals, ribbon.center, ribbon.first, ribbon.second):
         assert array.shape == (n, 2) and array.dtype == np.float32
     # Before the break; its slanted ends pull the last stations.
-    np.testing.assert_allclose((bead.centerline - MIDDLE)[:20] @ NORMAL, 0, atol=0.05)
-    np.testing.assert_allclose(bead.normals[:20], np.tile(NORMAL, (20, 1)), atol=0.02)
-    assert np.array_equal(np.isnan(bead.width), ~seen) and np.array_equal(np.isnan(bead.offset), ~seen)
-    np.testing.assert_allclose(bead.width[:20], 40, atol=0.1)
+    np.testing.assert_allclose((ribbon.centerline - MIDDLE)[:20] @ NORMAL, 0, atol=0.05)
+    np.testing.assert_allclose(ribbon.normals[:20], np.tile(NORMAL, (20, 1)), atol=0.02)
+    assert np.array_equal(np.isnan(ribbon.width), ~seen) and np.array_equal(np.isnan(ribbon.offset), ~seen)
+    np.testing.assert_allclose(ribbon.width[:20], 40, atol=0.1)
     # The first edge is on the -n side.
-    np.testing.assert_allclose((bead.first - MIDDLE)[:20] @ NORMAL, -20, atol=0.1)
-    np.testing.assert_allclose((bead.second - MIDDLE)[:20] @ NORMAL, 20, atol=0.1)
-    widths = bead.width[seen]
-    assert (bead.width_min, bead.width_max, bead.width_mean) == pytest.approx(
+    np.testing.assert_allclose((ribbon.first - MIDDLE)[:20] @ NORMAL, -20, atol=0.1)
+    np.testing.assert_allclose((ribbon.second - MIDDLE)[:20] @ NORMAL, 20, atol=0.1)
+    widths = ribbon.width[seen]
+    assert (ribbon.width_min, ribbon.width_max, ribbon.width_mean) == pytest.approx(
         (widths.min(), widths.max(), widths.mean()), abs=1e-4)
-    offsets = bead.offset[seen]
-    assert (bead.width_std, bead.center_rms, bead.center_max_dev) == pytest.approx(
+    offsets = ribbon.offset[seen]
+    assert (ribbon.width_std, ribbon.center_rms, ribbon.center_max_dev) == pytest.approx(
         (widths.std(), np.sqrt(np.mean(offsets**2)), np.abs(offsets).max()), abs=1e-3)
-    assert bead.center_max_dev > 2 * bead.center_rms
-    assert bead.passes[0].solve.correction_max > 5 > bead.passes[-1].solve.correction_max
-    last = bead.passes[-1]
-    assert bead.n_used <= last.n_valid < n and last.solve.step_scale == 1.0 < last.solve.irls_iters
-    assert bead.ends is None and bead.path_margin is None and np.isnan(bead.margin).all()
+    assert ribbon.center_max_dev > 2 * ribbon.center_rms
+    assert ribbon.passes[0].solve.correction_max > 5 > ribbon.passes[-1].solve.correction_max
+    last = ribbon.passes[-1]
+    assert ribbon.n_used <= last.n_valid < n and last.solve.step_scale == 1.0 < last.solve.irls_iters
+    assert ribbon.ends is None and ribbon.path_margin is None and np.isnan(ribbon.margin).all()
 
     trace = tracker.explain(image, prior)
-    assert canon(trace.result) == canon(bead)
-    assert len(trace.passes) == len(bead.passes) > 1
+    assert canon(trace.result) == canon(ribbon)
+    assert len(trace.passes) == len(ribbon.passes) > 1
     for p in trace.passes:
         lost = np.array([r is not None for r in p.reject])
         assert lost.any() and np.array_equal(np.isnan(p.observed), lost) and not p.weights[lost].any()
@@ -353,59 +353,59 @@ def test_a_bead_and_its_trace():
         np.testing.assert_allclose((p.strip_starts + p.strip_ends) / 2, p.points, atol=1e-3)
         assert (p.windows[:, 0] < 0).all() and (p.windows[:, 1] > 0).all()
         assert len(p.calipers) == n and isinstance(p.calipers[0], vm.CaliperTrace)
-    assert np.abs(trace.passes[0].corrections).max() == bead.passes[0].solve.correction_max
+    assert np.abs(trace.passes[0].corrections).max() == ribbon.passes[0].solve.correction_max
     assert (trace.start_cap, trace.end_cap, len(trace.measure)) == (None, None, n)
     for i, st in enumerate(trace.measure):
-        assert (st.point, st.reject) == (tuple(bead.centerline[i]), bead.reject[i])
+        assert (st.point, st.reject) == (tuple(ribbon.centerline[i]), ribbon.reject[i])
         if seen[i]:
             assert (st.pair.width, st.offset, st.confidence) == (
-                bead.width[i], bead.offset[i], bead.confidence[i])
+                ribbon.width[i], ribbon.offset[i], ribbon.confidence[i])
         else:
             assert (st.pair, st.offset, st.confidence) == (None, None, None)
             assert st.caliper.reject == (None if st.reject == "no_pair" else st.reject)
 
 
-def test_a_bead_that_is_not_there():
-    image, prior = bead_image()
+def test_a_ribbon_that_is_not_there():
+    image, prior = ribbon_image()
     dark = 220 - image
-    assert vm.BeadTracker(vm.BeadConfig("dark")).track(dark, prior).support == 1.0
-    for tracker, img in [(vm.BeadTracker(), dark), (vm.BeadTracker(), np.full_like(image, 100))]:
+    assert vm.RibbonTracker(vm.RibbonConfig("dark")).track(dark, prior).support == 1.0
+    for tracker, img in [(vm.RibbonTracker(), dark), (vm.RibbonTracker(), np.full_like(image, 100))]:
         trace = tracker.explain(img, prior)
-        bead = trace.result
-        assert (bead.stop, bead.n_used, bead.width_mean, bead.center_rms) == (
+        ribbon = trace.result
+        assert (ribbon.stop, ribbon.n_used, ribbon.width_mean, ribbon.center_rms) == (
             "too_few_valid", 0, None, None)
-        assert bead.passes[0].solve is None and np.isnan(bead.width).all()
+        assert ribbon.passes[0].solve is None and np.isnan(ribbon.width).all()
         assert not trace.passes[0].weights.any() and np.isnan(trace.passes[0].observed).all()
-    tracker = vm.BeadTracker()
+    tracker = vm.RibbonTracker()
     for bad in (prior[:1], prior[:, :1], np.array([[1, 1], [np.nan, 2]]), np.ones((2, 2)),
                 prior.astype(np.int32), prior.tolist()):
         with pytest.raises((ValueError, TypeError)):
             tracker.track(image, bad)
 
 
-def test_a_coupled_bead_and_a_mask():
-    image, prior = bead_image()
-    stage = vm.BeadCaliper(derivative="continuous")
-    tracker = vm.BeadTracker(vm.BeadConfig(track=stage, measure=stage, pairing=vm.BeadCoupling()))
+def test_a_coupled_ribbon_and_a_mask():
+    image, prior = ribbon_image()
+    stage = vm.RibbonCaliper(derivative="continuous")
+    tracker = vm.RibbonTracker(vm.RibbonConfig(track=stage, measure=stage, pairing=vm.RibbonCoupling()))
     trace = tracker.explain(image, prior)
-    bead = trace.result
-    assert bead.support == 1.0 and abs(bead.width_mean - 40) < 0.1
-    assert np.isfinite(bead.margin).all() and np.isnan(bead.wall).all() and set(bead.wall_side) == {None}
-    assert bead.path_margin > 1 and bead.passes[0].path_margin > 1 and bead.passes[0].path_evidence > 0
-    assert np.isfinite(trace.passes[0].margins).all() and trace.measure[0].margin == bead.margin[0]
+    ribbon = trace.result
+    assert ribbon.support == 1.0 and abs(ribbon.width_mean - 40) < 0.1
+    assert np.isfinite(ribbon.margin).all() and np.isnan(ribbon.wall).all() and set(ribbon.wall_side) == {None}
+    assert ribbon.path_margin > 1 and ribbon.passes[0].path_margin > 1 and ribbon.passes[0].path_evidence > 0
+    assert np.isfinite(trace.passes[0].margins).all() and trace.measure[0].margin == ribbon.margin[0]
     mask = np.ones_like(image)
-    assert canon(tracker.track(image, prior, mask)) == canon(bead)
+    assert canon(tracker.track(image, prior, mask)) == canon(ribbon)
     assert tracker.track(image, prior, 0 * mask).support == 0
     with pytest.raises(ValueError):
         tracker.explain(image, prior, mask[1:])
     with pytest.raises(vm.ConfigError, match="continuous"):
-        vm.BeadTracker().track(image, prior, mask)
+        vm.RibbonTracker().track(image, prior, mask)
     for bad in (dict(min_margin=0.2), dict(pairing=None, min_width=90.0)):
         with pytest.raises(vm.ConfigError):
-            vm.BeadTracker(vm.BeadConfig(**{"pairing": vm.BeadCoupling(), **bad}))
+            vm.RibbonTracker(vm.RibbonConfig(**{"pairing": vm.RibbonCoupling(), **bad}))
 
 
-def test_the_ends_of_a_bead():
+def test_the_ends_of_a_ribbon():
     """A capsule 30 px wide, its end discs 60 px from the middle on both sides."""
     image, walls, heading = capsule()
 
@@ -415,8 +415,8 @@ def test_the_ends_of_a_bead():
         return np.abs(np.linalg.norm(q - np.outer(s, ALONG), axis=1) - 15).max()
 
     prior = MIDDLE + np.outer(np.arange(-72, 72.1, 4), ALONG) + 2 * NORMAL
-    config = vm.BeadConfig(min_width=20.0, max_width=45.0, ends=vm.BeadCapConfig())
-    trace = vm.BeadTracker(config).explain(image, prior)
+    config = vm.RibbonConfig(min_width=20.0, max_width=45.0, ends=vm.RibbonCapConfig())
+    trace = vm.RibbonTracker(config).explain(image, prior)
     ends = trace.result.ends
     for end, traced, way in [(ends.start, trace.start_cap, -1), (ends.end, trace.end_cap, 1)]:
         cap = end.cap
@@ -427,7 +427,7 @@ def test_the_ends_of_a_bead():
         assert traced.response.shape == traced.evidence.shape == (61, len(traced.radii))
         assert traced.evidence.dtype == np.bool_
 
-    capper = vm.BeadCapper()
+    capper = vm.RibbonCapper()
     cap = capper.measure(image, walls, heading)
     assert off_rim(cap.rim) < 0.3 and cap.evidence > 0.6
     assert (cap.extent, cap.half_chord) == pytest.approx((15, 15), abs=0.3)
@@ -440,13 +440,13 @@ def test_the_ends_of_a_bead():
                        ("weak", (image, walls, heading, "dark")),
                        ("geometry", (image, (walls[0], walls[0]), heading)),
                        ("open", (image, middle, heading))]:
-        assert rejection(capper.measure, *args, error=vm.BeadCapRejected) == want
+        assert rejection(capper.measure, *args, error=vm.RibbonCapRejected) == want
     with pytest.raises(vm.ConfigError):
         capper.measure(image, walls, heading, polarity="grey")
 
 
-def test_a_bead_caliper_as_a_measure_config():
-    m = vm.BeadCaliper(threshold=7.0, sigma=1.5, step=0.5, off_image="reject").to_measure_config()
+def test_a_ribbon_caliper_as_a_measure_config():
+    m = vm.RibbonCaliper(threshold=7.0, sigma=1.5, step=0.5, off_image="reject").to_measure_config()
     assert (m.select, m.polarity, m.threshold, m.sigma, m.step, m.off_image) == (
         "all", "any", 7.0, 1.5, 0.5, "reject")
 

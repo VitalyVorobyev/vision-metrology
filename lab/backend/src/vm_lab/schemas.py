@@ -745,7 +745,7 @@ class LaserResponse(BaseModel):
     overlay: list[OverlayPrimitiveOut]
 
 
-class BeadRequest(BaseModel):
+class RibbonRequest(BaseModel):
     image_id: str
     prior: list[tuple[float, float]] = Field(min_length=2)
     polarity: Literal["light", "dark"] = "light"
@@ -759,7 +759,7 @@ class BeadRequest(BaseModel):
     passes: int = Field(default=3, ge=1, le=10)
 
 
-class BeadStationOut(BaseModel):
+class RibbonStationOut(BaseModel):
     x: float
     y: float
     width: float | None = None
@@ -768,7 +768,7 @@ class BeadStationOut(BaseModel):
     reject: str | None = None
 
 
-class BeadResponse(BaseModel):
+class RibbonResponse(BaseModel):
     elapsed_ms: float
     stop: str
     station_count: int
@@ -782,7 +782,7 @@ class BeadResponse(BaseModel):
     width_max: float | None = None
     center_rms: float | None = None
     center_max_dev: float | None = None
-    stations: list[BeadStationOut]
+    stations: list[RibbonStationOut]
     overlay: list[OverlayPrimitiveOut]
 
 

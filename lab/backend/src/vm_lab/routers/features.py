@@ -16,9 +16,9 @@ import vision_metrology as vm
 
 from vm_lab.errors import refusals
 from vm_lab.schemas import (
-    BeadRequest,
-    BeadResponse,
-    BeadStationOut,
+    RibbonRequest,
+    RibbonResponse,
+    RibbonStationOut,
     BlobOut,
     EdgesRequest,
     EdgesResponse,
@@ -518,8 +518,8 @@ def _finite_or_none(value: float) -> float | None:
     return float(value) if math.isfinite(value) else None
 
 
-@router.post("/bead", response_model=BeadResponse)
-async def features_bead(req: BeadRequest) -> BeadResponse:
+@router.post("/ribbon", response_model=RibbonResponse)
+async def features_ribbon(req: RibbonRequest) -> RibbonResponse:
     if req.image_id not in store.images:
         raise HTTPException(404, f"no such image: {req.image_id}")
     if req.min_width >= req.max_width:
@@ -527,31 +527,31 @@ async def features_bead(req: BeadRequest) -> BeadResponse:
     gray = store.load_array(req.image_id)
 
     with refusals():
-        track_cal = vm.BeadCaliper(
+        track_cal = vm.RibbonCaliper(
             max_offset=req.max_offset,
             half_width=req.half_width,
             threshold=req.threshold,
         )
-        measure_cal = vm.BeadCaliper(
+        measure_cal = vm.RibbonCaliper(
             max_offset=min(req.max_offset, 10.0),
             half_width=req.half_width,
             threshold=req.threshold,
         )
-        cfg = vm.BeadConfig(
+        cfg = vm.RibbonConfig(
             polarity=req.polarity,
             min_width=req.min_width,
             max_width=req.max_width,
             spacing=req.spacing,
             track=track_cal,
             measure=measure_cal,
-            tuning=vm.BeadTuning(passes=req.passes),
-            pairing=vm.BeadCoupling() if req.coupled else None,
+            tuning=vm.RibbonTuning(passes=req.passes),
+            pairing=vm.RibbonCoupling() if req.coupled else None,
         )
     prior_arr = np.asarray(req.prior, dtype=np.float32)
 
     t0 = time.perf_counter()
     with refusals():
-        tracked = vm.BeadTracker(cfg).track(gray, prior_arr)
+        tracked = vm.RibbonTracker(cfg).track(gray, prior_arr)
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
 
     centerline = tracked.centerline
@@ -559,7 +559,7 @@ async def features_bead(req: BeadRequest) -> BeadResponse:
     second = tracked.second
     n_stations = int(centerline.shape[0])
 
-    stations: list[BeadStationOut] = []
+    stations: list[RibbonStationOut] = []
     overlay: list[OverlayPrimitiveOut] = []
 
     for a, b in zip(req.prior, req.prior[1:]):
@@ -579,7 +579,7 @@ async def features_bead(req: BeadRequest) -> BeadResponse:
         px, py = float(centerline[i, 0]), float(centerline[i, 1])
         rej = tracked.reject[i]
         stations.append(
-            BeadStationOut(
+            RibbonStationOut(
                 x=px,
                 y=py,
                 width=_finite_or_none(float(tracked.width[i])),
@@ -625,7 +625,7 @@ async def features_bead(req: BeadRequest) -> BeadResponse:
                 )
             )
 
-    return BeadResponse(
+    return RibbonResponse(
         elapsed_ms=elapsed_ms,
         stop=tracked.stop,
         station_count=n_stations,

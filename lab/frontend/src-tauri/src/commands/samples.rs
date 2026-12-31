@@ -160,7 +160,7 @@ fn render_shapes() -> AppResult<Vec<u8>> {
     encode_gray_png(w, h, data)
 }
 
-fn render_bead_ribbon() -> AppResult<Vec<u8>> {
+fn render_ribbon() -> AppResult<Vec<u8>> {
     let (w, h) = (256, 192);
     let mut data = vec![0u8; w * h];
     let hw = 9.0_f32;
@@ -195,7 +195,7 @@ pub fn load_samples(state: &AppState) -> AppResult<Vec<ImageOut>> {
         ("sample_motion_a.png", render_texture(0.0, 0.0)),
         ("sample_motion_b.png", render_texture(4.5, -2.75)),
         ("sample_laser_stripe.png", render_laser_stripe()),
-        ("sample_bead_ribbon.png", render_bead_ribbon()),
+        ("sample_ribbon.png", render_ribbon()),
         ("sample_shapes.png", render_shapes()),
     ];
 

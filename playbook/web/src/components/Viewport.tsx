@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import type {
-  BeadResult,
+  RibbonResult,
   BlobsResult,
   CaliperResult,
   EdgesContoursResult,
@@ -20,7 +20,7 @@ interface ViewportProps {
   fitRes: FitResult | null;
   caliperRes: CaliperResult | null;
   laserRes: LaserResult | null;
-  beadRes: BeadResult | null;
+  ribbonRes: RibbonResult | null;
   matchRes: MatchResult | null;
   showMask: boolean;
   prior: [number, number][];
@@ -55,7 +55,7 @@ export const Viewport: React.FC<ViewportProps> = ({
   fitRes,
   caliperRes,
   laserRes,
-  beadRes,
+  ribbonRes,
   matchRes,
   showMask,
   prior,
@@ -326,8 +326,8 @@ export const Viewport: React.FC<ViewportProps> = ({
             </g>
           )}
 
-          {/* Recipe 7: Bead Tracker */}
-          {recipe === "bead" && (
+          {/* Recipe 7: Ribbon Tracker */}
+          {recipe === "ribbon" && (
             <g>
               {prior.length > 1 && (
                 <polyline
@@ -338,15 +338,15 @@ export const Viewport: React.FC<ViewportProps> = ({
                   points={prior.map(([x, y]) => `${x},${y}`).join(" ")}
                 />
               )}
-              {beadRes && (
+              {ribbonRes && (
                 <>
                   <polyline
                     fill="none"
                     stroke="#22c55e"
                     strokeWidth={1.6}
-                    points={beadRes.stations.map((s) => `${s.x},${s.y}`).join(" ")}
+                    points={ribbonRes.stations.map((s) => `${s.x},${s.y}`).join(" ")}
                   />
-                  {beadRes.stations.map((s, i) =>
+                  {ribbonRes.stations.map((s, i) =>
                     s.hit && s.left && s.right ? (
                       <g key={`bs-${i}`}>
                         <line x1={s.left[0]} y1={s.left[1]} x2={s.right[0]} y2={s.right[1]} stroke="#38bdf8" strokeWidth={0.55} strokeOpacity={0.45} />

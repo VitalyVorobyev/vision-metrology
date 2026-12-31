@@ -460,8 +460,8 @@ In Python, `model.explain(img, x, y, angle=..., scale=..., origin=...)` takes
 `apply`'s arguments and returns `ObjectTrace`s whose `result` is a
 `MetrologyResult` or a `MetrologyError`.
 
-A bead tracker's run is explained the same way, every station of every pass, with
-`measure::diagnostics::explain_bead` ([Tracking a bead](bead.md#seeing-why)).
+A ribbon tracker's run is explained the same way, every station of every pass, with
+`measure::diagnostics::explain_ribbon` ([Tracking a ribbon](ribbon.md#seeing-why)).
 
 ## Running CaliperBench
 
@@ -638,7 +638,7 @@ through a camera calibration and fit them there: [dimensions and tolerances](dim
   gaps between fitted features with their standard deviation, and a pass or fail.
 - [Shape-based object detection](shape-matching.md) — how `ShapeMatch::pose`,
   the fixture this module applies, is found in the first place.
-- [Tracking a bead](bead.md) — strip calipers along a prior curve, refined into a
+- [Tracking a ribbon](ribbon.md) — strip calipers along a prior curve, refined into a
   centreline and measured station by station.
 - [Tracking an edge](edge-tracker.md) — one boundary followed along a prior curve by
   strip calipers and a coupled selection.

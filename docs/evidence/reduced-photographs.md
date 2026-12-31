@@ -168,8 +168,8 @@ measured 16 times, and the shift operators compare 15 reductions with the first.
 | 32 calipers and fit_circle, radius | 0.003 (0.002–0.004) | 0.006 | 6.0 (0.0–43.8) | – | – | 0.001 | 0.0 | parts: gross? |
 | EdgeTracker, straight edge | 0.012 (0.004–0.015) | 0.022 | 0.0 (0.0–0.0) | – | – | 0.006 | 0.0 |  |
 | EdgeTracker, circle | 0.003 (0.000–0.006) | 0.017 | 0.2 (0.0–0.4) | – | – | 0.003 | 0.0 |  |
-| BeadTracker, centre | – | – | – | 0.000 (0.000–0.000) | 0.0 (0.0–0.1) | – | – |  |
-| BeadTracker, width | – | – | – | 0.002 (0.000–0.011) | 0.1 (0.0–0.2) | – | – |  |
+| RibbonTracker, centre | – | – | – | 0.000 (0.000–0.000) | 0.0 (0.0–0.1) | – | – |  |
+| RibbonTracker, width | – | – | – | 0.002 (0.000–0.011) | 0.1 (0.0–0.2) | – | – |  |
 | corr.find, one parabola per axis | 0.050 (0.045–0.070) | 0.124 | 1.2 (0.4–2.0) | 0.101 (0.080–0.116) | 5.3 (4.1–6.6) | 0.028 | 3.7 | parts: bias, gross?; fundus: bias, gross |
 | corr.displacement, Lucas-Kanade (default) | 0.007 (0.006–0.008) | 0.011 | 2.3 (0.0–5.6) | 0.003 (0.002–0.004) | 0.0 (0.0–0.0) | 0.002 | 2.8 | parts: gross? |
 | corr.displacement, one parabola per axis | 0.063 (0.055–0.082) | 0.153 | 3.9 (1.2–7.2) | 0.102 (0.083–0.117) | 6.4 (5.1–7.9) | 0.030 | 5.4 | parts: bias, gross; fundus: bias, gross |
@@ -211,8 +211,8 @@ times, `lens`, noise of 1 grey level.
 | 32 calipers and fit_circle, radius | 0.007 | 0.003 | 0.002 | – | 0.001 | 0.003 | – | 0.0 | – |
 | EdgeTracker, straight edge | 0.076 | 0.012 | 0.010 | – | 0.003 | 0.011 | – | 0.0 | – |
 | EdgeTracker, circle | 0.018 | 0.002 | 0.004 | – | 0.003 | 0.011 | – | 0.1 | – |
-| BeadTracker, centre | – | – | – | – | – | – | – | – | 0.3 |
-| BeadTracker, width | – | – | – | – | – | – | – | – | 0.3 |
+| RibbonTracker, centre | – | – | – | – | – | – | – | – | 0.3 |
+| RibbonTracker, width | – | – | – | – | – | – | – | – | 0.3 |
 | corr.find, one parabola per axis | 0.117 | 0.036 | 0.046 | 0.090 | 0.038 | 0.038 | 0.043 | 0.0 | 0.0 |
 | corr.displacement, Lucas-Kanade (default) | 0.010 | 0.001 | 0.006 | 0.004 | 0.001 | 0.003 | 0.008 | 0.0 | 0.0 |
 | corr.displacement, one parabola per axis | 0.119 | 0.044 | 0.045 | 0.102 | 0.056 | 0.053 | 0.057 | 0.0 | 0.0 |

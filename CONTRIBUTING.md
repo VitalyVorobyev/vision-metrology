@@ -209,7 +209,7 @@ node tools/smoke-npm.mjs
   unpublished crate `crates/doc-snippets` does the same for the Rust snippets of the root
   README, the book and the guides in `docs/`; add a new page to its list.
 - **Public datasets** (DamSegment, HRF, HPatches, Commons parts) are fetched and verified by
-  [`tools/datasets`](tools/datasets/README.md) into the git-ignored `data/`. The bead and
+  [`tools/datasets`](tools/datasets/README.md) into the git-ignored `data/`. The ribbon and
   registration evaluations and the reduced photographs need them; the unit and accuracy tests do not.
 - **Evidence tiers.** Every operator reports the tiers that apply to it. *Synthetic*: exact
   ground truth, in CI, deterministic. *Public real*: a registered dataset with a frozen
@@ -229,7 +229,7 @@ the representative image size is 1280×1024.
 ```bash
 cargo bench -p vm-primitives --bench downsample   # also: edge1d, edge2d, morph
 cargo bench -p vision-metrology --bench match_shape
-# also: build_graph, curve, detect_shape, extract, segment, boundaries, measure, bead, measure_numeric, warp, corr,
+# also: build_graph, curve, detect_shape, extract, segment, boundaries, measure, ribbon, measure_numeric, warp, corr,
 # and five_megapixels: one case at 2448x2048 for each operator that reads the whole image
 cargo bench -p vm-primitives --bench downsample -- downsample2x2_to_f32_u8_1280x1024
 ```
@@ -265,6 +265,8 @@ run, never absolute times across runs.
   checks that every citation resolves, and rejects plan labels outside the roadmap and the
   changelog, links into `docs/dev/` from user-facing files, and one external project name.
   It also enforces the size cap of invariant 14 against the list in `backlog.md`.
+  It refuses the old word for a ribbon; an external name that holds it goes into the script's
+  `RETIRED_WORD_NAMES`.
 - **Private datasets only test the workspace.** Their adapters live in the git-ignored
   `tools/private/` and write a neutral manifest that the tracked tools read
   (`tools/registration_eval/README.md`). Tracked files report private runs only under

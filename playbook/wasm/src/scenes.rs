@@ -134,7 +134,7 @@ pub fn generate_scene(kind: &str, noise_dn: f32, grad_dn: f32) -> ScenePayload {
             }
             caliper = [175.0, 144.0, 0.0, 30.0, 4.0];
         }
-        "bead" => {
+        "ribbon" => {
             raw.fill(46.0);
             for i in 0..=48 {
                 let x = 30.0 + i as f32 * 6.8;
@@ -144,17 +144,17 @@ pub fn generate_scene(kind: &str, noise_dn: f32, grad_dn: f32) -> ScenePayload {
             for y in 0..h {
                 for x in 0..w {
                     let (px, py) = (x as f32, y as f32);
-                    // True S-curve bead with a physical gap around x in [188, 224].
+                    // True S-curve ribbon with a physical gap around x in [188, 224].
                     let y_curve = 144.0 + 36.0 * ((px - 30.0) * 0.021).sin();
                     let in_span = (34.0..=350.0).contains(&px) && !(188.0..=224.0).contains(&px);
                     let mut val = 46.0;
                     if (34.0..=125.0).contains(&px) && py < y_curve - 14.0 {
-                        // Nearby step edge distractor beside first quarter of the bead.
+                        // Nearby step edge distractor beside first quarter of the ribbon.
                         val += 78.0 * aa_step(y_curve - 18.0 - py);
                     }
                     if in_span {
-                        let d_bead = (py - y_curve).abs() - 6.5;
-                        val += 155.0 * aa_step(d_bead);
+                        let d_ribbon = (py - y_curve).abs() - 6.5;
+                        val += 155.0 * aa_step(d_ribbon);
                     }
                     raw[y * w + x] = val;
                 }

@@ -16,11 +16,12 @@ the rules they share. Each role's own instructions are in
 
 ## Working rules
 
-- **Independent work runs in parallel, up to five agents at once.** The limit is the machine:
-  start no new one with less than 15 GB of free disk, and take published timings only when
-  nothing else runs. Each agent starts fresh, from a written brief that gives the
-  goal, the acceptance criteria, the files to read and the scope. The model is set in the
-  role file, never inherited.
+- **At most three agents at once, and one heavy job at a time over all of them:** a workspace
+  build or test run, a wheel build, a benchmark or a measurement. Five agents that built at once
+  ran a 24 GB Mac out of memory. Start no new agent with less than 15 GB of free disk, and take
+  published timings only when nothing else runs. Each agent starts fresh, from a written brief
+  that gives the goal, the acceptance criteria, the files to read and the scope. The model is set
+  in the role file, never inherited.
 - **One change, one worktree, one PR.** A PR is small enough to review in one sitting.
 - **The author never reviews their own PR.** The reviewer gets the diff and the acceptance
   criteria, not the author's reasoning. Blocking findings go back to the author, and the

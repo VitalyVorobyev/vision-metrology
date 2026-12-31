@@ -6,7 +6,9 @@ use vision_metrology::curve::Curve;
 use vision_metrology::fit::{
     FitConfig, RansacConfig, RobustLoss, fit_circle, fit_ellipse, fit_line,
 };
-use vision_metrology::measure::{BeadConfig, BeadCoupling, BeadPairing, BeadPolarity, BeadTracker};
+use vision_metrology::measure::{
+    RibbonConfig, RibbonCoupling, RibbonPairing, RibbonPolarity, RibbonTracker,
+};
 use vision_metrology::segment::{
     AdaptiveThreshConfig, RegionGrowConfig, adaptive_threshold, blob_features, grow_regions,
     label_components, otsu_threshold,
@@ -118,9 +120,9 @@ pub struct FitResult {
 }
 
 #[derive(Debug, Deserialize)]
-pub struct BeadParams {
+pub struct RibbonParams {
     pub prior: Vec<[f32; 2]>,
-    pub light_bead: bool,
+    pub light_ribbon: bool,
     pub min_width: f32,
     pub max_width: f32,
     pub spacing: f32,
@@ -129,7 +131,7 @@ pub struct BeadParams {
 }
 
 #[derive(Debug, Serialize)]
-pub struct BeadStationDto {
+pub struct RibbonStationDto {
     pub x: f32,
     pub y: f32,
     pub hit: bool,
@@ -140,14 +142,14 @@ pub struct BeadStationDto {
 }
 
 #[derive(Debug, Serialize)]
-pub struct BeadResult {
+pub struct RibbonResult {
     pub support: f32,
     pub longest_gap: f32,
     pub n_used: usize,
     pub center_rms: Option<f32>,
     pub width_mean: Option<f32>,
     pub width_std: Option<f32>,
-    pub stations: Vec<BeadStationDto>,
+    pub stations: Vec<RibbonStationDto>,
 }
 
 fn image_u8(pixels: &[u8], w: usize, h: usize) -> Result<Image<u8>, String> {
@@ -494,15 +496,15 @@ fn mark_inliers<F>(
     }
 }
 
-/// Track a bead from a nominal prior polyline.
-pub fn run_bead(
+/// Track a ribbon from a nominal prior polyline.
+pub fn run_ribbon(
     pixels: &[u8],
     w: usize,
     h: usize,
-    params: &BeadParams,
-) -> Result<BeadResult, String> {
+    params: &RibbonParams,
+) -> Result<RibbonResult, String> {
     if params.prior.len() < 2 {
-        return Err("bead prior needs at least 2 points".to_string());
+        return Err("ribbon prior needs at least 2 points".to_string());
     }
     let img = image_u8(pixels, w, h)?;
     let prior: Vec<Point2f> = params
@@ -510,11 +512,11 @@ pub fn run_bead(
         .iter()
         .map(|&[x, y]| Point2f::new(x, y))
         .collect();
-    let mut cfg = BeadConfig::default();
-    cfg.polarity = if params.light_bead {
-        BeadPolarity::Light
+    let mut cfg = RibbonConfig::default();
+    cfg.polarity = if params.light_ribbon {
+        RibbonPolarity::Light
     } else {
-        BeadPolarity::Dark
+        RibbonPolarity::Dark
     };
     cfg.min_width = params.min_width.max(1.0);
     cfg.max_width = params.max_width.max(cfg.min_width + 1.0);
@@ -525,13 +527,13 @@ pub fn run_bead(
         None
     };
     cfg.pairing = if params.coupled {
-        BeadPairing::Coupled(BeadCoupling::default())
+        RibbonPairing::Coupled(RibbonCoupling::default())
     } else {
-        BeadPairing::PerStation
+        RibbonPairing::PerStation
     };
 
     let prior = Curve::open(prior).map_err(|e| format!("{e:?}"))?;
-    let mut tracker = BeadTracker::new(cfg).map_err(|e| format!("{e:?}"))?;
+    let mut tracker = RibbonTracker::new(cfg).map_err(|e| format!("{e:?}"))?;
     let tracked = tracker
         .track(img.as_view(), &prior, None)
         .map_err(|e| format!("{e:?}"))?;
@@ -540,7 +542,7 @@ pub fn run_bead(
         .samples
         .iter()
         .map(|s| match s.hit {
-            Ok(hit) => BeadStationDto {
+            Ok(hit) => RibbonStationDto {
                 x: s.point.x,
                 y: s.point.y,
                 hit: true,
@@ -549,7 +551,7 @@ pub fn run_bead(
                 right: Some([hit.pair.second.p.x, hit.pair.second.p.y]),
                 reason: None,
             },
-            Err(rej) => BeadStationDto {
+            Err(rej) => RibbonStationDto {
                 x: s.point.x,
                 y: s.point.y,
                 hit: false,
@@ -561,7 +563,7 @@ pub fn run_bead(
         })
         .collect();
 
-    Ok(BeadResult {
+    Ok(RibbonResult {
         support: tracked.summary.support,
         longest_gap: tracked.summary.longest_gap,
         n_used: tracked.summary.stats.map_or(0, |s| s.n_used),

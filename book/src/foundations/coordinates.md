@@ -74,7 +74,7 @@ scratch buffers on every frame, stateful detectors and workspaces own reusable b
 - `FilterWorkspace` (`box_mean_into`, `binomial_into`, `gaussian_into`, `median_into`, grayscale morphology `*_into`)
 - `Edge2DDetector` (internal gradient, magnitude, NMS, and hysteresis stacks)
 - `Pyramid` (reused level storage across frames)
-- `ShapeMatcher`, `MetrologyModel`, `TranslationEstimator`, `BeadTracker`
+- `ShapeMatcher`, `MetrologyModel`, `TranslationEstimator`, `RibbonTracker`
 
 Algorithms do not draw from entropy sources (`OsRng` or `rand::thread_rng`); randomized estimators
 such as RANSAC use deterministic seeded LCGs so unit tests, accuracy gates, and customer replay logs

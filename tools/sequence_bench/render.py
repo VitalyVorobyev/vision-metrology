@@ -122,7 +122,7 @@ class Scenario:
             self.texture_coeffs = spline_filter(band, order=3)
 
     def substrate(self, p, d_nominal):
-        """Substrate intensity at (N, 2) substrate points, before the bead covers it."""
+        """Substrate intensity at (N, 2) substrate points, before the ribbon covers it."""
         cfg = self.cfg
         value = np.full(len(p), float(cfg['substrate']['mean']))
         if self.texture_coeffs is not None:
@@ -207,11 +207,11 @@ def render(scn, t, v):
     h, w = scn.views[v]['shape']
     x, y, sub, m, d, d_nominal, pixels = _samples(scn, t, v)
     base = scn.substrate(sub, d_nominal)
-    bead = scn.ribbon.level(d)
+    ribbon = scn.ribbon.level(d)
     hl = cfg['highlight']
     if hl and v in hl['views']:
         (cx, cy), (sx, sy) = hl['centre'], hl['sigma']
-        bead = bead + hl['amplitude']*np.exp(-0.5*(((x - cx)/sx)**2 + ((y - cy)/sy)**2))
+        ribbon = ribbon + hl['amplitude']*np.exp(-0.5*(((x - cx)/sx)**2 + ((y - cy)/sy)**2))
     gain = np.ones_like(x)
     sh = cfg['shading']
     if sh:
@@ -219,7 +219,7 @@ def render(scn, t, v):
         gx, gy = sh.get('gradient', [0., 0.])
         r2 = ((x - cx)**2 + (y - cy)**2)/(cx**2 + cy**2)
         gain = 1 + gx*(x - cx)/w + gy*(y - cy)/h - sh.get('vignette', 0.)*r2
-    value = (base*(1 - m) + bead*m)*gain
+    value = (base*(1 - m) + ribbon*m)*gain
     blank = base*gain if cfg['blank'] else None
     hidden = np.zeros(len(x), dtype=bool)
     occluders = scn.occluders(t, v)

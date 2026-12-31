@@ -1,6 +1,6 @@
 # Planar curve geometry
 
-A measured contour is a run of points: a traced edge, a tracked bead's centreline, a
+A measured contour is a run of points: a traced edge, a tracked ribbon's centreline, a
 laser profile. What consumes it asks geometric questions. Where is the curve at arc
 length `s`? Which way does it run there, and which way is across? How sharply does it
 bend? Which of its points is nearest to this one, and on which side of it am I?

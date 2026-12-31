@@ -1,4 +1,4 @@
-//! `EdgeTracker` on the bead fixture restricted to one wall (ADR-0024): independent
+//! `EdgeTracker` on the ribbon fixture restricted to one wall (ADR-0024): independent
 //! per-station selection against the coupled path.
 //!
 //! The scene is a ribbon 40 px wide, 60 DN on 80 DN, under 2 DN of seeded noise (five
@@ -39,7 +39,7 @@ use vision_metrology::measure::{
     EdgeSelection, EdgeTrackConfig, EdgeTracker, PolaritySelect, TrackedEdge,
 };
 
-use super::ribbon::{Curve, P2, Ribbon, Scene, Stripe, Width};
+use super::ribbon_scene::{Curve, P2, RibbonShape, Scene, Stripe, Width};
 
 const BG: f64 = 80.0;
 const CONTRAST: f64 = 60.0;
@@ -222,7 +222,7 @@ impl Tally {
 }
 
 /// The prior for `ribbon`'s `+n` wall.
-fn prior(ribbon: &Ribbon, how: Prior) -> PriorCurve {
+fn prior(ribbon: &RibbonShape, how: Prior) -> PriorCurve {
     let len = ribbon.length();
     let n = ((len - 2.0 * END) / 4.0).ceil() as usize;
     let wall =
@@ -251,7 +251,7 @@ fn prior(ribbon: &Ribbon, how: Prior) -> PriorCurve {
 }
 
 /// Whether the wall exists at arc length `s`, or is too near a boundary to count: `None`.
-fn wall_at(ribbon: &Ribbon, occluder: Option<P2>, s: f64) -> Option<bool> {
+fn wall_at(ribbon: &RibbonShape, occluder: Option<P2>, s: f64) -> Option<bool> {
     let len = ribbon.length();
     if s < END + 4.0 || s > len - END - 4.0 {
         return None;
@@ -278,7 +278,7 @@ fn wall_at(ribbon: &Ribbon, occluder: Option<P2>, s: f64) -> Option<bool> {
 }
 
 /// Add one result to `tally`.
-fn score(got: &TrackedEdge, ribbon: &Ribbon, occluder: Option<P2>, tally: &mut Tally) {
+fn score(got: &TrackedEdge, ribbon: &RibbonShape, occluder: Option<P2>, tally: &mut Tally) {
     let frames = got.curve.frames(10.0).expect("frames");
     for (i, st) in got.stations.iter().enumerate() {
         let (s, d) = ribbon.nearest(got.curve.points()[i]);
@@ -320,7 +320,7 @@ fn run(case: Case) -> [Metrics; 2] {
     let mut worst: [Option<Metrics>; 2] = [None, None];
     for (name, curve) in curves() {
         let len = curve.length();
-        let mut ribbon = Ribbon::new(curve, Width::Const(WIDTH));
+        let mut ribbon = RibbonShape::new(curve, Width::Const(WIDTH));
         if case.gap {
             ribbon = ribbon.gap(0.5 * len - 20.0, 0.5 * len + 20.0);
         }

@@ -267,7 +267,7 @@ fn sequence_to_native(sequence: &[String]) -> PyResult<NativeEdgeSequence> {
 }
 
 /// The flat Python fields of a native `ProfileConfig`, shared by `MeasureConfig` and
-/// `BeadCaliper`.
+/// `RibbonCaliper`.
 pub(super) struct Profile<'a> {
     pub sigma: f32,
     pub step: f32,

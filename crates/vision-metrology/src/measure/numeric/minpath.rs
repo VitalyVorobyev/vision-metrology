@@ -15,7 +15,7 @@
 //!
 //! - **Uses.** The coupled two-boundary extraction runs over (centre, width) with a
 //!   present and an absent plane: walls `l = c − w/2`, `r = c + w/2` give
-//!   `Δl² + Δr² = 2Δc² + Δw²/2`, which is separable. The bead-end rim runs over one
+//!   `Δl² + Δr² = 2Δc² + Δw²/2`, which is separable. The ribbon-end rim runs over one
 //!   dimension, the radius, along rays, with the first and last rays pinned.
 //! - **A layer with fewer states** is the same grid with `+∞` unaries where a state does
 //!   not exist; a layer with none feasible makes [`solve`](LayeredPath::solve) return

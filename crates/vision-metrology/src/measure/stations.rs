@@ -3,7 +3,7 @@
 //!
 //! ## The solve
 //!
-//! Station `i` observed its target (a bead's centre, an edge) at offset `d̂ᵢ` along its
+//! Station `i` observed its target (a ribbon's centre, an edge) at offset `d̂ᵢ` along its
 //! normal (or not at all, weight 0). The corrections `d` minimise
 //!
 //! ```text

@@ -6,7 +6,7 @@
 ## Context
 
 A part outline, a seam or a step is one boundary along a known approximate curve. The
-bead tracker (ADR-0018) measures two walls and reports a width, and its coupled pairing
+ribbon tracker (ADR-0018) measures two walls and reports a width, and its coupled pairing
 (ADR-0019) chooses both walls of every station as one exact path. One boundary needs the
 same machinery with a smaller state: a caliper per station along the prior's normal, a
 selection among each strip's edges, and a smoothing that bridges the stations without
@@ -28,7 +28,7 @@ and inside a gap it takes whatever is there.
   missing run) live in `measure/stations.rs`, crate-private. The strip
   caliper, `PolaritySelect`, `RejectReason`, `RobustLoss` and `curve::Curve` are reused
   as public types; the tracker adds no vocabulary of its own for polarity.
-- **What differs from the bead tracker.**
+- **What differs from the ribbon tracker.**
   - *One stage, no passes.* The tracker measures once on the prior's stations and does
     not move them. A caller whose prior is far off or rotated tracks again from the
     refined curve. Stations that do not move make the observations native: each is an
@@ -65,7 +65,7 @@ and inside a gap it takes whatever is there.
 - **The strongest edge per station.** It is kept as `EdgeSelection::Independent`, the
   baseline. Alone it takes any parallel edge that is stronger than the wall, and in a gap
   it takes whatever is there.
-- **The bead tracker's coupled path with one wall.** Its two-wall state space carries a
+- **The ribbon tracker's coupled path with one wall.** Its two-wall state space carries a
   width and one-wall planes that a single boundary has no use for. The one-boundary path
   has a single offset per station and absence, on the same cores.
 - **A second path implementation for one boundary.** It would fork the min-path and the

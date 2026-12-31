@@ -5,27 +5,27 @@
 
 ## Context
 
-An elongated bead or stripe usually has a path that is already roughly known: from a
-reference part, the previous frame, a fixture pose or a robot program. Typical cases are an
-adhesive or sealant bead, a seam, or a stripe seen at an angle. The task is not to find
-edges anywhere in the image. It is to place reliable measurement poses along the bead, and
+An elongated ribbon or stripe usually has a path that is already roughly known: from a
+reference part, the previous frame, a fixture pose or a robot program. Typical cases are a
+line of adhesive or sealant, a seam, or a stripe seen at an angle. The task is not to find
+edges anywhere in the image. It is to place reliable measurement poses along the ribbon, and
 to report its position and width there.
 
 A caliper's pose is a point, a tangent and a normal; the normal is the measurement
 direction. Calipers placed independently along a prior measure on the wrong normal wherever
 the prior is off. Their raw midpoints also carry wrong edge pairs (reflections, a
 neighbouring edge), gaps and misses. ADR-0008 already keeps centreline refinement and the
-bead-specific gates out of `Caliper`.
+ribbon-specific gates out of `Caliper`.
 
-An inspection also checks where a bead starts and stops. Stations measure across the
-bead, so the last one with a hit says only that the bead reaches at least that far: the
+An inspection also checks where a ribbon starts and stops. Stations measure across the
+ribbon, so the last one with a hit says only that the ribbon reaches at least that far: the
 end itself lies up to a spacing beyond it, with any shape, round, square or skewed. Under
-noise and a low threshold, a station past the end can pair noise and extend the bead by
+noise and a low threshold, a station past the end can pair noise and extend the ribbon by
 several pixels.
 
 ## Decision
 
-- **A bead is tracked from a prior, not segmented.** `measure::BeadTracker` takes an open
+- **A ribbon is tracked from a prior, not segmented.** `measure::RibbonTracker` takes an open
   polyline and returns three things: the refined centreline, a final measurement per
   station, and quality statistics. The work scales with the number and length of the search
   profiles, not with the image area.
@@ -33,7 +33,7 @@ several pixels.
   runs these steps:
   - stations uniform in arc length;
   - a tangent and a normal at each station;
-  - a strip caliper along each normal, which yields the bead's edge pair;
+  - a strip caliper along each normal, which yields the ribbon's edge pair;
   - one global, regularised solve for the normal offsets;
   - the curve moves along its normals and is resampled.
 
@@ -51,10 +51,10 @@ several pixels.
   `MeasureStrip`, keeping every candidate edge of either polarity. An edge located outside
   the image, in border fill, is dropped: it is not evidence. The tool then picks the pair
   itself:
-  - the polarity order, from the bead's appearance;
+  - the polarity order, from the ribbon's appearance;
   - a width range;
   - the admissible offset window;
-  - an optional clearance: no other edge just outside the bead;
+  - an optional clearance: no other edge just outside the ribbon;
   - an optional ambiguity margin over the best competing pair.
 
   The score is the weaker edge's amplitude, discounted by the offset.
@@ -79,13 +79,13 @@ several pixels.
     - every segment between adjacent stations keeps a tenth of its length along its old
       direction.
 - **Tracking and measuring are separate stages with separate settings.**
-  - Tracking evidence establishes where the bead is, with a wide, permissive search.
+  - Tracking evidence establishes where the ribbon is, with a wide, permissive search.
   - The reported dimensions come from a second set of calipers, placed on the refined curve
     with stricter settings. That stage has no regularisation and no feedback into the curve.
   - Its midpoints' residual against the refined curve is reported (invariant 21).
 - **Absence is a result** (ADR-0006).
   - Each station carries a hit or a typed rejection.
-  - A bead that is not there is still a result, with every station rejected. An error
+  - A ribbon that is not there is still a result, with every station rejected. An error
     means an invalid configuration or prior.
   - Quality is reported as the support fraction, the longest unsupported gap, each pass's
     correction and residual, the reason the loop stopped, width statistics, and rejections
@@ -98,10 +98,10 @@ several pixels.
   - The quiet probe measures.
   - The tracing probe measures through `diagnostics::explain` and records every station.
 
-  `diagnostics::explain_bead` therefore returns `track`'s result to the bit, with each
+  `diagnostics::explain_ribbon` therefore returns `track`'s result to the bit, with each
   station's evidence beside it.
-- **A bead's ends are measured on request, as a rim pinned to its walls.** With
-  `BeadConfig::ends` set, the tracker measures each end of the final stage; it is off by
+- **A ribbon's ends are measured on request, as a rim pinned to its walls.** With
+  `RibbonConfig::ends` set, the tracker measures each end of the final stage; it is off by
   default, and turning it on changes nothing else in the result.
   - **The end station comes from the walls, not from the last hit.** A station counts as
     a wall station when its weaker edge is at least half the median over the hits. The
@@ -115,7 +115,7 @@ several pixels.
     between the end station's two walls: from the `−n` wall, through the outward
     direction, to the `+n` wall, out to `reach` half chords. A sample's evidence is the
     saturated continuous derivative-of-Gaussian response along its ray (ADR-0021), from
-    bead to background. One exact min-path over the rays (ADR-0020) chooses a radius per
+    ribbon to background. One exact min-path over the rays (ADR-0020) chooses a radius per
     ray, with a quadratic cost on the radius step per unit of arc and a bound on it. The
     first and last rays are pinned softly to the walls' radius, and a parabola refines
     each radius below the bin.
@@ -127,7 +127,7 @@ several pixels.
     noise blob would otherwise give several of them an aligned, weak pull. Each rim point
     reports its own evidence, or none, and the pinned points are the walls' own.
   - **An end must be seen in front.** A ray within `acos(1/reach)` of the chord meets a
-    wall's continuation within the search, so a bead with no end in reach still gives the
+    wall's continuation within the search, so a ribbon with no end in reach still gives the
     rim strong mean evidence. The front rays, the others, are the ones only an end can
     explain: the end is measured only when enough of their points are observed, their
     mean evidence reaches the rim's least, and the rim in front stops short of the
@@ -135,8 +135,8 @@ several pixels.
   - **Absence is a typed result** (ADR-0006): no walls to start from, degenerate geometry,
     too little of the rim or its front observed, too little evidence along it, or no end
     in front (`Open`).
-  - **One core, three entry points.** `BeadCapper` measures one end from walls the caller
-    gives; the tracker and `diagnostics::explain_bead` run the same code, and the trace
+  - **One core, three entry points.** `RibbonCapper` measures one end from walls the caller
+    gives; the tracker and `diagnostics::explain_ribbon` run the same code, and the trace
     keeps each ray's responses and which samples counted.
 - **Scope.** The tool handles open, non-branching curves that have a prior. It does not
   cover closed or branching curves, or curved strip placements.
@@ -145,23 +145,23 @@ several pixels.
   for example by a Steger ridge detector. The caller supplies the first prior: a
   reference part, a CAD or robot path, a taught frame, or any offline detector. The
   reasons come from an offline evaluation of ridge detectors as prior sources, on
-  synthetic beads and on real cracks:
+  synthetic ribbons and on real cracks:
   - **The tracker does not need a precise prior.** It needs a path within its reach. From
     a skeleton-level path, it ends on the same curve as from the true centreline. The
     sub-pixel centre and width that set a Steger detector apart are what the tracker
     already measures.
   - **The hard part is choosing, and a ridge detector does not choose.** On a clean part
-    every detector tried finds the bead, and some also report an edge beside it or noise
+    every detector tried finds the ribbon, and some also report an edge beside it or noise
     ridges. On a textured surface, ridge evidence finds most of the line, but broken at
-    gaps and junctions and among many other dark lines. Picking the bead out of those
+    gaps and junctions and among many other dark lines. Picking the ribbon out of those
     takes knowledge of where it runs, how wide it is and how it contrasts: a prior in
     another form.
   - **A lost track has a prior: the last good result.** Re-tracking from it with a wider
     reach searches a band around a known path, with the existing tool. On a textured
     surface the band can hold other lines, which is the same choice again, but over a
     band instead of the whole image.
-  - **The cost is the image, not the bead.** A ridge detector filters the whole image
-    with kernels as wide as the bead. The tracker is built to cost in proportion to its
+  - **The cost is the image, not the ribbon.** A ridge detector filters the whole image
+    with kernels as wide as the ribbon. The tracker is built to cost in proportion to its
     profiles. A correct detector also needs a real scale space (ADR-0016), line linking
     and junction handling: a module with its own accuracy obligations and bindings.
 
@@ -180,7 +180,7 @@ several pixels.
 - **Fitting a spline.** It adds knot choices and gives no advantage over the station model
   at this sampling density.
 - **Extending `laser`.** It scans the rows or columns of a stripe that stays roughly
-  parallel to the image axis; a bead follows an arbitrary curve.
+  parallel to the image axis; a ribbon follows an arbitrary curve.
 - **A dense solve.** It costs O(N³) per reweighting iteration.
 - **Global acquisition on every frame.** It spends full-image work on an answer the prior
   already gives.
@@ -216,14 +216,14 @@ several pixels.
   pass count bounds how much station noise reaches the centreline. `Converged` therefore
   means the corrections stopped. The final stage's residuals are the evidence that the
   curve fits.
-- Strips are straight, and on a curved bead their averaging biases the centre towards the
+- Strips are straight, and on a curved ribbon their averaging biases the centre towards the
   concave side. The bias grows with the strip's half width and falls with the radius.
-- The first prior is the caller's. `tools/bead_eval/acquire_eval.py` keeps the acquisition
+- The first prior is the caller's. `tools/ribbon_eval/acquire_eval.py` keeps the acquisition
   evaluation, so the decision can be re-run against a new case.
 - Measured ends are opt-in, and a result without them is unchanged to the bit. Their cost
-  is mostly the rim's samples, which grow with the bead's width; it is in
+  is mostly the rim's samples, which grow with the ribbon's width; it is in
   [the performance notes](../../performance.md).
 - A rim has one radius per ray, so an end must be star-shaped from the middle of its
   chord: an end that curls back over itself cannot be represented.
-- The rim's accuracy rows score it against an exact outline (`tests/accuracy/bead_cap.rs`);
+- The rim's accuracy rows score it against an exact outline (`tests/accuracy/ribbon_cap.rs`);
   a square end's spread is at its blurred corners.

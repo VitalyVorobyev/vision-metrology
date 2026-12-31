@@ -55,7 +55,7 @@ platform's app-data directory.
 | | Lines | Detect line segments |
 | | Blobs | Threshold or grow regions and list each blob's area, centroid and shape |
 | | Laser | Extract a laser stripe column by column or row by row |
-| | Bead | Track a bead along a path and report its width and position |
+| | Ribbon | Track a ribbon along a path and report its width and position |
 | Recognize | Teach | Draw a region, inspect the extracted contours, keep or drop them, set the datum (origin and 0° direction), build a shape model |
 | | Find | Search the current frame (or every frame) for the model, and work through the matches: score, position, angle, scale and support, sortable and linked to the canvas |
 | | Verify | Compare the model with a found instance, both rectified into the same frame (checker, wipe, difference) |

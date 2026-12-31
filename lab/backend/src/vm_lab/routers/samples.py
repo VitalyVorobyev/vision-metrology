@@ -129,7 +129,7 @@ def _render_shapes() -> bytes:
     return _png_bytes(np.clip(np.round(val), 0, 255).astype(np.uint8))
 
 
-def _render_bead_ribbon() -> bytes:
+def _render_ribbon() -> bytes:
     w, h = 256, 192
     ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
     yc = 96.0 + 20.0 * np.sin(xs / 42.0)
@@ -162,7 +162,7 @@ async def load_samples() -> list[ImageOut]:
         ("sample_motion_a.png", lambda: _render_texture(0.0, 0.0)),
         ("sample_motion_b.png", lambda: _render_texture(4.5, -2.75)),
         ("sample_laser_stripe.png", _render_laser_stripe),
-        ("sample_bead_ribbon.png", _render_bead_ribbon),
+        ("sample_ribbon.png", _render_ribbon),
         ("sample_shapes.png", _render_shapes),
     )
     by_name = {rec.filename: rec for rec in store.images.values()}

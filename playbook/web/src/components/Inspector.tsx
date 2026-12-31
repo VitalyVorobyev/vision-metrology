@@ -1,6 +1,6 @@
 import React from "react";
 import type {
-  BeadResult,
+  RibbonResult,
   BlobsResult,
   CaliperResult,
   EdgesContoursResult,
@@ -18,7 +18,7 @@ interface InspectorProps {
   fitRes: FitResult | null;
   caliperRes: CaliperResult | null;
   laserRes: LaserResult | null;
-  beadRes: BeadResult | null;
+  ribbonRes: RibbonResult | null;
   matchRes: MatchResult | null;
 }
 
@@ -37,7 +37,7 @@ export const Inspector: React.FC<InspectorProps> = ({
   fitRes,
   caliperRes,
   laserRes,
-  beadRes,
+  ribbonRes,
   matchRes,
 }) => {
   return (
@@ -170,17 +170,17 @@ export const Inspector: React.FC<InspectorProps> = ({
         </div>
       )}
 
-      {recipe === "bead" && beadRes && (
+      {recipe === "ribbon" && ribbonRes && (
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          <Metric label="Support" value={`${(beadRes.support * 100).toFixed(1)}%`} />
-          <Metric label="Longest Gap" value={`${beadRes.longest_gap.toFixed(1)} px`} />
+          <Metric label="Support" value={`${(ribbonRes.support * 100).toFixed(1)}%`} />
+          <Metric label="Longest Gap" value={`${ribbonRes.longest_gap.toFixed(1)} px`} />
           <Metric
             label="Mean Width"
-            value={beadRes.width_mean !== null ? `${beadRes.width_mean.toFixed(2)} ± ${(beadRes.width_std ?? 0).toFixed(2)} px` : "—"}
+            value={ribbonRes.width_mean !== null ? `${ribbonRes.width_mean.toFixed(2)} ± ${(ribbonRes.width_std ?? 0).toFixed(2)} px` : "—"}
           />
           <Metric
             label="Center RMS"
-            value={beadRes.center_rms !== null ? `${beadRes.center_rms.toFixed(3)} px` : "—"}
+            value={ribbonRes.center_rms !== null ? `${ribbonRes.center_rms.toFixed(3)} px` : "—"}
           />
         </div>
       )}

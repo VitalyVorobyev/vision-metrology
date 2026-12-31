@@ -97,11 +97,11 @@ pub mod prelude {
     };
     #[cfg(feature = "measure")]
     pub use crate::measure::{
-        BeadCapConfig, BeadCapReject, BeadCapper, BeadConfig, BeadReject, BeadStop, BeadTracker,
         Caliper, Derivative, EdgeReject, EdgeSelect, EdgeSequence, EdgeTrackConfig, EdgeTracker,
         Locate, MeasureConfig, MeasureEdge, MeasureRect, MeasureStrip, MetrologyFit,
         MetrologyModel, MetrologyObject, MetrologyResult, MetrologyShape, PolaritySelect,
-        RejectReason, TrackedBead, TrackedEdge,
+        RejectReason, RibbonCapConfig, RibbonCapReject, RibbonCapper, RibbonConfig, RibbonReject,
+        RibbonStop, RibbonTracker, TrackedEdge, TrackedRibbon,
     };
     #[cfg(feature = "metric")]
     pub use crate::metric::{

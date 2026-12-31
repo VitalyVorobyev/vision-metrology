@@ -98,23 +98,23 @@ pub static TEXTURE: Scene = Scene {
     level: |x, y, _| 20.0 + 100.0 * (0.6 * noise(x, y, 7.0) + 0.4 * noise(x + 91.0, y - 37.0, 3.0)),
 };
 
-/// The centre line of [`BEAD`] at `x`, and the range of `x` it covers.
-pub fn bead_line(x: f32) -> f32 {
+/// The centre line of [`RIBBON`] at `x`, and the range of `x` it covers.
+pub fn ribbon_line(x: f32) -> f32 {
     48.0 + 6.0 * (x * 0.04).sin()
 }
-pub const BEAD_ENDS: (f32, f32) = (30.0, 130.0);
-pub const BEAD_WIDTH: f32 = 14.0;
+pub const RIBBON_ENDS: (f32, f32) = (30.0, 130.0);
+pub const RIBBON_WIDTH: f32 = 14.0;
 
-/// A bright bead 14 px wide, 100 px long, along a sine.
-pub static BEAD: Scene = Scene {
+/// A bright ribbon 14 px wide, 100 px long, along a sine.
+pub static RIBBON: Scene = Scene {
     w: 160,
     h: 96,
     margin: 22,
     on: (80, 41),
     level: |x, y, px| {
         let slope = 0.24 * (x * 0.04).cos();
-        let across = (y - bead_line(x)).abs() / slope.hypot(1.0) - BEAD_WIDTH / 2.0;
-        let along = (BEAD_ENDS.0 - x).max(x - BEAD_ENDS.1);
+        let across = (y - ribbon_line(x)).abs() / slope.hypot(1.0) - RIBBON_WIDTH / 2.0;
+        let along = (RIBBON_ENDS.0 - x).max(x - RIBBON_ENDS.1);
         120.0 - 100.0 * soft(across.max(along), px)
     },
 };

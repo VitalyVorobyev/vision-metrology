@@ -25,9 +25,6 @@
 
 use crate::error::ConfigError;
 
-mod bead;
-mod bead_cap;
-mod bead_coupling;
 mod corr;
 mod edge;
 mod edge_track;
@@ -36,11 +33,11 @@ mod lsd;
 mod matching;
 mod measure;
 mod profile;
+mod ribbon;
+mod ribbon_cap;
+mod ribbon_coupling;
 mod scale;
 
-pub use bead::{BeadCaliper, BeadConfig, BeadTuning};
-pub use bead_cap::{BeadCapConfig, BeadCapTuning};
-pub use bead_coupling::BeadCoupling;
 pub use corr::{
     CorrConfig, CorrSearchTuning, CorrTemplateConfig, CorrTemplateTuning, DisplacementConfig,
     Refine,
@@ -54,6 +51,9 @@ pub use lsd::LsdConfig;
 pub use matching::{Contrast, ShapeModelConfig, ShapeSearchConfig, ShapeSearchTuning};
 pub use measure::{Locate, MeasureConfig};
 pub use profile::PieceConfig;
+pub use ribbon::{RibbonCaliper, RibbonConfig, RibbonTuning};
+pub use ribbon_cap::{RibbonCapConfig, RibbonCapTuning};
+pub use ribbon_coupling::RibbonCoupling;
 pub use scale::{LogPolarScaleConfig, MomentScaleConfig, ScaleInvariantConfig};
 
 mod translation;

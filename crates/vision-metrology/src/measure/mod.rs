@@ -34,7 +34,6 @@
 
 // Invariant 21: residuals are always reported.
 
-mod bead;
 mod caliper;
 mod config;
 mod continuous;
@@ -44,17 +43,12 @@ mod layout;
 mod model;
 mod numeric;
 mod placement;
+mod ribbon;
 mod sampling;
 mod select;
 mod stations;
 mod strip;
 
-pub use bead::{
-    BeadCaliper, BeadCap, BeadCapConfig, BeadCapReject, BeadCapTuning, BeadCapper, BeadConfig,
-    BeadCoupling, BeadEnd, BeadEnds, BeadHit, BeadPairing, BeadPass, BeadPathScore, BeadPolarity,
-    BeadReject, BeadSample, BeadSide, BeadSolve, BeadStats, BeadStop, BeadSummary, BeadTrack,
-    BeadTracker, BeadTuning, BeadWall, TrackedBead,
-};
 pub use caliper::Caliper;
 pub use config::{
     Derivative, EdgeSelect, EdgeSequence, Locate, MeasureConfig, OffImage, PolaritySelect,
@@ -66,4 +60,11 @@ pub use edge_track::{
 };
 pub use model::{MetrologyFit, MetrologyModel, MetrologyObject, MetrologyResult, MetrologyShape};
 pub use placement::{MeasureArc, MeasureRadial, MeasureRect, MeasureStrip};
+pub use ribbon::{
+    RibbonCaliper, RibbonCap, RibbonCapConfig, RibbonCapReject, RibbonCapTuning, RibbonCapper,
+    RibbonConfig, RibbonCoupling, RibbonEnd, RibbonEnds, RibbonHit, RibbonPairing, RibbonPass,
+    RibbonPathScore, RibbonPolarity, RibbonReject, RibbonSample, RibbonSide, RibbonSolve,
+    RibbonStats, RibbonStop, RibbonSummary, RibbonTrack, RibbonTracker, RibbonTuning, RibbonWall,
+    TrackedRibbon,
+};
 pub use select::{MeasureEdge, MeasurePair};

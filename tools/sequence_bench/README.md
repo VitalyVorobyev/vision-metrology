@@ -1,11 +1,11 @@
 # Synthetic sequence benchmark
 
-No public dataset has many registered observations of one bead-like curve. This
+No public dataset has many registered observations of one ribbon-like curve. This
 generator is the public stand-in. It renders image sequences of a ribbon laid on a moving,
 textured substrate and seen by one to three cameras, and it writes their exact truth. The
 output is the neutral `sequence.json` manifest of
 [`tools/registration_eval`](../registration_eval/README.md#the-manifest), with a few extra
-fields, plus a `truth.json`. Fusion, rig poses and bead ends report on it.
+fields, plus a `truth.json`. Fusion, rig poses and ribbon ends report on it.
 
 Dependencies: numpy, scipy and Pillow. The self-check also uses the `vision_metrology`
 bindings' `ProfileSampler` when they are installed.
@@ -35,7 +35,7 @@ checks it.
 
 ## Frames and conventions
 
-- **Ribbon coordinates** hold the bead: its centreline, walls and caps.
+- **Ribbon coordinates** hold the ribbon: its centreline, walls and caps.
 - **Substrate coordinates** are fixed to the moving part. The ribbon is fixed to them,
   except in the slip variant, where `slips[t]` maps ribbon to substrate.
 - **Plane coordinates** are fixed to the rig. `poses[t] = (tx, ty, θ)` maps substrate to
@@ -57,14 +57,14 @@ wall** at `d = +right(s)`.
 - **Path and motion.** A tool fixed at plane point `tool` lays material along the
   centreline at `speed` su per frame. `poses[t]` puts the tool at `curve(s_tool[t])`
   with the tangent along plane +x, so straight runs translate and arcs also rotate. The
-  laid bead trails along plane −x.
+  laid ribbon trails along plane −x.
 - **The ribbon.** The material fraction is
   `m = E((d + left(s))/soft_l)·E((right(s) − d)/soft_r)` times its caps and gap, where `E` is
   a Gaussian CDF (`edge: erf`) or a logistic (`edge: logistic`). Each wall's half width is
   `half + slope·(s − s₀) + amp·sin(2π(s − s₀)/period + phase)`, with `s₀` the first
   station, and has its own softness, so the walls are asymmetric. The intensity is
   `substrate·(1 − m) + (level + interior + highlight)·m`: the material covers the
-  substrate. `level` above the substrate's mean makes a bright bead; `--invert` gives the
+  substrate. `level` above the substrate's mean makes a bright ribbon; `--invert` gives the
   other polarity.
 - **Growth.** With `growth`, material exists up to `laid[t] = s_tool[t] − lag`, so the end
   cap moves with the tool. Without it, the whole ribbon exists from the first frame.
@@ -72,7 +72,7 @@ wall** at `d = +right(s)`.
   midpoint, radius half the chord), `flat`, or `skewed` by `skew_deg`. Caps are exact where
   the centreline is straight, as in every cap preset.
 - **Gap.** `ribbon.gap = [s0, s1]`: no material there, with soft square ends.
-- **Interior stripes**, bead-fixed: boxes in `d` added to the bead's level.
+- **Interior stripes**, ribbon-fixed: boxes in `d` added to the ribbon's level.
 - **Substrate.** A DoG-band texture on a 1 su lattice, evaluated by cubic spline. A
   `parallel` stripe follows the centreline at an offset band. `distractors` are soft
   rectangles at a station and offset, opaque, of their own level. Both are substrate
@@ -110,7 +110,7 @@ blanks/v<view>/<time>.png      the same frame without the ribbon or occluders (w
 
 The **visibility** mask is 0 on every pixel that an occluder or an `outside` region
 touches. The **registration** mask is 0 there, dilated by 1 px, and on the material
-(`m > 0.01`) dilated by 3 px, since a growing end, a highlight or a sliding bead does not
+(`m > 0.01`) dilated by 3 px, since a growing end, a highlight or a sliding ribbon does not
 move with the substrate.
 
 ### The manifest
@@ -170,11 +170,11 @@ image and is visible. A station's image walls are
 |---|---|---|
 | `tiny` | CI | every nuisance at once on two 64×40 views over six frames, one of them projective |
 | `fusion-single` | [#73] | the single-observation case: stations 0–59 with half width 12 + 0.04k, logistic walls, the internal reversal, the soft exterior bump, every sample of stations 25–28 occluded, and the samples beyond offset 10 on the left side outside the image from station 45 on. Bright; `--invert` gives the dark one |
-| `fusion-multiview` | [#73] | three 160×96 views with a 30 su bead (asymmetric walls) and a camera-fixed highlight, a dark distractor also in the blank, a third view ahead of the tool that never sees the bead, a three-frame gap, occlusions, shading, and a handover to the second view |
+| `fusion-multiview` | [#73] | three 160×96 views with a 30 su ribbon (asymmetric walls) and a camera-fixed highlight, a dark distractor also in the blank, a third view ahead of the tool that never sees the ribbon, a three-frame gap, occlusions, shading, and a handover to the second view |
 | `fusion-parallel` | [#73] | `fusion-multiview` with a substrate groove parallel to the right wall |
-| `fusion-moved` | [#73] | `fusion-multiview` whose bead slides 0.15 su per frame on its substrate: fusion must report a mismatch |
+| `fusion-moved` | [#73] | `fusion-multiview` whose ribbon slides 0.15 su per frame on its substrate: fusion must report a mismatch |
 | `fusion-regerr` | [#73] | `fusion-multiview` with registration error in the given poses; sweep it with `--reg-sigma` and `--reg-drift` |
-| `fusion-junction` | [#73] | a dark bead crossing a blank-present structure of its own level, where both walls vanish |
+| `fusion-junction` | [#73] | a dark ribbon crossing a blank-present structure of its own level, where both walls vanish |
 | `rig-bridged` | [#74] | three views 120° apart around the tool (one sheared), a slow rotation along a 300 su arc; every view drops time 20 |
 | `rig-gross` | [#74] | the same rig; the third camera moves 2.5, −1.5 px per frame over times 15–24 |
 | `rig-single-view` | [#74] | the same rig; two views drop time 20, so its steps have one view |
@@ -217,7 +217,7 @@ Report the bias and σ, and the count they rest on.
   `rig_eval.py <out-dir>…` runs `RigPoseEstimator` on a generated rig preset and prints
   these as JSON, with the registration's own error against the exact image motion.
 
-## Bead-end evaluation
+## Ribbon-end evaluation
 
 Install the Python binding, then run from the workspace root.
 
@@ -240,7 +240,7 @@ rays and signed error statistics. The radial reference is the first
 intersection from the chord midpoint. For a straight cut at zero inset the
 reference collapses to the origin, so the evaluator reports normal error
 if the detector accepts it. Missing evidence and the two anchors contribute
-no errors. See the [results](../../docs/evidence/bead.md#end-placement-on-synthetic-sequences).
+no errors. See the [results](../../docs/evidence/ribbon.md#end-placement-on-synthetic-sequences).
 
 [#73]: https://github.com/VitalyVorobyev/vision-metrology/issues/73
 [#74]: https://github.com/VitalyVorobyev/vision-metrology/issues/74

@@ -38,7 +38,7 @@ use super::closed_shape::{Part, Shape};
 use super::edge_track::{
     BOUNDARY, Metrics, OCCLUDER_RADIUS, Pin, Tally, assert_within, occlude, pin,
 };
-use super::ribbon::P2;
+use super::ribbon_scene::P2;
 
 const BG: f64 = 80.0;
 const CONTRAST: f64 = 60.0;

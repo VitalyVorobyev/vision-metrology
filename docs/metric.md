@@ -138,7 +138,7 @@ print(round(hole.r, 3), round(in_image.r / 1500 * 400, 1))  # 30.0 26.6: the ell
 
 ## A traced curve in millimetres
 
-`Curve::to_plane` maps a whole curve: a tracked edge, the centreline of a bead or an edge of a
+`Curve::to_plane` maps a whole curve: a tracked edge, the centreline of a ribbon or an edge of a
 contour graph. Lengths, curvature and offsets of the result are in millimetres.
 
 ```rust

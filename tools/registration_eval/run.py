@@ -191,11 +191,11 @@ def propagate(sequence, out, max_frames, preprocess):
     widths = [w for w in map(section_width, seed.get('sections', [])) if w is not None and w > 0]
     if not widths:
         raise ValueError('seed has no measured sections')
-    tracker = vm.BeadTracker(vm.BeadConfig(
+    tracker = vm.RibbonTracker(vm.RibbonConfig(
         polarity='light', min_width=max(1., min(widths)*.5), max_width=max(widths)*1.5,
         spacing=2., min_margin=.1,
-        track=vm.BeadCaliper(max_offset=3., half_width=1., threshold=2.),
-        measure=vm.BeadCaliper(max_offset=3., half_width=1., threshold=2., off_image='reject')))
+        track=vm.RibbonCaliper(max_offset=3., half_width=1., threshold=2.),
+        measure=vm.RibbonCaliper(max_offset=3., half_width=1., threshold=2., off_image='reject')))
     seed_sections = local_sections(sequence.image(start_frame), seed, sequence.visible(start_frame))
     overlay(sequence, start_frame, seed, seed_sections, out / f'seed-{start_frame:05}.png')
     result = {'sequence': sequence.name, 'seed': start_frame, 'group': group,

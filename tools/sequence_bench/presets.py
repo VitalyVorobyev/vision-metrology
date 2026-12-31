@@ -118,15 +118,15 @@ PRESETS = {
         'outside': [{'rect': [74.5, -0.5, 119.5, 37.5]}],
         'stations': {'from': 30., 'to': 89., 'annotate_every': 1, 'boundary_every': 1},
     }),
-    'fusion-multiview': ('#73', 'three 160×96 views, a 30 su bead with a highlight, a blank-present '
-                         'distractor, a view with no bead and a three-frame gap', _FUSION),
+    'fusion-multiview': ('#73', 'three 160×96 views, a 30 su ribbon with a highlight, a blank-present '
+                         'distractor, a view with no ribbon and a three-frame gap', _FUSION),
     'fusion-parallel': ('#73', 'fusion-multiview with a substrate groove parallel to the right wall', {
         **_FUSION, 'parallel': {'offset': [21., 23.], 'contrast': -50., 'soft': 0.6}}),
-    'fusion-moved': ('#73', 'fusion-multiview whose bead slides on its substrate: a mismatch', {
+    'fusion-moved': ('#73', 'fusion-multiview whose ribbon slides on its substrate: a mismatch', {
         **_FUSION, 'slip': {'rate': [0., 0.15]}}),
     'fusion-regerr': ('#73', 'fusion-multiview with registration error in the given poses', {
         **_FUSION, 'registration_error': {'sigma_px': 0.5, 'drift_px': 0.03}}),
-    'fusion-junction': ('#73', 'a dark bead crossing a blank-present structure of its own level', {
+    'fusion-junction': ('#73', 'a dark ribbon crossing a blank-present structure of its own level', {
         **_FUSION, 'ribbon': {**_FUSION['ribbon'], 'level': 50.},
         'highlight': None,
         'distractors': [{'s': 150., 'd': 0., 'size': [8., 90.], 'angle_deg': 0., 'level': 50., 'soft': 0.8}]}),
