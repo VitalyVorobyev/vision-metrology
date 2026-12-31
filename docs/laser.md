@@ -114,7 +114,7 @@ setting helps: mask it.
 **By default a visible target, such as a calibration board in room light, is taken for a stripe** on lines
 that have none. The corner of a bright square, or the gap between two dark rings, has a rising and a falling
 edge just as a stripe does. `min_lead` does not help: such edges are strong, and there are few of them. Switch the
-light off if you can.
+light off if you can, or [subtract an image without the laser](#subtract-an-image-without-the-laser).
 
 Otherwise let only a stripe near the brightest spot count, here within 8 px of it:
 
@@ -154,6 +154,63 @@ it is 13%.
 the brightest spot, and 71% in the worst.
 
 More scenes are in the [evidence](evidence/edges-and-calipers.md#laser-stripes-and-a-lit-target).
+
+#### Subtract an image without the laser
+
+**This is the safest way where the target must stay lit.** Take one image with the laser and one without, and
+extract the stripe from the difference. What is the same in both is gone, however bright it is. In Rust
+`combine_images` is in the crate `vm-primitives`: add it in the same version.
+
+```rust
+use vision_metrology::Image;
+use vision_metrology::laser::{LaserExtractConfig, LaserExtractor};
+use vm_primitives::prep::{ImageOp, combine_images};
+
+// A board of bright and dark squares, and a stripe on column 60.
+let board = |x: usize, y: usize| if (x / 20 + y / 20) % 2 == 0 { 120u8 } else { 30 };
+let stripe = |x: usize| if (58..63).contains(&x) { 60 } else { 0 };
+let laser_off = Image::from_fn(200, 100, board);
+let laser_on = Image::from_fn(200, 100, |x, y| board(x, y) + stripe(x));
+
+let laser = combine_images(&laser_on, ImageOp::Subtract, &laser_off)?;
+let mut cfg = LaserExtractConfig::default();
+cfg.tuning.min_lead = 3.0; // lines without a stripe stay empty
+let line = LaserExtractor::new().extract_line(&laser, 0..100, &cfg, None)?;
+assert!(line.points().iter().all(|p| (p.x - 60.0).abs() < 0.01));
+assert_eq!(line.points().len(), 100);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+```python
+import numpy as np
+import vision_metrology as vm
+
+y, x = np.mgrid[:100, :200]
+laser_off = np.where((x // 20 + y // 20) % 2 == 0, 120, 30).astype(np.uint8)
+laser_on = laser_off.copy()
+laser_on[:, 58:63] += 60
+
+laser = vm.combine_images(laser_on, "subtract", laser_off)
+line = vm.extract_laser_line(laser, vm.LaserExtractConfig(axis="rows", min_lead=3.0))
+print(len(line.points()))  # 100
+```
+
+On a simulated chessboard of 30 and 120 grey levels with noise of 1, half of its 720 lines with a stripe of 60:
+
+| Image | `min_lead` | Right | False, where there is no stripe |
+|---|---:|---:|---:|
+| Laser on | 3 | 87% | 24% |
+| Difference | 0 | 98% | 57% |
+| Difference | 3 | 100% | 0% |
+| Difference, target moved by 0.5 px between the images | 3 | 99% | **80%** |
+
+- **Nothing may move between the two images**, neither the part nor the camera. Half a pixel is too much: each
+  edge of the target leaves a line as thin as a stripe.
+- **Keep exposure, gain and room light the same**, and take the images close together. Lamps on mains current flicker, so
+  expose for whole periods, 10 or 8.3 ms.
+- **Neither image may saturate** where the stripe runs. White minus white is black, and the stripe is gone there.
+- The noise of the difference is 1.4 times that of one image, so a faint stripe has more gaps. If the target need not be
+  lit, switching the light off is better.
 
 ### What it gets wrong
 
@@ -318,5 +375,5 @@ To measure a step, a gap, a ribbon or a volume on such points, go on with
 | Lines are lost after a step | The step exceeds `max_jump_px` |
 | The centre moves to a reflection far away | The reflection is more than about 30 times as strong as the stripe, or the stripe is as faint as the noise. Mask the reflection |
 | A faint stripe has gaps | `min_lead` is set, and the contrast is under about 6 times the noise. Raise the exposure, or [lower `min_lead`](#noise-and-reflections) |
-| Something is reported where there is no stripe | `min_lead` is 0: [set 3](#noise-and-reflections). [A lit target](#a-lit-target-in-view): search near the brightest spot. Texture or a reflection: raise `min_score` |
+| Something is reported where there is no stripe | `min_lead` is 0: [set 3](#noise-and-reflections). [A lit target](#a-lit-target-in-view): subtract an image without the laser, or search near the brightest spot. Texture or a reflection: raise `min_score` |
 | Heights are off by a constant | The sheet is not in the camera frame, or its units are not millimetres |

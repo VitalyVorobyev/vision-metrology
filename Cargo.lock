@@ -313,6 +313,7 @@ version = "0.0.0"
 dependencies = [
  "nalgebra",
  "vision-metrology",
+ "vm-primitives",
 ]
 
 [[package]]
