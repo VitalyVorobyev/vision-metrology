@@ -59,9 +59,6 @@ pub use scale::{LogPolarScaleConfig, MomentScaleConfig, ScaleInvariantConfig};
 mod translation;
 pub use translation::{RegionCheck, TranslationConfig, TranslationTuning};
 
-mod similarity;
-pub use similarity::SimilarityConfig;
-
 mod rig;
 pub use rig::{MotionNoise, RigPoseConfig, RigPoseTuning, RigSmootherConfig};
 

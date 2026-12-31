@@ -38,14 +38,13 @@ impl Default for TranslationConfig {
 /// Independently refined image quadrants must agree with one motion model. Each compared
 /// discrepancy `d` (in px) is normalized by its covariance, the sum of the compared fits'
 /// local covariances plus `bias_floor_px²` per component, and the largest
-/// `χ² = dᵀ S⁻¹ d` must not exceed `max_chi2`. Translation compares every pair of regional
-/// shifts (2 degrees of freedom); similarity compares each regional fit with the global
-/// one at the region's own centroid and RMS radius (4 degrees of freedom).
+/// `χ² = dᵀ S⁻¹ d` must not exceed `max_chi2`. Every pair of regional shifts is
+/// compared (2 degrees of freedom).
 ///
 /// The local covariance assumes independent residuals; the floor carries model bias the
 /// covariance does not (interpolation, filtering, unmodelled deformation). With
 /// negligible noise the test tolerates about `bias_floor_px · sqrt(2 · max_chi2)` px of
-/// disagreement in a translation pair.
+/// disagreement between two regions.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RegionCheck {
     /// Largest accepted χ² of a regional discrepancy; dimensionless.
@@ -55,7 +54,7 @@ pub struct RegionCheck {
 }
 
 impl Default for RegionCheck {
-    /// Translation's defaults: 13.8 is the 99.9% quantile of chi-square with 2 degrees of
+    /// 13.8 is the 99.9% quantile of chi-square with 2 degrees of
     /// freedom. The 0.1 px floor is a tolerance: about 0.53 px of disagreement between two
     /// quadrants at negligible noise, close to the previous fixed limit. The calibrated
     /// minimum for at most 1% false rejects (synthetic study in
@@ -89,8 +88,9 @@ pub struct TranslationTuning {
     pub tolerance: f32,
     /// Huber cutoff in robust residual standard deviations.
     pub huber: f32,
-    /// Minimum eigenvalue per pixel of the photometry-eliminated translation Hessian.
-    /// Intensities are standardized first, so this is independent of pixel units.
+    /// The least texture per pixel that fixes a shift: 1 over the number of pixels and the larger
+    /// variance that the fit would have under noise of variance 1. Intensities are standardized
+    /// first, so this is independent of pixel units.
     pub min_texture: f32,
 }
 

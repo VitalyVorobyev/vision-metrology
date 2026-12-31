@@ -7,7 +7,6 @@ from PIL import Image
 from scipy.special import erf
 
 import run
-import similarity_run
 from manifest import Sequence, bandpass
 from synthetic import BEAD_HALF, BEAD_Y, BLOCK, generate, pose
 
@@ -86,15 +85,11 @@ def test_generator_writes_masks_truth_and_a_handover(tmp_path):
     assert np.allclose(np.asarray(right)[:, 1] - np.asarray(left)[:, 1], 2*BEAD_HALF)
 
 
-def test_evaluators_recover_known_motion_and_report_the_handover(tmp_path):
+def test_the_evaluator_recovers_known_motion_and_reports_the_handover(tmp_path):
     s = Sequence(generate(tmp_path / 'synthetic', frames=20))
-    translation = run.evaluate(s, 1, 'dog')['summary']
-    assert translation['pairs'] == 19 and translation['outcomes'].get('camera_handover') == 1
-    summary = similarity_run.evaluate([s], None, 8, .25, 'dog')['summary']
-    assert summary['pairs'] == 19 and summary['outcomes']['camera_handover'] == 1
-    assert summary['accepted'] == 18, summary['outcomes']
+    summary = run.evaluate(s, 1, 'dog')['summary']
+    assert summary['pairs'] == 19 and summary['outcomes'] == {'accepted': 18, 'camera_handover': 1}
     assert summary['truth_error_px_max'] < .1, summary
-    assert summary['anchor_outcomes'].get('accepted', 0) >= 1, summary['anchor_outcomes']
 
 
 def test_propagation_transports_the_seed_and_measures_both_walls(tmp_path):

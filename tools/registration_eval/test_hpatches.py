@@ -4,14 +4,12 @@ import numpy as np
 import hpatches as hp
 
 
-def test_local_models_of_a_translation_and_a_similarity():
-    t, parts, t_dev, s_dev = hp.local_models(np.array([[1, 0, 2.5], [0, 1, -1.], [0, 0, 1]]),
-                                             (10, 20))
-    assert np.allclose(t, [2.5, -1.]) and t_dev < 1e-9 and s_dev < 1e-9
-    a = .01
-    h = np.array([[np.cos(a), -np.sin(a), 3.], [np.sin(a), np.cos(a), 1.], [0, 0, 1]])
-    _, parts, t_dev, s_dev = hp.local_models(h, (0, 0))
-    assert t_dev > 1 and s_dev < 1e-9 and np.isclose(parts[2], a)
+def test_the_local_translation_and_the_departure_from_it():
+    t, departure = hp.local_translation(np.array([[1, 0, 2.5], [0, 1, -1.], [0, 0, 1]]), (10, 20))
+    assert np.allclose(t, [2.5, -1.]) and departure < 1e-9
+    c, s = np.cos(.01), np.sin(.01)
+    _, departure = hp.local_translation(np.array([[c, -s, 3.], [s, c, 1.], [0, 0, 1]]), (0, 0))
+    assert departure > 1
 
 
 def test_rectified_crop_follows_the_known_map():
