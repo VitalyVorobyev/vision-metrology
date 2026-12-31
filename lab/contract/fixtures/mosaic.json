@@ -56,7 +56,7 @@
         "camera_a": 0,
         "camera_b": 1,
         "pixels": 18720,
-        "zncc": 0.9999447685895717
+        "zncc": 0.9999447548141767
       }
     ],
     "seam_disparity_p50": 0.0,

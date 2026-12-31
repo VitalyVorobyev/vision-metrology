@@ -2,7 +2,7 @@
 //! the ray primitives under them (`pixel_to_ray`, `ray_plane_intersect`).
 //!
 //! The Rust config `LaserProfileConfig` has one field, so Python takes it as the
-//! `min_incidence_deg` keyword. The profile comes back as arrays, one row per sample, with
+//! `min_incidence` keyword. The profile comes back as arrays, one row per sample, with
 //! NaN rows and a reason string where a sample was rejected.
 
 use crate::convert::{Coords, In2};
@@ -205,18 +205,21 @@ impl LaserProfile {
 /// Lift every sample of `line` onto the light sheet `plane`. `pose`, when given, is a
 /// `(4, 4)` camera-from-reference transform and maps the points into the reference frame.
 #[pyfunction]
-#[pyo3(signature = (camera, plane, line, pose=None, min_incidence_deg=5.0))]
+#[pyo3(signature = (camera, plane, line, pose=None, *, min_incidence=None))]
 pub fn laser_line_to_profile(
     py: Python<'_>,
     camera: CameraModel,
     plane: LaserPlane,
     line: PyRef<'_, LaserLine>,
     pose: Option<In2<'_, f64>>,
-    min_incidence_deg: f32,
+    min_incidence: Option<f32>,
 ) -> PyResult<LaserProfile> {
     let camera = camera_from_py(camera)?;
     let pose = pose.as_ref().map(pose_from_numpy).transpose()?;
-    let cfg = LaserProfileConfig { min_incidence_deg };
+    let default = LaserProfileConfig::default().min_incidence;
+    let cfg = LaserProfileConfig {
+        min_incidence: min_incidence.unwrap_or(default),
+    };
     let native_line = &line.inner;
     py.detach(|| {
         vision_metrology::metric::laser_line_to_profile(

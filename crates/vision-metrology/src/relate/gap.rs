@@ -152,6 +152,7 @@ fn width(a: Edge, b: Edge, reference: GapReference) -> Option<GapWidth> {
         GapReference::Second => b.dir,
     };
     let origin = a.p;
+    let status = a.status.and(b.status);
     let (a, b) = (Height::new(a, origin, along), Height::new(b, origin, along));
     let (ends_a, ends_b) = (a.ends(), b.ends());
     let lo = ends_a.0.max(ends_b.0);
@@ -177,7 +178,7 @@ fn width(a: Edge, b: Edge, reference: GapReference) -> Option<GapWidth> {
             GapReference::Second => (0.0, sign * turned),
         };
         let variance = a.variance(s, of_a).zip(b.variance(s, of_b));
-        Measured::new(g, variance.map(|(a, b)| a + b))
+        Measured::new(g, variance.map(|(a, b)| a + b), status)
     };
     let (one, two) = (at(lo), at(hi));
     let (smallest, largest) = if one.value <= two.value {

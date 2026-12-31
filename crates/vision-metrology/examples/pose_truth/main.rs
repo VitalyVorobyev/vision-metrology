@@ -44,9 +44,9 @@ use corrmatch::{
     Template as CorrTemplate,
 };
 use files::{frames_in, load_gray};
+use vision_metrology::Contrast;
 use vision_metrology::matching::{
-    Contrast, Refinement, ShapeMatcher, ShapeModel, ShapeModelBuilder, ShapeModelConfig,
-    ShapeSearchConfig,
+    Refinement, ShapeMatcher, ShapeModel, ShapeModelBuilder, ShapeModelConfig, ShapeSearchConfig,
 };
 use vision_metrology::{Image, Point2f, Rect2f, Vec2f};
 
@@ -305,7 +305,7 @@ fn teach(
     };
     let mask = mask.map(Image::as_view);
     ShapeModelBuilder::new()
-        .build_with_mask(reference.as_view(), roi, mask.as_ref(), &config)
+        .build_with_mask(reference.as_view(), roi, mask, &config)
         .map_err(|e| anyhow!("model: {e}"))
 }
 

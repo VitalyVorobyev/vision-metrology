@@ -7,7 +7,6 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
-use vision_metrology::contour::build_graph_from_detector_output;
 use vision_metrology::prelude::*;
 
 use crate::error::{AppError, AppResult, not_found};
@@ -39,8 +38,6 @@ pub struct SegmentRequest {
     pub radius: usize,
     #[serde(default = "default_offset")]
     pub offset: f32,
-    #[serde(default = "default_max_gap")]
-    pub max_gap: f32,
     #[serde(default = "default_conn")]
     pub connectivity: u8,
     #[serde(default = "default_min_area")]
@@ -62,9 +59,6 @@ fn default_radius() -> usize {
 }
 fn default_offset() -> f32 {
     5.0
-}
-fn default_max_gap() -> f32 {
-    2.0
 }
 fn default_conn() -> u8 {
     8
@@ -161,62 +155,43 @@ pub fn features_segment(state: &AppState, req: SegmentRequest) -> AppResult<Segm
     let t0 = Instant::now();
     let mut threshold_used = None;
 
-    let labels = if req.mode == "region_grow" {
-        let mut det = Edge2DDetector::new();
-        let ccfg = ContourBuildConfig {
-            connectivity: conn,
-            ..Default::default()
-        };
-        let graph = build_graph_from_detector_output(
-            img.as_ref(),
-            &mut det,
-            &Edge2DConfig::default(),
-            &ccfg,
-        )?;
-        let rcfg = RegionGrowConfig {
-            max_gap: req.max_gap,
-            min_area: req.min_area,
-        };
-        grow_regions(&graph, &rcfg)?
-    } else {
-        let mut mask = match req.mode.as_str() {
-            "otsu" => {
-                let t = otsu_threshold(img.as_ref());
-                threshold_used = Some(t);
-                threshold_binary(img.as_ref(), t)
-            }
-            "fixed" => {
-                threshold_used = Some(req.threshold);
-                threshold_binary(img.as_ref(), req.threshold)
-            }
-            "adaptive" => adaptive_threshold(
-                img.as_ref(),
-                &AdaptiveThreshConfig {
-                    radius: req.radius,
-                    offset: req.offset,
-                },
-            )?,
-            other => return Err(AppError(format!("invalid segment mode: {other}"))),
-        };
-
-        if req.invert {
-            for px in mask.data_mut() {
-                *px = if *px > 0 { 0 } else { 255 };
-            }
+    let mut mask = match req.mode.as_str() {
+        "otsu" => {
+            let t = otsu_threshold(img.as_ref());
+            threshold_used = Some(t);
+            threshold_binary(img.as_ref(), t)
         }
-
-        let se = StructuringElement::Square(req.morph_radius);
-        mask = match req.morph_op.as_str() {
-            "none" => mask,
-            "open" => open_binary(&mask, &se),
-            "close" => close_binary(&mask, &se),
-            "erode" => erode_binary(&mask, &se),
-            "dilate" => dilate_binary(&mask, &se),
-            other => return Err(AppError(format!("invalid morph_op: {other}"))),
-        };
-
-        label_components(&mask, conn)
+        "fixed" => {
+            threshold_used = Some(req.threshold);
+            threshold_binary(img.as_ref(), req.threshold)
+        }
+        "adaptive" => adaptive_threshold(
+            img.as_ref(),
+            &AdaptiveThreshConfig {
+                radius: req.radius,
+                offset: req.offset,
+            },
+        )?,
+        other => return Err(AppError(format!("invalid segment mode: {other}"))),
     };
+
+    if req.invert {
+        for px in mask.data_mut() {
+            *px = if *px > 0 { 0 } else { 255 };
+        }
+    }
+
+    let se = StructuringElement::Square(req.morph_radius);
+    mask = match req.morph_op.as_str() {
+        "none" => mask,
+        "open" => open_binary(&mask, &se),
+        "close" => close_binary(&mask, &se),
+        "erode" => erode_binary(&mask, &se),
+        "dilate" => dilate_binary(&mask, &se),
+        other => return Err(AppError(format!("invalid morph_op: {other}"))),
+    };
+
+    let labels = label_components(&mask, conn);
 
     let mut blobs = blob_features(&labels, req.min_area);
     blobs.sort_by_key(|a| std::cmp::Reverse(a.pixel_count));

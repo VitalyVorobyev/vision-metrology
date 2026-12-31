@@ -5,7 +5,7 @@ use vm_primitives::{Circle2f, Error, Line2f, Point2f};
 
 use super::Profile;
 use super::step::{Step, check_angle, rightward, step};
-use crate::fit::Fit;
+use crate::fit::{Fit, FitStatus};
 use crate::relate::edge::Edge;
 use crate::relate::{Measured, MeasuredPoint};
 
@@ -99,7 +99,11 @@ pub fn seam(datum: &Sheet, other: &Sheet, max_angle: f64) -> Result<Seam, Error>
         let turn = face.variance(b.height - a.height, 0.0);
         let variance = a.variance.zip(b.variance).zip(turn);
         if gap > 0.0 {
-            Ok(Measured::new(gap, variance.map(|((a, b), t)| a + b + t)))
+            Ok(Measured::new(
+                gap,
+                variance.map(|((a, b), t)| a + b + t),
+                face.status.and(a.status).and(b.status),
+            ))
         } else {
             Err(SeamReject::Closed)
         }
@@ -112,6 +116,7 @@ struct Outermost {
     height: f64,
     /// Variance of the station.
     variance: Option<f64>,
+    status: FitStatus,
 }
 
 /// The point of `edge` that reaches furthest along `face` in the direction `side`.
@@ -124,6 +129,7 @@ fn outermost(edge: &SheetEdge, face: &Edge, side: f64) -> Outermost {
                 station,
                 height,
                 variance: p.covariance.map(|c| u.dot(&(c * u))),
+                status: p.status,
             }
         }
         SheetEdge::Round(circle) => {
@@ -134,6 +140,7 @@ fn outermost(edge: &SheetEdge, face: &Edge, side: f64) -> Outermost {
                 station: station + side * f64::from(circle.model.radius),
                 height,
                 variance: circle.covariance().map(|c| (g * c * g.transpose())[(0, 0)]),
+                status: circle.status,
             }
         }
     }
@@ -255,6 +262,7 @@ impl Profile {
             MeasuredPoint {
                 x: p.x,
                 y: p.y,
+                status: edge.status,
                 covariance: edge
                     .variance(station, 1.0)
                     .map(|v| -> Matrix2<f64> { u * u.transpose() * along + n * n.transpose() * v }),

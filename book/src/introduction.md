@@ -13,7 +13,7 @@ predictable latency matter most:
   Steger/Devernay 2-D directional subpixel edgels, junction-aware contour graphs, and line/arc
   primitive segmentation.
 - **Segmentation & region geometry:** Otsu and adaptive thresholding, connected-component labeling,
-  distance-transform watershed, region growing, moments, convex hull, and rotating-calipers
+  distance-transform watershed, moments, convex hull, and rotating-calipers
   minimum-area bounding rectangles.
 - **Geometric fitting & metrology:** orthogonal-distance lines, Gauss–Newton circles, Fitzgibbon
   ellipses, IRLS and RANSAC estimators, rect/circle/annulus calipers, fixtured metrology models,

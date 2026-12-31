@@ -246,12 +246,12 @@ fn bench_coupled(c: &mut Criterion) {
     let reference = tracker.track(view, &prior, None).unwrap();
     assert!(reference.summary.support > 0.95);
     assert_eq!(
-        tracker.track(view, &prior, Some(&visible)).unwrap(),
+        tracker.track(view, &prior, Some(visible)).unwrap(),
         reference
     );
     for (name, mask) in [
         ("ribbon_coupled_continuous_300poses", None),
-        ("ribbon_coupled_continuous_300poses_visible", Some(&visible)),
+        ("ribbon_coupled_continuous_300poses_visible", Some(visible)),
     ] {
         c.bench_function(name, |b| {
             b.iter(|| {

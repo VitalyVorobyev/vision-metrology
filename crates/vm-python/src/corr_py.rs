@@ -138,13 +138,13 @@ impl CorrTemplate {
         let cfg = config.unwrap_or_default().to_native()?;
         let found = match (&self.inner, scene) {
             (AnyTemplate::U8(t), AnyImage::U8(s)) => {
-                py.detach(|| native_find_topk(t, s.as_view(), k, &cfg))
+                py.detach(|| native_find_topk(s.as_view(), t, k, &cfg))
             }
             (AnyTemplate::U16(t), AnyImage::U16(s)) => {
-                py.detach(|| native_find_topk(t, s.as_view(), k, &cfg))
+                py.detach(|| native_find_topk(s.as_view(), t, k, &cfg))
             }
             (AnyTemplate::F32(t), AnyImage::F32(s)) => {
-                py.detach(|| native_find_topk(t, s.as_view(), k, &cfg))
+                py.detach(|| native_find_topk(s.as_view(), t, k, &cfg))
             }
             _ => {
                 return Err(PyValueError::new_err(format!(
@@ -215,11 +215,11 @@ impl CorrTemplate {
 /// is none: every score is below `config.min_score`, the scene has no contrast, or it is
 /// smaller than the template.
 #[pyfunction]
-#[pyo3(signature = (template, scene, config=None))]
+#[pyo3(signature = (scene, template, config=None))]
 pub fn find(
     py: Python<'_>,
-    template: &CorrTemplate,
     scene: &Bound<'_, PyAny>,
+    template: &CorrTemplate,
     config: Option<CorrConfig>,
 ) -> PyResult<Option<CorrMatch>> {
     let scene = any_image_from_numpy(py, scene)?;
@@ -229,11 +229,11 @@ pub fn find(
 /// Finds up to `k` matches in a `(H, W)` scene of the template's dtype, best score first;
 /// an empty list when there is none.
 #[pyfunction]
-#[pyo3(signature = (template, scene, k, config=None))]
+#[pyo3(signature = (scene, template, k, config=None))]
 pub fn find_topk<'py>(
     py: Python<'py>,
-    template: &CorrTemplate,
     scene: &Bound<'py, PyAny>,
+    template: &CorrTemplate,
     k: usize,
     config: Option<CorrConfig>,
 ) -> PyResult<Bound<'py, PyList>> {

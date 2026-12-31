@@ -53,10 +53,21 @@ pub(super) fn caliper_placements(
                 "a slot needs at least 12 calipers, 3 per side and end",
             ));
         }
+        MetrologyShape::Circle { .. } if obj.n_calipers < 3 => {
+            return Err(Error::InvalidConfig("a circle needs at least 3 calipers"));
+        }
+        MetrologyShape::Ellipse { .. } if obj.n_calipers < 5 => {
+            return Err(Error::InvalidConfig("an ellipse needs at least 5 calipers"));
+        }
         _ if obj.n_calipers < 2 => {
-            return Err(Error::InvalidConfig("metrology object needs ≥2 calipers"));
+            return Err(Error::InvalidConfig("a line needs at least 2 calipers"));
         }
         _ => {}
+    }
+    if !(0.0..=1.0).contains(&obj.min_share) {
+        return Err(Error::InvalidConfig(
+            "a metrology object's min_share must be in [0, 1]",
+        ));
     }
     // The fixture may scale, and a caliper's reach must scale with the part
     // or it will fall short of the edge it is looking for.

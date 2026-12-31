@@ -79,7 +79,7 @@ struct FloatRows {
 
 pub(super) fn run<P: Pixel>(
     src: &ImageView<'_, P>,
-    mask: Option<&ImageView<'_, u8>>,
+    mask: Option<ImageView<'_, u8>>,
     radius: usize,
     border: BorderMode<P>,
     scratch: &mut LocalStatsScratch,
@@ -121,7 +121,7 @@ pub(super) fn run<P: Pixel>(
 
 struct Job<'a, P> {
     src: &'a ImageView<'a, P>,
-    mask: Option<&'a ImageView<'a, u8>>,
+    mask: Option<ImageView<'a, u8>>,
     r: usize,
     border: BorderMode<P>,
 }
@@ -398,7 +398,7 @@ mod tests {
     /// Every sample of the window, by the definition.
     fn brute<P: Pixel>(
         src: &ImageView<'_, P>,
-        mask: Option<&ImageView<'_, u8>>,
+        mask: Option<ImageView<'_, u8>>,
         r: usize,
         border: BorderMode<P>,
     ) -> LocalStats {
@@ -480,7 +480,7 @@ mod tests {
                     let got = local_stats_with_border(src, r, None, border).unwrap();
                     assert_close(&got, &brute(&src, None, r, border), tol, &what);
                     let got = local_stats_with_border(src, r, Some(mask), border).unwrap();
-                    assert_close(&got, &brute(&src, Some(&mask), r, border), tol, &what);
+                    assert_close(&got, &brute(&src, Some(mask), r, border), tol, &what);
                 }
             }
         }

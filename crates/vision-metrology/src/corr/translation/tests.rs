@@ -25,7 +25,7 @@ type Masks<'a> = (Option<&'a Image<u8>>, Option<&'a Image<u8>>);
 fn estimate(a: &Image<f32>, b: &Image<f32>, masks: Masks, cfg: &TranslationConfig) -> Translation {
     let views = (masks.0.map(Image::as_view), masks.1.map(Image::as_view));
     TranslationEstimator::new()
-        .estimate(a, b, views.0.as_ref(), views.1.as_ref(), None, cfg)
+        .estimate(a, b, views.0, views.1, None, cfg)
         .unwrap()
 }
 
@@ -77,7 +77,7 @@ fn masks_exclude_static_distractors_and_nonfinite_pixels() {
     assert_eq!(f.status, TranslationStatus::Accepted, "{f:?}");
     assert!(off(&f, [1.3, -0.7]) < 0.1, "{f:?}");
     let mut p = Plane::default();
-    p.load(&b.as_view(), Some(&mask.as_view()), WIDE).unwrap();
+    p.load(&b.as_view(), Some(mask.as_view()), WIDE).unwrap();
     // Four taps up to 2 px from the mask, two beside it, and none that holds an excluded pixel.
     let read = [36.0, 37.0, 38.0, 39.0].map(|x| p.with_two(x, 25.0));
     assert_eq!(read, [Some(false), Some(false), Some(true), None]);
@@ -108,7 +108,7 @@ fn failures_are_explicit() {
     let small = Image::new_fill(4, 4, 1u8);
     let small = small.as_view();
     let mut e = TranslationEstimator::new();
-    assert!(e.estimate(&a, &a, Some(&small), None, None, &cfg).is_err());
+    assert!(e.estimate(&a, &a, Some(small), None, None, &cfg).is_err());
     let nowhere = Some(Vec2f::new(f32::NAN, 0.0));
     assert!(e.estimate(&a, &a, None, None, nowhere, &cfg).is_err());
     // The images do not overlap anywhere in the search.
@@ -191,7 +191,7 @@ fn windows_match_a_brute_force_block_check() {
         for reach in [NEAR, WIDE] {
             let mut p = Plane::default();
             let flat = Image::new_fill(w, h, 1.0f32);
-            p.load(&flat.as_view(), Some(&mask.as_view()), reach)
+            p.load(&flat.as_view(), Some(mask.as_view()), reach)
                 .unwrap();
             let valid = |x: i64, y: i64| {
                 (0..w as i64).contains(&x)
@@ -321,8 +321,7 @@ fn row_kernels_match_a_loop_over_the_pixels() {
         });
         let img = image(w, h, [moved, -moved], 1.0, 0.0, 0.0);
         let mut p = Plane::default();
-        p.load(&img.as_view(), Some(&mask.as_view()), reach)
-            .unwrap();
+        p.load(&img.as_view(), Some(mask.as_view()), reach).unwrap();
         p
     };
     let (a, b) = (load(150, 31, 0.0, 3, NEAR), load(141, 38, 2.4, 9, WIDE));

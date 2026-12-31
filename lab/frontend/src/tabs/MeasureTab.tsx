@@ -9,6 +9,7 @@
  */
 
 import {
+  Badge,
   Button,
   ErrorBox,
   Field,
@@ -313,10 +314,23 @@ export function MeasureTab({
               },
               {
                 key: "n_used",
-                header: "n_used",
+                header: "used",
                 numeric: true,
                 // Of the fit whose radius and rms are shown.
-                cell: (r) => (shownUnit === "mm" ? r.n_used_mm : r.n_used) ?? "—",
+                cell: (r) => {
+                  const used = shownUnit === "mm" ? r.n_used_mm : r.n_used;
+                  return used == null ? "—" : `${used} / ${r.n_placed ?? "—"}`;
+                },
+              },
+              {
+                key: "status",
+                header: "status",
+                cell: (r) =>
+                  r.status == null ? (
+                    "—"
+                  ) : (
+                    <Badge tone={r.status === "converged" ? "normal" : "warning"}>{r.status.replace("_", " ")}</Badge>
+                  ),
               },
               {
                 key: "rejects",

@@ -202,7 +202,9 @@ fn errors(c: &Cell, fit: &MetrologyFit) -> Option<[(f64, f64); 5]> {
 
 fn run(c: &Cell, trials: u64) -> [Spread; 5] {
     let mut model = MetrologyModel::new();
-    model.add(object(c));
+    model
+        .add(object(c))
+        .expect("an object that can be measured");
     let fixture = Similarity2f::new(Vec2f::new(AT.0, AT.1), c.deg.to_radians(), 1.0);
     let scene = scene(c);
     let mut out: [Spread; 5] = Default::default();

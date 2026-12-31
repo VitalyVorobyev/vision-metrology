@@ -505,6 +505,11 @@ pub struct MeasureObjectResultOut {
     pub rms: Option<f32>,
     pub max_dev: Option<f32>,
     pub n_used: Option<usize>,
+    /// How many calipers were placed.
+    pub n_placed: Option<usize>,
+    /// How the fit ended: `converged`, or for example `low_coverage` where it used less than
+    /// half of the calipers.
+    pub status: Option<&'static str>,
     /// The millimetre values come from a fit on the plane: the edges the pixel fit used,
     /// each converted, then fitted with the same loss. A line has no millimetre geometry
     /// here, only `rms_mm` and `n_used_mm`.

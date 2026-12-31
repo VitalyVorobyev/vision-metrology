@@ -37,6 +37,7 @@
 
 use std::f64::consts::PI;
 
+use crate::contrast::ImageScale;
 use vm_primitives::edge::{ProfileSample, ProfileSampler, ProfileSamplerConfig, ProfileStation};
 use vm_primitives::{AsImageView, Error, ImageView, Pixel, Point2f, Vec2f};
 
@@ -92,6 +93,8 @@ pub enum RibbonCapReject {
     Unobserved,
     /// The rim's mean evidence was below [`RibbonCapConfig::min_evidence`]: no edge of the
     /// ribbon's polarity bounds it, as on a flat image or a ribbon of the other polarity.
+    /// In an image of 0 to 1 it is the [`saturation`](RibbonCapConfig::saturation), which needs
+    /// its `full_scale`.
     Weak,
     /// The walls are there but no end closes the ribbon within the search: the front points'
     /// mean evidence is below [`RibbonCapConfig::min_evidence`], or the rim in front runs to
@@ -199,14 +202,16 @@ impl RibbonCapper {
     pub fn measure<P: Pixel>(
         &mut self,
         img: impl AsImageView<Pixel = P>,
-        mask: Option<&ImageView<'_, u8>>,
+        mask: Option<ImageView<'_, u8>>,
         walls: [Point2f; 2],
         heading: Vec2f,
         polarity: RibbonPolarity,
     ) -> Result<RibbonCap, RibbonCapReject> {
         let img = img.as_view();
+        let mut cfg = self.cfg;
+        cfg.saturation = ImageScale::default().saturation(cfg.saturation, &img, mask);
         self.core
-            .measure(&img, mask, walls, heading, polarity, &self.cfg)
+            .measure(&img, mask, walls, heading, polarity, &cfg)
     }
 }
 
@@ -247,7 +252,7 @@ pub(super) struct CapCore {
     offsets: Vec<f32>,
     samples: Vec<Option<ProfileSample>>,
     /// Ray-major: the derivative along each ray, signed so the ribbon's edge is positive, in
-    /// input units per pixel; 0 where not `valid`.
+    /// pixel values per pixel; 0 where not `valid`.
     pub resp: Vec<f32>,
     /// Whether each sample is evidence: valid, and, where positive, on the slope of a peak
     /// that is seen to fall on both sides.
@@ -394,11 +399,12 @@ impl CapCore {
         })
     }
 
-    /// Measure one end; see [`RibbonCapper::measure`].
+    /// Measure one end with the saturation of `cfg` resolved for `img`; see
+    /// [`RibbonCapper::measure`].
     pub(super) fn measure<P: Pixel>(
         &mut self,
         img: &ImageView<'_, P>,
-        mask: Option<&ImageView<'_, u8>>,
+        mask: Option<ImageView<'_, u8>>,
         walls: [Point2f; 2],
         heading: Vec2f,
         polarity: RibbonPolarity,
@@ -415,7 +421,7 @@ impl CapCore {
     fn sample<P: Pixel>(
         &mut self,
         img: &ImageView<'_, P>,
-        mask: Option<&ImageView<'_, u8>>,
+        mask: Option<ImageView<'_, u8>>,
         fan: &Fan,
         polarity: RibbonPolarity,
         cfg: &RibbonCapConfig,
@@ -466,7 +472,7 @@ impl CapCore {
             }
         }
         // Responses this small are no edge: a flat image's rounding is not evidence.
-        let eps = 1e-3 * cfg.saturation;
+        let eps = 1e-3 * cfg.saturation.value();
         // A rising derivative that runs into an invalid sample is the tail of an edge that
         // cannot be seen: a positive sample is evidence only where climbing the derivative
         // from it along the ray ends on a peak seen to fall on both sides.
@@ -506,7 +512,7 @@ impl CapCore {
             dims: [m, 1],
         };
         self.path.reset(k_rays, grid, &self.steps);
-        let s = cfg.saturation;
+        let s = cfg.saturation.value();
         // A sample that is not evidence costs what featureless background does: nothing.
         // Neither does positive evidence weaker than a rim's least: near the chord's middle
         // the rays crowd together, and one noise blob gives several of them a weak, aligned
@@ -550,7 +556,7 @@ impl CapCore {
                 &self.resp[k * m..(k + 1) * m],
                 &self.valid[k * m..(k + 1) * m],
             );
-            let e = ok[j].then(|| sat(g[j], cfg.saturation));
+            let e = ok[j].then(|| sat(g[j], cfg.saturation.value()));
             let d = fan.ray(k);
             // The pinned rays end on the walls' points themselves.
             let r = if k == 0 || k + 1 == k_rays {

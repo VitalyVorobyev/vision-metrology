@@ -225,7 +225,7 @@ fn prepare(scene: &Scene, s: Setup, how: How) -> (CorrTemplate, CorrConfig) {
 fn search(s: Setup, seed: u64, how: How) -> (Vec<CorrMatch>, usize) {
     let scene = scene(s, seed);
     let (template, cfg) = prepare(&scene, s, how);
-    let matches = find_topk(&template, &scene.image, s.copies, &cfg).expect("textured");
+    let matches = find_topk(&scene.image, &template, s.copies, &cfg).expect("textured");
     let is_found = |&&[x, y, angle]: &&[f64; 3]| {
         matches.iter().any(|m| {
             let off = (f64::from(m.position.x) - x).hypot(f64::from(m.position.y) - y);
@@ -377,7 +377,7 @@ fn time_sweep() {
                 let (template, cfg) = prepare(&scene, setup, how);
                 let time = |_| {
                     let start = Instant::now();
-                    black_box(find_topk(&template, &scene.image, 1, &cfg).expect("textured"));
+                    black_box(find_topk(&scene.image, &template, 1, &cfg).expect("textured"));
                     start.elapsed().as_secs_f64() * 1e3
                 };
                 let best = (0..repeats).map(time).fold(f64::INFINITY, f64::min);

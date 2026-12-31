@@ -1,7 +1,7 @@
 # ADR-0006: A measurement that found nothing is a result
 
 - Status: Accepted
-- Date: 2026-10-03
+- Date: 2026-12-31
 
 ## Context
 
@@ -28,6 +28,11 @@ results, so the caller cannot tell which item failed.
 - **A fit that stopped early is a result with a status** (`Fit::status`): converged, out of
   iterations, or an ellipse whose axis reached its limit. The caller has the numbers and
   decides.
+- **An object of a model that rests on few of its calipers is `LowCoverage`**, not converged
+  (`MetrologyObject::min_share`). Its residuals are small because so few points remain, so they
+  cannot show that it is off. The result says how many calipers were placed.
+- **`MetrologyModel::add` refuses an object that no image can be measured with**, as a caliper is
+  refused when it is made. A bad object is the caller's mistake, not the part's.
 - `MetrologyModel::apply` returns one `Result` per object, in `objects()` order. The caliper
   hits travel inside each result rather than in a parallel array.
 - Cheap borrowing accessors (`profile()`, …) stay on the detector. Diagnostic
@@ -46,12 +51,16 @@ results, so the caller cannot tell which item failed.
   measures: every strip is measured through `explain`. Its result is `track`'s to the bit,
   with each station's strip, caliper trace and pair or rejection beside it, in every pass
   and in the final stage.
-- Python raises `MeasureRejected` with the reason as a string, `ConfigError` for
-  `Error::InvalidConfig` and `ValueError` for every other error (`ConfigError` is a subclass), and returns `None`, an empty list or a `status` where Rust does.
+- **Python raises only for errors:** `ConfigError` for `Error::InvalidConfig` and `ValueError`, its
+  base class, for every other. It returns `None`, an empty list or a `status` where Rust does. Where
+  Rust has a typed reason in the `Err` of a `Result`, the Python result has it as a string in
+  `reject`: `CaliperEdges`, `CaliperPairs` and `RibbonEnd`.
 
 ## Alternatives
 
 - **An empty slice or `Option`.** It loses the reason.
+- **A Python exception that carries the reason.** A part with a missing edge is an ordinary part, and a
+  loop over calipers needs the reason beside the other results.
 - **`measure` plus `measure_checked`.** The same computation twice, with one variant
   discarding the diagnosis.
 

@@ -117,10 +117,10 @@ fn bench(c: &mut Criterion) {
             rotation,
             ..Default::default()
         };
-        let hit = find(&template, image, &cfg).unwrap().expect("found");
+        let hit = find(image, &template, &cfg).unwrap().expect("found");
         assert!(found(hit.position), "{hit:?}");
         group.bench_function(name, |b| {
-            b.iter(|| find(&template, black_box(image), &cfg).unwrap());
+            b.iter(|| find(black_box(image), &template, &cfg).unwrap());
         });
     }
 
@@ -165,7 +165,7 @@ fn bench(c: &mut Criterion) {
     let mut estimator = TranslationEstimator::new();
     let mut estimate = || {
         estimator
-            .estimate(&before, &now, mask.as_ref(), mask.as_ref(), None, &cfg)
+            .estimate(&before, &now, mask, mask, None, &cfg)
             .unwrap()
     };
     assert_eq!(estimate().status, TranslationStatus::Accepted);

@@ -210,8 +210,7 @@ fn a_bad_pixel_is_refused_or_masked() {
         let mut img = part();
         img.data_mut()[5 * PART.w + 5] = bad;
         let mask = Image::from_fn(PART.w, PART.h, |x, y| u8::from((x, y) != (5, 5)));
-        let mask = Some(mask.as_view());
-        for (mask, fine) in [(None, false), (mask.as_ref(), true)] {
+        for (mask, fine) in [(None, false), (Some(mask.as_view()), true)] {
             let check = check_image(&img, [0.0, 255.0], mask);
             let light = ShadingCorrection::from_image(&img, ShadingModel::Plane, mask, 4.0);
             assert_eq!((check.is_ok(), light.is_ok()), (fine, fine), "{bad}");

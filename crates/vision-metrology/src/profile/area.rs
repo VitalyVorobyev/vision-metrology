@@ -63,7 +63,8 @@ impl Part {
     fn measured(self, value: f64, datum: &Edge, noise: Option<f64>) -> Measured {
         let of_datum = datum.variance(self.moment, self.length);
         let of_points = noise.map(|v| v * self.squares);
-        Measured::new(value, of_datum.zip(of_points).map(|(a, b)| a + b))
+        let variance = of_datum.zip(of_points).map(|(a, b)| a + b);
+        Measured::new(value, variance, datum.status)
     }
 }
 

@@ -20,7 +20,9 @@ own numbers: [in Rust](../crates/vision-metrology/examples/profile_dimensions.rs
 Python](../examples/python/profile_dimensions.py). How a stripe is found and turned into millimetres
 is in [laser stripes and profiles](laser.md).
 
-> **Experimental.** The definitions and the numbers here were tested on rendered images of a synthetic scanner
+> **Experimental:** may change in any minor release
+> ([what that means](../crates/vision-metrology/README.md#experimental)).
+> The definitions and the numbers here were tested on rendered images of a synthetic scanner
 > only. Before you rely on them, measure a part whose size you know. What would lift this is a set of scans
 > with heights known from another instrument.
 

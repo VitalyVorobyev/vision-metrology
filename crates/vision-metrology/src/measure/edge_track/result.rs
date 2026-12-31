@@ -4,7 +4,7 @@
 use vm_primitives::{Point2f, Vec2f};
 
 use crate::curve::Curve;
-use crate::measure::{MeasureEdge, RejectReason};
+use crate::measure::{BelowThreshold, MeasureEdge, RejectReason};
 
 /// An edge tracked along a prior curve.
 ///
@@ -215,6 +215,10 @@ pub struct EdgeSummary {
     pub rejects: Vec<(EdgeReject, usize)>,
     /// Why the run as a whole is rejected, if it is.
     pub reject: Option<EdgeTrackReject>,
+    /// Set when no station has an edge and none could have had one: the values that every strip
+    /// read differ by less than the threshold, as in an image of 0 to 1 with a threshold for
+    /// 0 to 255.
+    pub below_threshold: Option<BelowThreshold>,
 }
 
 /// Stations rejected, counted by reason, indexed by [`EdgeReject::index`].

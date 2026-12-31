@@ -26,7 +26,8 @@
 //!
 //! Check a value with [`Tolerance::check`](crate::relate::Tolerance::check).
 //!
-//! **Experimental.** The definitions and the numbers were tested on rendered images of a synthetic
+//! **Experimental:** may change in any minor release ([what that means](crate#experimental)).
+//! The definitions and the numbers were tested on rendered images of a synthetic
 //! scanner only, not on parts of known size.
 //!
 //! # What the standard deviation says

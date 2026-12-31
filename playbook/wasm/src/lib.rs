@@ -7,7 +7,7 @@ pub mod scenes;
 
 // The `shape_match`, `caliper`, `laser_stripe` and `contour_primitives` exports
 // of this module come from `vm-wasm`, the crate behind the npm package.
-pub use vm_wasm::{caliper, contour_primitives, laser_stripe, shape_match};
+pub use vm_wasm::{caliper, contour_primitives, contrast, laser_stripe, shape_match};
 
 fn to_js_err(err: String) -> JsValue {
     JsValue::from_str(&err)
@@ -119,7 +119,7 @@ mod tests {
             &ContourPrimitivesConfig {
                 max_line_dev: 0.75,
                 max_arc_dev: 0.75,
-                corner_angle_deg: 28.0,
+                corner_angle: 28f32.to_radians(),
                 min_component_size: 8,
                 ..Default::default()
             },
@@ -195,7 +195,7 @@ mod tests {
             [cx + half_len * cos, cy + half_len * sin],
             &caliper::CaliperConfig {
                 half_width,
-                threshold: 10.0,
+                threshold: contrast::ContrastDoc::GrayLevels(10.0),
                 ..Default::default()
             },
         )
@@ -241,7 +241,7 @@ mod tests {
                 min_score: Some(0.7),
                 max_matches: std::num::NonZeroUsize::new(8),
                 greediness: 0.8,
-                model_min_contrast: shape_match::ContrastDoc::Raw(12.0),
+                model_min_contrast: contrast::ContrastDoc::Raw(12.0),
                 ..Default::default()
             },
         )

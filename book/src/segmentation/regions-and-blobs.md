@@ -1,7 +1,7 @@
 # Segmentation, Watershed & Blob Features
 
 `vision_metrology::segment` bridges pixel-level thresholding, classical morphological splitting,
-edgel-guided region growing, and calibrated shape descriptors for connected blobs.
+and calibrated shape descriptors for connected blobs.
 
 ## Thresholding: Global Otsu & Local Adaptive
 
@@ -36,13 +36,13 @@ use when, and goes from an image to measured blobs.
 
 ## Label Maps
 
-Labelling, the watershed and region growing all return a `LabelMap`: a `u32` label per pixel
+Labelling and the watershed both return a `LabelMap`: a `u32` label per pixel
 (`labels()`), `0` for the background and `1` to `count()` for the regions. `component_stats`,
-`blob_features` and `boundaries` take one, so any of the three results goes straight into them.
+`blob_features` and `boundaries` take one, so either result goes straight into them.
 Labels from elsewhere, such as the instance masks of a network, come in through
 `LabelMap::new(image)`.
 
-In Python the three return `(labels, n)`, an `int32` array and the number of regions, and the
+In Python both return `(labels, n)`, an `int32` array and the number of regions, and the
 measuring functions take both: `vm.blob_features(labels, n)`.
 
 ## Connected Components (`ccl`)
@@ -57,7 +57,7 @@ column and row, `width` and `height` count columns and rows. The `min_area_rect`
 `blob_features` is geometry in pixel-centre coordinates instead. Around columns 4 to 9 the box has
 `x = 4` and `width = 6`; the upright rectangle has the same width and runs from 3.5 to 9.5.
 
-## Marker-Seeded Watershed & Edgel Region Growing
+## Marker-Seeded Watershed
 
 When touching objects must be separated or smooth interiors segmented cleanly without binarization:
 
@@ -68,15 +68,6 @@ When touching objects must be separated or smooth interiors segmented cleanly wi
   To split touching parts, flood the negated `chamfer_distance` to the background from one seed per
   part: the lines then fall on the necks. Only the order of the values matters, and they may be
   negative.
-- **`grow_regions(&graph, &cfg)`** turns a `ContourGraph` into filled region labels:
-  1. Rasterizes all graph edgels and computes `chamfer_distance` from edge cells.
-  2. Marks pixels within `max_gap` (`RegionGrowConfig::max_gap`, default `2.0` px) as boundary barriers (`0`).
-  3. Labels remaining connected interiors and drops regions smaller than `min_area` (default `50` px),
-     numbering the rest without gaps.
-
-Because `grow_regions` anchors boundaries directly to subpixel `Edge2DDetector` contours rather than
-intensity thresholds, it segments parts even across large lighting jumps inside the frame.
-
 ## Ordered Boundaries (`boundaries`) & Iso-Contours (`iso_contours`)
 
 A labelled region becomes ordered geometry in two ways. Both give a **prior**: a curve that says

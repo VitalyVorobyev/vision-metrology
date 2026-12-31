@@ -1,7 +1,7 @@
 //! `RibbonTracker`, `TrackedRibbon`, `RibbonPass` and `RibbonSolve`.
 
 use crate::convert::{
-    In2, any_image_from_numpy, image_from_numpy, points_from_float_array, with_any_image,
+    MaskIn, any_image_from_numpy, optional_mask, points_from_float_array, with_any_image,
 };
 use crate::error::value_error;
 use crate::repr::opt;
@@ -18,6 +18,7 @@ use vision_metrology::measure::{
     TrackedRibbon as NativeTrackedRibbon,
 };
 
+use super::caliper::hint;
 use super::ribbon_cap::RibbonEnds;
 use super::ribbon_trace::RibbonTrace;
 use crate::config::RibbonConfig;
@@ -154,7 +155,8 @@ impl RibbonPass {
 /// score the final stage's path. With per-station pairing they are NaN and `None`.
 ///
 /// `ends` is `None` unless `RibbonConfig.ends` is set; then it holds the measured rim of
-/// each end, as `RibbonEnds`.
+/// each end, as `RibbonEnds`. `hint` is set when no station could have had an edge: what the
+/// strips read differs by less than the threshold.
 #[pyclass(get_all, skip_from_py_object)]
 pub struct TrackedRibbon {
     pub centerline: Py<PyArray2<f32>>,
@@ -186,6 +188,7 @@ pub struct TrackedRibbon {
     pub stop: &'static str,
     pub passes: Vec<Py<RibbonPass>>,
     pub ends: Option<Py<RibbonEnds>>,
+    pub hint: Option<String>,
 }
 
 impl TrackedRibbon {
@@ -258,6 +261,7 @@ impl TrackedRibbon {
             .transpose()?;
         Ok(Self {
             ends,
+            hint: hint(b.summary.below_threshold),
             margin: margin.into_pyarray(py).unbind(),
             wall: rows(py, wall)?,
             wall_side,
@@ -352,17 +356,18 @@ impl RibbonTracker {
         py: Python<'_>,
         image: &Bound<'_, PyAny>,
         prior: &Bound<'_, PyAny>,
-        mask: Option<In2<'_, u8>>,
+        mask: Option<MaskIn<'_>>,
     ) -> PyResult<TrackedRibbon> {
         let prior = Curve::open(points_from_float_array(prior, "prior")?).map_err(value_error)?;
-        let mask = mask.map(|m| image_from_numpy(py, &m)).transpose()?;
+        let mask = optional_mask(mask)?;
         let mask = mask.as_ref().map(|m| m.as_view());
         let any = any_image_from_numpy(py, image)?;
         let ribbon = self
             .state
-            .with(py, |(tracker, _)| {
-                with_any_image!(any, view => tracker.track(view, &prior, mask.as_ref()))
-            })
+            .with(
+                py,
+                |(tracker, _)| with_any_image!(any, view => tracker.track(view, &prior, mask)),
+            )
             .map_err(value_error)?;
         TrackedRibbon::from_native(py, ribbon)
     }
@@ -375,17 +380,17 @@ impl RibbonTracker {
         py: Python<'_>,
         image: &Bound<'_, PyAny>,
         prior: &Bound<'_, PyAny>,
-        mask: Option<In2<'_, u8>>,
+        mask: Option<MaskIn<'_>>,
     ) -> PyResult<RibbonTrace> {
         let prior = Curve::open(points_from_float_array(prior, "prior")?).map_err(value_error)?;
-        let mask = mask.map(|m| image_from_numpy(py, &m)).transpose()?;
+        let mask = optional_mask(mask)?;
         let mask = mask.as_ref().map(|m| m.as_view());
         let any = any_image_from_numpy(py, image)?;
         let trace = self
             .state
             .with(py, |(tracker, _)| {
                 with_any_image!(any, view => {
-                    explain_ribbon(tracker, view, &prior, mask.as_ref())
+                    explain_ribbon(tracker, view, &prior, mask)
                 })
             })
             .map_err(value_error)?;

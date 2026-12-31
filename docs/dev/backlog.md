@@ -50,6 +50,9 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 
 - **A Tukey line through 5 or more points on an arc can rest on 2 of them**, `Converged` and with residuals of
   0. Four points are an error. The fit should need more points than determine the line.
+- **A caliper that lies wholly outside the image also names `full_scale`** in its hint. It read only border fill, so
+  the reason is its place, not the threshold.
+- **`RibbonCapper` gives `weak` without a hint on an image of 0 to 1.** Calipers and trackers name `full_scale` there.
 - **A caliper reads a small round edge too far inside**, by about σ²/2r of the smoothing: 0.02 px at a
   radius of 30 px. It is known, so it could be corrected or stated.
 - **Translation's default bias floor is a tolerance, not a calibration.** On the private
@@ -246,8 +249,6 @@ moves results or meaning.
   about 1.4 times as long since (a rough comparison of two local builds on a busy machine).
 - **Two scenes of the [speed page](../evidence/speed.md#a-5-mp-frame) have no benchmark**: the watershed of continuous noise and the
   translation with 1% of the pixels masked at random. Both are over 250 ms at 5 MP. Add them to `five_megapixels`.
-- **`mask` has two types in Rust**: `Option<ImageView>` in `surface`, `HeightMap` and `local_stats`,
-  `Option<&ImageView>` in `prep`, the trackers and `corr`.
 - **`PlaneStep::angle` and `Volume::above`, `below` are `f64` without a standard deviation**, where
   `Step::angle` and `Area::above`, `below` are `Measured`. The rustdoc gives no reason.
 - **Python: a rectangle has `hx` and `hy`**, but `half_size` in `MetrologyShape`, as in Rust.

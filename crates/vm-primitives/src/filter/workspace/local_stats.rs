@@ -23,13 +23,6 @@ impl FilterWorkspace {
         V::Pixel: Pixel,
     {
         let src = src.as_view();
-        run(
-            &src,
-            mask.as_ref(),
-            radius,
-            border,
-            &mut self.local_stats,
-            dst,
-        )
+        run(&src, mask, radius, border, &mut self.local_stats, dst)
     }
 }

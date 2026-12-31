@@ -330,7 +330,7 @@ fn a_masked_occluder_is_not_evidence() {
     let mut tracker = EdgeTracker::new(falling()).expect("valid");
 
     let masked = tracker
-        .track(img.as_view(), &prior, Some(&mask.as_view()))
+        .track(img.as_view(), &prior, Some(mask.as_view()))
         .expect("tracked");
     let mut hidden = 0;
     for st in &masked.stations {
@@ -370,7 +370,7 @@ fn a_masked_occluder_is_not_evidence() {
     // A mask of another size is an error.
     let small = Image::new_fill(SIZE.0 - 1, SIZE.1, 255u8);
     assert!(matches!(
-        tracker.track(img.as_view(), &prior, Some(&small.as_view())),
+        tracker.track(img.as_view(), &prior, Some(small.as_view())),
         Err(Error::SizeMismatch { .. })
     ));
 }
@@ -607,19 +607,14 @@ fn explaining_returns_what_track_returns() {
         };
         let mut tracker = EdgeTracker::new(cfg).expect("valid");
         let mask = Some(mask.as_view());
-        let before = tracker
-            .track(img.as_view(), &prior, mask.as_ref())
-            .expect("tracked");
-        let trace =
-            explain_edge(&mut tracker, img.as_view(), &prior, mask.as_ref()).expect("tracked");
+        let before = tracker.track(img.as_view(), &prior, mask).expect("tracked");
+        let trace = explain_edge(&mut tracker, img.as_view(), &prior, mask).expect("tracked");
         assert_eq!(trace.result, before);
         // Neither explaining nor a shorter prior, whose buffers are smaller, changes the next run.
         let short = Prior::open(prior.points()[..20].to_vec()).expect("a prior");
         let part = tracker.track(img.as_view(), &short, None).expect("tracked");
         assert!(part.stations.len() < before.stations.len());
-        let after = tracker
-            .track(img.as_view(), &prior, mask.as_ref())
-            .expect("tracked");
+        let after = tracker.track(img.as_view(), &prior, mask).expect("tracked");
         assert_eq!(after, before);
 
         assert_eq!(trace.stations.len(), before.stations.len());
@@ -662,7 +657,7 @@ fn an_edge_trace_serializes() {
     let (img, mask, prior) = troubled();
     let mut tracker = EdgeTracker::new(falling()).expect("valid");
     let trace =
-        explain_edge(&mut tracker, img.as_view(), &prior, Some(&mask.as_view())).expect("tracked");
+        explain_edge(&mut tracker, img.as_view(), &prior, Some(mask.as_view())).expect("tracked");
     let v = serde_json::to_value(&trace).expect("serializable");
     let n = trace.result.stations.len();
     assert_eq!(v["stations"].as_array().map(Vec::len), Some(n));

@@ -3,6 +3,7 @@
 //! 0.05 px of Gaussian shift noise per axis, over eight seeds. Each seed is one cell; the
 //! worst cell's bias and σ are reported per component. And the scale of a path.
 use super::{Measured, mean_std};
+use vision_metrology::fit::FitStatus;
 use vision_metrology::metric::rig::{RigPoseConfig, RigPoseEstimator};
 use vision_metrology::{Point2f, relate};
 
@@ -73,6 +74,7 @@ pub(super) fn scale() -> Measured {
         let external = relate::Measured {
             value: incs.iter().map(|i| i.tx).sum(),
             sigma: Some(0.0),
+            status: FitStatus::Converged,
         };
         let errors: Vec<f32> = (1..=40)
             .map(|seed| {

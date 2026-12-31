@@ -1,18 +1,17 @@
 //! Python bindings for `morph`: binary morphology, distance transforms, thinning.
 //!
-//! Every function here operates on `uint8` binary images (`> 0` is
+//! Every function here operates on masks, `uint8` or `bool` (not 0 is
 //! foreground) — the underlying Rust functions are genuinely `u8`-only
 //! (`erode_binary`, `chamfer_distance`, ...), so there is no dtype
 //! dispatch to add.
 
-use crate::convert::In2;
 use crate::error::ConfigError;
 use numpy::{IntoPyArray, PyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vm_primitives::morph::{self, StructuringElement};
 
-use crate::convert::{image_from_numpy, image_to_numpy};
+use crate::convert::{MaskIn, image_to_numpy, mask_from_numpy};
 
 fn parse_se(shape: &str, radius: usize) -> PyResult<StructuringElement> {
     match shape {
@@ -30,11 +29,11 @@ macro_rules! morph_fn {
         #[pyo3(signature = (img, shape="square", radius=1))]
         pub fn $name<'py>(
             py: Python<'py>,
-            img: In2<'py, u8>,
+            img: MaskIn<'py>,
             shape: &str,
             radius: usize,
         ) -> PyResult<Bound<'py, PyArray2<u8>>> {
-            let image = image_from_numpy(py, &img)?;
+            let image = mask_from_numpy(&img)?;
             let se = parse_se(shape, radius)?;
             let out = py.detach(|| morph::$name(&image.as_view(), &se));
             Ok(numpy::ndarray::Array2::from_shape_vec(
@@ -54,8 +53,8 @@ morph_fn!(close_binary);
 
 /// Zhang-Suen skeletonisation of a binary image.
 #[pyfunction]
-pub fn thin_binary<'py>(py: Python<'py>, img: In2<'py, u8>) -> PyResult<Bound<'py, PyArray2<u8>>> {
-    let image = image_from_numpy(py, &img)?;
+pub fn thin_binary<'py>(py: Python<'py>, img: MaskIn<'py>) -> PyResult<Bound<'py, PyArray2<u8>>> {
+    let image = mask_from_numpy(&img)?;
     let out = py.detach(|| morph::thin_binary(image.as_view()));
     Ok(
         numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
@@ -68,9 +67,9 @@ pub fn thin_binary<'py>(py: Python<'py>, img: In2<'py, u8>) -> PyResult<Bound<'p
 #[pyfunction]
 pub fn chamfer_distance<'py>(
     py: Python<'py>,
-    img: In2<'py, u8>,
+    img: MaskIn<'py>,
 ) -> PyResult<Bound<'py, PyArray2<f32>>> {
-    let image = image_from_numpy(py, &img)?;
+    let image = mask_from_numpy(&img)?;
     let out = py.detach(|| morph::chamfer_distance(image.as_view()));
     Ok(
         numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
@@ -83,9 +82,9 @@ pub fn chamfer_distance<'py>(
 #[pyfunction]
 pub fn euclidean_distance<'py>(
     py: Python<'py>,
-    img: In2<'py, u8>,
+    img: MaskIn<'py>,
 ) -> PyResult<Bound<'py, PyArray2<f32>>> {
-    let image = image_from_numpy(py, &img)?;
+    let image = mask_from_numpy(&img)?;
     let out = py.detach(|| morph::euclidean_distance(&image));
     image_to_numpy(py, out)
 }

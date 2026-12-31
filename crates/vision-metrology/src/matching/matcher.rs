@@ -144,9 +144,9 @@ impl ShapeMatcher {
 
     /// Find instances of `model` in a scene of any [`Pixel`] type.
     ///
-    /// [`Contrast::Raw`](super::Contrast::Raw) `min_contrast` is expressed on
+    /// [`Contrast::Raw`](crate::Contrast::Raw) `min_contrast` is expressed on
     /// the input pixel scale, so it needs raising for 16-bit data and re-tuning
-    /// for `f32`; [`Contrast::FractionOfRange`](super::Contrast::FractionOfRange)
+    /// for `f32`; [`Contrast::FractionOfRange`](crate::Contrast::FractionOfRange)
     /// avoids that by measuring the scene.
     ///
     /// The result is empty when nothing matches, and when a range in `cfg` does not meet that
@@ -189,7 +189,7 @@ impl ShapeMatcher {
             ));
         }
         let img = img.as_view();
-        let min_contrast = cfg.min_contrast.resolve(img);
+        let min_contrast = cfg.min_contrast.resolve_for(img);
         // Invariant 3: the scene must be decimated with the same kernel the
         // model was, so the choice is read off the model rather than from this
         // call's config.
@@ -483,6 +483,7 @@ impl ShapeMatcher {
             let position = Point2f::new(up * pose.x + shift, up * pose.y + shift);
             refined.push(ShapeMatch {
                 pose: pose_from(position, pose.angle, pose.scale, model.origin()),
+                reference_pose: model.reference_pose(position, pose.angle, pose.scale),
                 position,
                 score,
                 support,
@@ -566,7 +567,10 @@ fn check(cfg: &ShapeSearchConfig) -> Result<(), Error> {
         "proposal_min_score must be in [0, min_score]",
     )?;
     ensure(cfg.max_overlap >= 0.0, "max_overlap must not be negative")?;
-    ensure(!cfg.min_contrast.is_nan(), "min_contrast must not be NaN")?;
+    ensure(
+        !cfg.min_contrast.checked_value()?.is_nan(),
+        "min_contrast must not be NaN",
+    )?;
     for (start, end) in [cfg.angle_range, cfg.scale_range].into_iter().flatten() {
         // Also false for NaN.
         ensure(start <= end, "a search range must not end before it starts")?;

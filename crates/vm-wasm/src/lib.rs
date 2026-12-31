@@ -15,6 +15,7 @@ use wasm_bindgen::prelude::*;
 
 pub mod caliper;
 pub mod contour_primitives;
+pub mod contrast;
 pub mod laser_stripe;
 pub mod shape_match;
 

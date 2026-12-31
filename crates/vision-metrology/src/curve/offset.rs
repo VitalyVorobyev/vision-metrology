@@ -19,6 +19,8 @@ use classify::classify;
 /// How an offset turns an outer corner: a vertex where the two offset segments leave a
 /// gap, on the convex side of the turn. Inner corners are always cut at the intersection
 /// of the two offset segments.
+///
+/// **Experimental:** may change in any minor release ([what that means](crate#experimental)).
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub enum Join {
@@ -49,6 +51,8 @@ impl Default for Join {
 }
 
 /// Settings for [`Curve::offset`].
+///
+/// **Experimental:** may change in any minor release ([what that means](crate#experimental)).
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct OffsetConfig {
     /// The join at outer corners.
@@ -56,6 +60,8 @@ pub struct OffsetConfig {
 }
 
 /// Why a stretch of an [`OffsetCurve`] is invalid.
+///
+/// **Experimental:** may change in any minor release ([what that means](crate#experimental)).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum OffsetDefectKind {
@@ -73,6 +79,8 @@ pub enum OffsetDefectKind {
 }
 
 /// One invalid stretch of an [`OffsetCurve`].
+///
+/// **Experimental:** may change in any minor release ([what that means](crate#experimental)).
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct OffsetDefect {
@@ -93,6 +101,8 @@ pub struct OffsetDefect {
 /// A signed offset of a [`Curve`], from [`Curve::offset`], with its invalid stretches
 /// marked. Nothing is removed or repaired: the points are the offset polyline as built,
 /// with a point added wherever a span changes between valid and invalid.
+///
+/// **Experimental:** may change in any minor release ([what that means](crate#experimental)).
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct OffsetCurve {
@@ -194,6 +204,8 @@ impl Curve {
     /// source segments within `|d|` of it, found on a uniform grid, so the work is about
     /// the number of output points times `2|d|/h` on a curve sampled at spacing `h`:
     /// resample a dense curve more coarsely before a large offset.
+    ///
+    /// **Experimental:** may change in any minor release ([what that means](crate#experimental)).
     ///
     /// # Example
     ///

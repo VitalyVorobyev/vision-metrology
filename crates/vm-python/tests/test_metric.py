@@ -211,12 +211,12 @@ def test_a_curve_and_a_laser_line_in_millimetres():
     moved = vm.laser_line_to_profile(camera(), sheet, line, pose=m).points()
     np.testing.assert_allclose(moved @ m[:3, :3].T + m[:3, 3], want, atol=0.2)
 
-    grazing = vm.laser_line_to_profile(camera(), sheet, line, min_incidence_deg=60.0)
+    grazing = vm.laser_line_to_profile(camera(), sheet, line, min_incidence=math.radians(60))
     assert set(grazing.reject[10:]) == {"grazing_ray"}
     outside = vm.laser_line_to_profile(camera(k1=-20000.0), sheet, line)
     assert "outside_lens_view" in outside.reject
     for call in (lambda: vm.LaserPlane((0.0, 0.0, 0.0), 1.0), lambda: vm.LaserPlane((0, 0, 1), 0.0),
-                 lambda: vm.laser_line_to_profile(camera(), sheet, line, min_incidence_deg=90.0)):
+                 lambda: vm.laser_line_to_profile(camera(), sheet, line, min_incidence=5.0)):
         with pytest.raises(ValueError):
             call()
 

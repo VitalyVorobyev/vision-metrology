@@ -82,7 +82,7 @@ impl Plane {
     pub fn load<P: Pixel>(
         &mut self,
         img: &ImageView<'_, P>,
-        mask: Option<&ImageView<'_, u8>>,
+        mask: Option<ImageView<'_, u8>>,
         reach: usize,
     ) -> Result<(f64, f64, usize), Error> {
         self.resize(img.width(), img.height());

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`scale`, `profile`, `metric::rig` and the offsets of a `Curve` are marked experimental:** they may change in any minor release.
+  [What the word means](crates/vision-metrology/README.md#experimental) is in the crate's documentation.
+- The prelude has `diameter`, `gap`, `Measured` and `Tolerance`.
 - **Lab: an allowance for each dimension of a recipe**, for what the edges do not show, such as light,
   focus and calibration. The verdict adds it in quadrature to the standard deviation. Without one, the
   results say that they count the random error only. Recipes of 0.5.0 load with an allowance of 0.
@@ -26,6 +29,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to its principal point, and says which one. `PlaneGrid::covering` finds the grid,
   `Plane3::reference_from_plane` is the pose of a plane's own frame, and `corr::masked_zncc` says how well two views agree.
   Also in Python.
+- **A measured object says how many calipers it rests on.** `MetrologyResult::n_placed` stands beside `n_used()`, and the
+  status is the new `FitStatus::LowCoverage` where a fit used less than `MetrologyObject::min_share` of them, by default half.
+  A bore with two thirds of its rim covered was `Converged` with 13 of 32 calipers and 0.2 px off. The lab shows both numbers and
+  the status. Also in Python.
+- **Python: `MetrologyModel.apply(image, match)`** measures at a match of `ShapeMatcher.find`, with the origin that the match knows.
+  `explain` and `layout` take a match too. A pose in numbers without `origin` is refused when the model was drawn in an image.
+- **Python: every mask may be a `bool` array**, such as `image > 100`, beside `uint8`. This includes the inputs of the
+  binary morphology and of `label_components`.
 - **`Measured::with_allowance`** adds in quadrature, before `Tolerance::check`, what the standard deviation does not
   hold. Also in Python.
 - The [performance guide](docs/performance.md) starts with [what is proven](docs/performance.md#what-is-proven), task by task, and the accuracy
@@ -42,6 +53,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Nothing found is never an exception.** In Python, `Caliper.measure` and `measure_pairs` return a sequence with a `reject`,
+  and `RibbonCapper.measure` a `RibbonEnd` with its `cap` or `reject`. `MetrologyModel::add` refuses an object that no image can be
+  measured with, in place of an error in every later result.
+- **One contrast finds the same edges in 8, 10, 12 and 16 bits and in 0 to 1**, once the full scale of the image is stated.
+  `Contrast` has a third unit, `GrayLevels { levels, full_scale }`, in Python `Contrast.gray_levels(5, full_scale=4095)`, and the
+  calipers, the trackers and the ribbon caps take a `Contrast` for their thresholds. The full scale is 255 unless you state another,
+  so the defaults measure as in 0.5.0 for every pixel type.
+- **A threshold that no edge can pass says so.** An image of 0 to 1 still has no edges at the default threshold. `Caliper::below_threshold`,
+  `MetrologyModel::below_threshold`, the summaries of the trackers and, in Python, `hint` and `MetrologyError.message` now give the
+  range that was read and the threshold, and name `full_scale`.
+- **`ShapeMatch::reference_pose` places what you drew in the reference image**, for a model with a `reference_angle` or from
+  `resample_at` too, in Python `reference_matrix()`. `MetrologyModel.apply(image, match)` uses it.
+- **The status of a fit travels with the dimension.** `Measured` and `MeasuredPoint` have a `status`, and a value of a fit that is
+  not converged never passes a `Tolerance`.
 - **The tracker of long, narrow shapes says "ribbon" everywhere**: `measure::RibbonTracker` and all types beside
   it, in Rust, Python, the lab and the tools. A ribbon is any shape with a centreline and a width. Results are the same
   to the bit. The old names are gone: see [Migration](#migration).
@@ -123,6 +148,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([evidence](docs/evidence/registration.md#real-data-masked-translation)). `tools/registration_eval` loses `similarity_run.py` and its viewer.
 - The `stage_timing` example, and the development tools `tools/contrast_eval` and `tools/filter_bench`. Their
   results stay in `docs/evidence`, with links to the tools as of 0.5.0.
+- **`segment::grow_regions`** and `RegionGrowConfig`, also in Python and the lab. `watershed` with markers separates regions along
+  edges. The feature `segment` no longer turns on `contour`.
 
 ### Migration
 
@@ -144,6 +171,29 @@ Rows in bold run without an error and give other results.
 | **`Histogram::percentile` and `stretch_contrast` could take a neighbouring value for a percentage such as 99.9, too high or too low** | **The value at the exact rank. Percentages that `f32` holds exactly, such as 1, 50 and 99, give the same as before** | **nothing** |
 | **`Edge2DDetector` left gaps in edges near 45°, so `min_component_size`, `min_length` or a score cutoff may be set for the pieces** | **Longer edges, up to 5% more edgels and more junctions in texture. Check cutoffs that were only just enough** | **nothing** |
 | **A shape model with more edges than `max_points` scored low, and `min_score` may allow for that** | **The same model, taught again, scores up to 1.0. Raise `min_score` if it was lowered for this. Saved models score as before** | **nothing** |
+| `corr::find(&template, scene, ..)`, `find_topk`, `scale::estimate_scale_moments(&model, scene, ..)`, `estimate_scale_logpolar` and `find_scale_invariant`; in Python also `find_scale_invariant_roi` and `find_scale_invariant_center` | The searched image first: `corr::find(scene, &template, ..)` | the compiler; `TypeError` in Python |
+| Python: `find_shape_model(model_image, roi, scene_image, ..)` | `find_shape_model(scene_image, model_image, roi, ..)` | `TypeError` |
+| Angles in degrees: `max_obliquity_deg` of `MeasureConfig`, `EdgeCaliper` and `RibbonCaliper`, `CorrTemplateTuning::coarse_angle_step_deg` and `min_angle_step_deg`, `LaserProfileConfig::min_incidence_deg`, also in Python | Radians: `max_obliquity`, `coarse_angle_step`, `min_angle_step`, `min_incidence`. Python takes the last three by name only | the compiler; `TypeError` or `AttributeError` in Python. `max_obliquity` by position: `ConfigError` above π. **Nothing for 3.14° or less by position** |
+| npm: `max_obliquity_deg`, `corner_angle_deg` and `angle_range_deg` in the configurations | `max_obliquity`, `corner_angle`, `angle_range`, in radians | the error "unknown field" |
+| **npm: `angle_deg` of a match, `start_angle_deg` and `sweep_angle_deg` of an arc** | **`angle`, `start_angle`, `sweep_angle`, in radians** | **`undefined` in JavaScript; the compiler in TypeScript only with types of your own** |
+| `matching::Contrast` | `vision_metrology::Contrast`. In the prelude as before | the compiler |
+| A number for `threshold` of `MeasureConfig`, `EdgeCaliper` and `RibbonCaliper`, `saturation` of `EdgeTrackConfig`, `RibbonCoupling` and `RibbonCapConfig`, and `absent_level` of `EdgeCoupling` and `RibbonCoupling` | `Contrast::Raw(v)`, the same number on the same scale; or `Contrast::GrayLevels` with the full scale of the image | the compiler; `TypeError` in Python |
+| **A caliper that overhung the image could return an edge outside it, made of the border fill, and a `MetrologyModel` counted it as used** | **No edge outside the image is returned, by a `Caliper` or a model. `n_used` is smaller, the fit rests on what was seen, and may be `LowCoverage`. Edges inside the image are the same** | **nothing, or the status** |
+| npm: `threshold` of the caliper as a number | `{ gray_levels: 5 }`, `{ raw: 5 }` or `{ fraction_of_range: 0.02 }` | the error at the call |
+| **A `MetrologyModel` fit that used less than half of its calipers was `FitStatus::Converged`** | **`FitStatus::LowCoverage`, `"low_coverage"` in Python, with the same numbers. Code that only prints or stores the fit goes on as before. `min_share: 0.0` accepts any share** | **the status, if you look at it** |
+| **`Tolerance::check` passed a value of a fit that was not converged** | **`Verdict::Uncertain`, `"uncertain"` in Python, at any `k`. A `Fail` stays one** | **the verdict** |
+| `Measured { value, sigma }` and `MeasuredPoint { x, y, covariance }` | The new field `status`: `FitStatus::Converged` for a value from elsewhere, or that of the fit it came from | the compiler. **Python: nothing for `Measured(value, sigma)`; pass `status=` when you rebuild one from a measured value** |
+| **`ShapeMatch::pose` was documented as the pose of the reference image, which it is not for a model with a `reference_angle` or from `resample_at`** | **`pose` is that of the model frame, with the same values. Use `reference_pose` for objects drawn in the reference image. A model from `resample_at` that 0.5.0 or older stored does not know that image: resample it again** | **nothing** |
+| **`LsdConfig::ang_th` in degrees, also in Python; in the lab the field `ang_th`** | **`angle_tolerance` in radians, at most π/2: π/8 by default, which is the same 22.5°. In the lab `angle_tolerance_deg`** | **the compiler; in Python `TypeError` by name, and by position `ConfigError` at the first image for more than π/2. Nothing for 1.57° or less by position, or for `ang_th` in the lab, which ignores it** |
+| `MetrologyObject { .. }` with every field written out | The new field `min_share`; or start from `MetrologyObject::new(shape)` with `..` | the compiler |
+| `MetrologyModel::add` returned the index | `Result<usize, Error>`. An object with too few calipers for its fit (2 for a line, 3 for a circle, 5 for an ellipse, 8 for a rectangle, 12 for a slot) or without a length is refused here, and no longer in its slot of `apply`. The lab answers 422 for it, where one object of the results had the message | the compiler; `ConfigError` in Python |
+| **Python: `Caliper.measure` and `measure_pairs` raised `MeasureRejected`** | **An empty `CaliperEdges` or `CaliperPairs` with the reason in `reject`. An `except vm.MeasureRejected` is never reached, and a loop over the edges runs zero times. Test `if edges.reject:`** | **`IndexError` at `edges[0]`; a loop finds nothing** |
+| Python: `Caliper.measure` returned a `list` | A sequence with `len`, an index, a loop and `==` with a list; so is what `measure_pairs` returns. `edges.edges` is the list | an exception for other uses of a list, such as a slice or `+`. **`isinstance(edges, list)` is `False`** |
+| Python: `RibbonCapper.measure` returned a `RibbonCap` or raised `RibbonCapRejected` | A `RibbonEnd` with `cap` or `reject` | `AttributeError` |
+| Python: `MetrologyModel.apply`, `explain` and `layout` took `origin` as the last position, and `(0, 0)` without it | A match, `apply(image, match)`, or `origin=` by name. A model that does not lie around `(0, 0)` needs one of them, unless the pose is `x=0, y=0` without a turn or a scale | `TypeError` or `ConfigError` |
+| An optional mask, or the dark image of `ShadingCorrection::from_flat`, as `Option<&ImageView<..>>` | By value, `Option<ImageView<..>>`: `Some(mask.as_view())` | the compiler |
+| `segment::grow_regions`, `RegionGrowConfig`; in Python also `Segmenter.grow_regions`; in the lab the mode `region_grow` | `watershed` on the gradient magnitude, with one marker for each region | the compiler; `AttributeError` in Python; 422 from the lab |
+| The feature `segment` turned on `contour` | Name `contour` too, if you build without the default features | the compiler |
 
 ## [0.5.0] – 2026-12-24
 

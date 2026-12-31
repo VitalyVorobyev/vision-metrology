@@ -67,7 +67,7 @@ def tracker_for(mode: str, polarity: str, lo: float, hi: float, args):
     tuning.passes = args.coupled_passes
     cfg = vm.RibbonConfig(polarity=base.polarity, min_width=base.min_width, max_width=base.max_width,
                         spacing=base.spacing, track=base.track, measure=base.measure, tuning=tuning,
-                        pairing=vm.RibbonCoupling(**args.coupling))
+                        pairing=vm.RibbonCoupling(**common.coupling_settings(args.coupling)))
     return vm.RibbonTracker(cfg)
 
 

@@ -346,9 +346,23 @@ pub enum FitStatus {
     /// fitted: [`RectFit`] and [`SlotFit`] hold the parts that were, and the error of the
     /// others.
     Incomplete,
+    /// The fit ended at its best, but used fewer calipers than
+    /// [`MetrologyObject::min_share`](crate::measure::MetrologyObject::min_share) asks for. The
+    /// residuals are those of the few points and do not show the error: look at what covers the
+    /// object, or lower `min_share` if a part of it is all there is to see. The covariance is
+    /// that of the points that were used. Only a
+    /// [`MetrologyModel`](crate::measure::MetrologyModel) gives this status: a fit of points
+    /// does not know how many it should have had.
+    LowCoverage,
 }
 
 impl FitStatus {
+    #[cfg(any(feature = "measure", feature = "relate"))]
+    /// Of a value from two fits: the first that did not converge, if one did not.
+    pub(crate) fn and(self, other: Self) -> Self {
+        if self == Self::Converged { other } else { self }
+    }
+
     /// Stable diagnostic name, also used by Python.
     pub fn as_str(self) -> &'static str {
         match self {
@@ -356,6 +370,7 @@ impl FitStatus {
             Self::NotConverged => "not_converged",
             Self::AxisLimit => "axis_limit",
             Self::Incomplete => "incomplete",
+            Self::LowCoverage => "low_coverage",
         }
     }
 

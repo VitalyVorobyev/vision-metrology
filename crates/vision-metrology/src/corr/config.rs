@@ -41,19 +41,19 @@ impl Default for CorrTemplateConfig {
 /// touches these.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CorrTemplateTuning {
-    /// Step between the angles tried at the coarsest pyramid level, in degrees. It is halved
-    /// at each finer level. `None` = chosen from the template's size there, so that one step
+    /// Step between the angles tried at the coarsest pyramid level, in radians, at most π. It is
+    /// halved at each finer level. `None` = chosen from the template's size there, so that one step
     /// moves its pixels by about the same distance whatever the size.
-    pub coarse_angle_step_deg: Option<f32>,
-    /// Smallest angle step, in degrees. The result is interpolated between steps.
-    pub min_angle_step_deg: f32,
+    pub coarse_angle_step: Option<f32>,
+    /// Smallest angle step, in radians. 0.5 degrees by default. The result is interpolated between steps.
+    pub min_angle_step: f32,
 }
 
 impl Default for CorrTemplateTuning {
     fn default() -> Self {
         Self {
-            coarse_angle_step_deg: None,
-            min_angle_step_deg: 0.5,
+            coarse_angle_step: None,
+            min_angle_step: 0.5f32.to_radians(),
         }
     }
 }
@@ -228,8 +228,8 @@ mod tests {
         let t = CorrTemplateConfig::default();
         assert!(t.rotation);
         assert_eq!(t.max_levels, None);
-        assert_eq!(t.tuning.coarse_angle_step_deg, None);
-        assert_eq!(t.tuning.min_angle_step_deg, 0.5);
+        assert_eq!(t.tuning.coarse_angle_step, None);
+        assert_eq!(t.tuning.min_angle_step, 0.5f32.to_radians());
 
         let c = CorrConfig::default();
         assert!(!c.rotation);

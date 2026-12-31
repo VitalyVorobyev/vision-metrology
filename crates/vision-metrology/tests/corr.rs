@@ -141,7 +141,7 @@ fn floor(min_score: f32) -> CorrConfig {
 }
 
 fn best<P: CorrPixel>(template: &CorrTemplate<P>, scene: &Image<P>, cfg: &CorrConfig) -> CorrMatch {
-    find(template, scene, cfg)
+    find(scene, template, cfg)
         .expect("a valid config")
         .expect("a match")
 }
@@ -246,7 +246,7 @@ fn scores_stay_those_of_the_search() {
         (f64::from(m.score) - whole).abs() < 1e-6 && whole < 0.99,
         "{m:?}, {whole}"
     );
-    let all = find_topk(&template, &scene, 5, &CorrConfig::default()).expect("a valid config");
+    let all = find_topk(&scene, &template, 5, &CorrConfig::default()).expect("a valid config");
     assert!(all.len() > 1 && all[0] == m);
     assert!(all.is_sorted_by(|a, b| a.score >= b.score));
 }
@@ -270,8 +270,8 @@ fn find_recalls_a_copy_above_the_score_floor() {
                 let centre = area.center() - Vector2::new(0.5, 0.5);
                 for score in [0.5, 0.8, 0.95] {
                     let at = |m: &CorrMatch| (m.position - centre).amax() < 0.5;
-                    let one = find(&template, &image, &floor(score)).expect("a valid config");
-                    let all = find_topk(&template, &image, 5, &floor(score)).expect("the same");
+                    let one = find(&image, &template, &floor(score)).expect("a valid config");
+                    let all = find_topk(&image, &template, 5, &floor(score)).expect("the same");
                     let kept = all.first().is_some_and(at) && all.iter().all(|m| m.score >= score);
                     if !(one.as_ref().is_some_and(at) && kept) {
                         lost.push((sigma, area, score));
@@ -345,7 +345,7 @@ fn a_rotated_template_can_be_searched_upright() {
         assert_eq!(m, best(&without, scene, &turning(false)));
         assert_eq!(m.angle, 0.0);
     }
-    let got = find(&without, &image, &turning(true));
+    let got = find(&image, &without, &turning(true));
     assert!(matches!(got, Err(Error::InvalidConfig(_))), "{got:?}");
 }
 
@@ -365,10 +365,10 @@ fn a_template_that_is_not_found_is_no_match() {
         ("one pixel wide", part(9, 0, 1, 120)),
         ("empty", ImageView::from_slice(0, 0, 0, &[]).expect("empty")),
     ] {
-        assert_eq!(find(&template, scene, &floor(0.5)), Ok(None), "{name}");
-        let all = find_topk(&template, scene, 3, &floor(0.5));
+        assert_eq!(find(scene, &template, &floor(0.5)), Ok(None), "{name}");
+        let all = find_topk(scene, &template, 3, &floor(0.5));
         assert_eq!(all, Ok(vec![]), "{name}");
-        let got = find(&template, scene, &bad);
+        let got = find(scene, &template, &bad);
         assert!(matches!(got, Err(Error::InvalidConfig(_))), "{name}");
     }
     // A pixel that swamps the copy next to it is not "no match": the copy is there.
@@ -376,7 +376,7 @@ fn a_template_that_is_not_found_is_no_match() {
     let template = taught(&spiked, area, false);
     for spike in [1e12, f32::MAX] {
         spiked.data_mut()[0] = spike;
-        let got = find(&template, &spiked, &floor(0.5));
+        let got = find(&spiked, &template, &floor(0.5));
         assert!(
             matches!(got, Err(Error::Degenerate(_)) | Ok(Some(_))),
             "{spike}: {got:?}"
@@ -403,7 +403,7 @@ fn small_and_narrow_inputs() {
             assert!(m.score > 0.99, "{width}x{height}, {rotation}: {m:?}");
             for (w, h) in [(1, 1), (1, 9), (9, 1), (3, 3)] {
                 let tiny = image.as_view().subview(0, 0, w, h).expect("inside");
-                if let Some(m) = find(&template, tiny, &turning(rotation)).expect("valid") {
+                if let Some(m) = find(tiny, &template, &turning(rotation)).expect("valid") {
                     assert!(m.score.is_finite() && width.min(height) <= w.max(h));
                 }
             }
@@ -430,9 +430,9 @@ fn a_floor_that_no_score_reaches_is_an_error() {
                 metric,
                 ..floor(min_score)
             };
-            let one = find(&template, &image, &cfg);
+            let one = find(&image, &template, &cfg);
             assert!(matches!(one, Err(Error::InvalidConfig(_))), "{cfg:?}");
-            let all = find_topk(&template, &image, 3, &cfg);
+            let all = find_topk(&image, &template, 3, &cfg);
             assert!(matches!(all, Err(Error::InvalidConfig(_))), "{cfg:?}");
         }
     }
@@ -448,7 +448,7 @@ fn a_floor_that_no_score_reaches_is_an_error() {
             metric,
             ..floor(min_score)
         };
-        let got = find(&template, &image, &cfg).expect("a valid config");
+        let got = find(&image, &template, &cfg).expect("a valid config");
         assert!(got.is_some() || !found, "{cfg:?}");
     }
     let track = |floor| DisplacementConfig {
@@ -469,13 +469,14 @@ fn bad_settings_are_errors() {
     let image = moving(0.0, 0.0, LIGHT);
     let area = window(40.0, 30.0, 48.0, 48.0);
     let (nan, inf) = (f32::NAN, f32::INFINITY);
-    let steps = [Some(0.0), Some(-10.0), Some(nan), Some(inf), Some(0.1)].map(|c| (c, 0.5));
-    let finest = [0.0, -1.0, nan, inf].map(|m| (None, m));
-    for (coarse_angle_step_deg, min_angle_step_deg) in steps.into_iter().chain(finest) {
+    // 10 is what a step in degrees looks like, and the last coarse step is below the finest.
+    let steps = [0.0, -1.0, nan, inf, 10.0, 0.001].map(|c| (Some(c), 0.01));
+    let finest = [0.0, -1.0, nan, inf, 10.0].map(|m| (None, m));
+    for (coarse_angle_step, min_angle_step) in steps.into_iter().chain(finest) {
         let cfg = CorrTemplateConfig {
             tuning: CorrTemplateTuning {
-                coarse_angle_step_deg,
-                min_angle_step_deg,
+                coarse_angle_step,
+                min_angle_step,
             },
             ..Default::default()
         };
@@ -503,7 +504,7 @@ fn bad_settings_are_errors() {
             },
             ..Default::default()
         };
-        let got = find(&template, &image, &cfg);
+        let got = find(&image, &template, &cfg);
         assert!(matches!(got, Err(Error::InvalidConfig(_))), "{cfg:?}");
     }
     let outside = track(window(1e4, 1e4, 40.0, 40.0), Refine::default());
@@ -993,7 +994,7 @@ fn almost_empty_targets_have_a_finite_covariance() {
     ] {
         let area = window(0.0, 0.0, w, h);
         let template = taught(image, area, false);
-        for m in find_topk(&template, image, 5, &CorrConfig::default()).expect("a valid config") {
+        for m in find_topk(image, &template, 5, &CorrConfig::default()).expect("a valid config") {
             let c = m.covariance.expect("found");
             assert!(c.iter().all(|v| v.is_finite()), "{w}x{h}: {m:?}");
             assert!(!m.fixed || c[(0, 0)].max(c[(1, 1)]) <= 0.0225, "{m:?}");
@@ -1065,7 +1066,7 @@ fn masked_zncc_is_the_correlation_under_the_masks() {
     let on_a = Image::from_fn(size, size, |x, _| if x < 150 { 255 } else { 0u8 });
     let on_b = Image::from_fn(size, size, |x, y| u8::from(x >= 50 && y < 160));
     let compare = |b: &Image<f32>| {
-        let got = masked_zncc(&a, b, Some(&on_a.as_view()), Some(&on_b.as_view()));
+        let got = masked_zncc(&a, b, Some(on_a.as_view()), Some(on_b.as_view()));
         let got = got.expect("one size");
         assert_eq!(got.pixels, 100 * 160);
         got.zncc
@@ -1102,6 +1103,6 @@ fn masked_zncc_is_the_correlation_under_the_masks() {
         Err(Error::SizeMismatch { .. })
     ));
     let nothing = Image::zeros(size, size);
-    let none = masked_zncc(&a, &a, Some(&nothing.as_view()), None).expect("one size");
+    let none = masked_zncc(&a, &a, Some(nothing.as_view()), None).expect("one size");
     assert_eq!((none.pixels, none.zncc), (0, None));
 }

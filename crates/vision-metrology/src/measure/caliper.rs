@@ -1,5 +1,6 @@
 //! The reusable caliper: a placed geometry, a 1-D profile, subpixel edges.
 
+use std::f32::consts::PI;
 use std::num::NonZeroUsize;
 
 use vm_primitives::{
@@ -8,6 +9,9 @@ use vm_primitives::{
     SubpixRefine,
 };
 
+use crate::contrast::ImageScale;
+
+use super::below::BelowThreshold;
 use super::config::{
     Derivative, EdgeSelect, Locate, MeasureConfig, OffImage, PolaritySelect, RejectReason,
 };
@@ -23,7 +27,7 @@ use super::select::{Candidate, MeasureEdge, MeasurePair, pair_edges, select_edge
 #[derive(Clone, Copy)]
 pub(super) struct Input<'a, P: Pixel> {
     pub image: &'a ImageView<'a, P>,
-    pub mask: Option<&'a ImageView<'a, u8>>,
+    pub mask: Option<ImageView<'a, u8>>,
 }
 
 /// A reusable caliper: place it, then measure frame after frame.
@@ -68,6 +72,8 @@ pub(super) struct Input<'a, P: Pixel> {
 pub struct Caliper {
     placement: Placement,
     cfg: MeasureConfig,
+    /// The config's threshold on the last call's image.
+    threshold: f32,
     det: Edge1DDetector,
     levels_finder: LevelCrossing1D,
     /// The sampler and buffers of [`Derivative::Continuous`].
@@ -83,6 +89,8 @@ pub struct Caliper {
     pairs: Vec<MeasurePair>,
     /// Whether the last call computed a derivative response for its profile.
     fresh: bool,
+    /// The largest `x` and `y` of the last call's image, when its profile holds border fill.
+    overhangs: Option<(f32, f32)>,
 }
 
 impl Caliper {
@@ -152,6 +160,7 @@ impl Caliper {
             det: Edge1DDetector::new(),
             levels_finder: LevelCrossing1D::new(),
             cont: ContinuousProfile::default(),
+            threshold: 0.0,
             cfg,
             profile: Vec::new(),
             cands: Vec::new(),
@@ -160,6 +169,7 @@ impl Caliper {
             edges: Vec::new(),
             pairs: Vec::new(),
             fresh: false,
+            overhangs: None,
         }
     }
 
@@ -267,6 +277,34 @@ impl Caliper {
             .spacing(step, self.placement.profile_len(step))
     }
 
+    /// The response an edge needed on the last call's image.
+    pub(crate) fn threshold(&self) -> f32 {
+        self.threshold
+    }
+
+    /// Whether no edge could pass the threshold in what the last call read, after a call that
+    /// found nothing: see [`BelowThreshold`]. `None` after one with an edge, for
+    /// [`Locate::MidpointCrossing`], which has no threshold, and when nothing was read.
+    pub fn below_threshold(&self) -> Option<BelowThreshold> {
+        let used = !matches!(self.cfg.locate, Locate::MidpointCrossing { .. });
+        if !(used && self.edges.is_empty()) || self.profile.len() < 3 {
+            return None;
+        }
+        if self.continuous() {
+            let read = self.profile.iter().zip(self.cont.valid());
+            return BelowThreshold::of(
+                read.filter(|&(_, &ok)| ok).map(|(&v, _)| v),
+                self.threshold,
+            );
+        }
+        BelowThreshold::of(self.profile.iter().copied(), self.threshold)
+    }
+
+    /// Whether the last call read any value.
+    pub(super) fn read_any(&self) -> bool {
+        !self.continuous() || self.cont.valid().contains(&true)
+    }
+
     /// Number of lines averaged across the scan.
     pub(crate) fn across(&self) -> usize {
         self.placement.across_count()
@@ -343,12 +381,18 @@ impl Caliper {
         &mut self,
         input: Input<'_, P>,
     ) -> Result<&[MeasureEdge], RejectReason> {
+        let scale = &mut ImageScale::default();
+        self.threshold = scale.slope(self.cfg.threshold, input.image, input.mask);
         let inside = self.build_profile(input);
         if !inside && self.cfg.profile.off_image == OffImage::Reject {
             self.clear_results();
             return Err(RejectReason::OffImage);
         }
-        match self.extract(input, !inside) {
+        self.overhangs = (!inside).then(|| {
+            let last = |n: usize| n.saturating_sub(1) as f32;
+            (last(input.image.width()), last(input.image.height()))
+        });
+        match self.extract(input) {
             Some(reason) => Err(reason),
             None => Ok(&self.edges),
         }
@@ -457,7 +501,7 @@ impl Caliper {
     }
 
     /// Locate edges on the profile, gate and select them, and fill `edges`.
-    fn extract<P: Pixel>(&mut self, input: Input<'_, P>, off_image: bool) -> Option<RejectReason> {
+    fn extract<P: Pixel>(&mut self, input: Input<'_, P>) -> Option<RejectReason> {
         self.clear_results();
         let n = self.profile.len();
         if n < 3 {
@@ -507,7 +551,7 @@ impl Caliper {
             }
             // A profile partly made of border fill that held nothing reports that.
             Err(RejectReason::NoEdge | RejectReason::LowContrast | RejectReason::NoCrossing)
-                if off_image =>
+                if self.overhangs.is_some() =>
             {
                 Some(RejectReason::OffImage)
             }
@@ -521,8 +565,8 @@ impl Caliper {
             sigma: in_samples(self.cfg.profile.sigma, spacing).max(1e-3),
             derivative: derivative_in_samples(self.cfg.profile.derivative, spacing),
             border: self.cfg.profile.border,
-            pos_thresh: self.cfg.threshold,
-            neg_thresh: self.cfg.threshold,
+            pos_thresh: self.threshold,
+            neg_thresh: self.threshold,
             refine,
         }
     }
@@ -539,7 +583,7 @@ impl Caliper {
         // into the detector's thresholds would make a wrong-polarity edge
         // indistinguishable from no edge at all, and those two call for
         // opposite fixes.
-        let threshold = self.cfg.threshold;
+        let threshold = self.threshold;
         let det_cfg = self.detector_config(spacing, refine);
         let want = self.cfg.polarity;
         let denom = profile_denom(self.profile.len());
@@ -554,9 +598,12 @@ impl Caliper {
         self.fresh = true;
         let mut any_peak = false;
         for pk in peaks.iter().filter(|pk| pk.strength >= threshold) {
+            let (p, t) = placement.point_at(pk.x, denom);
+            if in_fill(p, self.overhangs) {
+                continue;
+            }
             any_peak = true;
             if want.admits(pk.polarity) {
-                let (p, t) = placement.point_at(pk.x, denom);
                 self.cands.push(Candidate {
                     x: pk.x,
                     edge: MeasureEdge {
@@ -634,14 +681,17 @@ impl Caliper {
             },
         });
         self.levels.push(LevelEdge::new(x, before, after, level, 1));
+        if in_fill(p, self.overhangs) {
+            return Err(RejectReason::OffImage);
+        }
         Ok(())
     }
 
     /// Obliquity gate on `cands`, then `select` into `chosen`.
     fn gate_and_select<P: Pixel>(&mut self, input: Input<'_, P>) -> Result<(), RejectReason> {
         // The image gradient at the edge must point along the scan axis, give or take.
-        if self.cfg.max_obliquity_deg < 180.0 {
-            let cos_max = self.cfg.max_obliquity_deg.to_radians().cos();
+        if self.cfg.max_obliquity < PI {
+            let cos_max = self.cfg.max_obliquity.cos();
             let denom = profile_denom(self.profile.len());
             let placement = self.placement;
             self.cands.retain(|c| {
@@ -678,6 +728,9 @@ impl Caliper {
                 Err(_) => unreachable!("checked when the config was set"),
             };
             let (p, t) = placement.point_at(level.x, denom);
+            if in_fill(p, self.overhangs) {
+                return Err(RejectReason::OffImage);
+            }
             c.x = level.x;
             c.edge.p = p;
             c.edge.t = t;
@@ -724,10 +777,14 @@ fn check(placement: &Placement, cfg: &MeasureConfig) -> Result<(), Error> {
             0.0
         }
     };
-    let gates = [cfg.threshold, cfg.max_obliquity_deg, level];
     ensure(
-        !gates.iter().any(|v| v.is_nan()),
-        "a caliper's threshold, max_obliquity_deg and locate settings must not be NaN",
+        !(cfg.threshold.checked_value()?.is_nan() || level.is_nan()),
+        "a caliper's threshold and locate settings must not be NaN",
+    )?;
+    // An angle in degrees does not pass.
+    ensure(
+        (0.0..=PI).contains(&cfg.max_obliquity),
+        "a caliper's max_obliquity must be in [0, pi] radians",
     )?;
     ensure(
         p.step.is_finite() && p.step > 0.0,
@@ -759,6 +816,15 @@ fn check(placement: &Placement, cfg: &MeasureConfig) -> Result<(), Error> {
 /// `strip`.
 pub(super) fn check_strip(strip: PlacedStrip, cfg: &MeasureConfig) -> Result<(), Error> {
     check(&Placement::Strip(strip), cfg)
+}
+
+/// Whether an edge at `p` lies outside the image, whose largest coordinates are `last`: border
+/// fill made it. A point on the outermost pixel centres may round to just outside.
+fn in_fill(p: Point2f, last: Option<(f32, f32)>) -> bool {
+    const ROUNDING: f32 = 1e-3;
+    last.is_some_and(|(x, y)| {
+        !(p.x >= -ROUNDING && p.y >= -ROUNDING && p.x <= x + ROUNDING && p.y <= y + ROUNDING)
+    })
 }
 
 /// `(n − 1)` as the divisor that maps a profile index to its fraction of the scan, at
@@ -807,6 +873,7 @@ mod tests {
     use std::num::NonZeroUsize;
 
     use super::Caliper;
+    use crate::Contrast;
     use crate::measure::{
         Derivative, EdgeSelect, EdgeSequence, Locate, MeasureArc, MeasureConfig, MeasureRadial,
         MeasureRect, MeasureStrip, OffImage, PolaritySelect, ProfileConfig, RejectReason,
@@ -1097,7 +1164,7 @@ mod tests {
         let mut gated = Caliper::rect(
             geom,
             MeasureConfig {
-                max_obliquity_deg: 30.0,
+                max_obliquity: 30f32.to_radians(),
                 ..MeasureConfig::default()
             },
         )
@@ -1108,7 +1175,7 @@ mod tests {
         let mut straight = Caliper::rect(
             rect(80.0, 80.0, 0.0, 20.0, 2.0),
             MeasureConfig {
-                max_obliquity_deg: 30.0,
+                max_obliquity: 30f32.to_radians(),
                 ..MeasureConfig::default()
             },
         )
@@ -1176,8 +1243,8 @@ mod tests {
             cfg
         };
         let configs = [
-            with(|c| c.threshold = f32::NAN),
-            with(|c| c.max_obliquity_deg = f32::NAN),
+            with(|c| c.threshold = Contrast::Raw(f32::NAN)),
+            with(|c| c.max_obliquity = f32::NAN),
             with(|c| c.profile.step = 0.0),
             with(|c| c.profile.step = f32::NAN),
             with(|c| c.profile.sigma = -1.0),
@@ -1300,7 +1367,7 @@ mod tests {
                 let read = |start: f32, extent: f32| {
                     let mut cfg = MeasureConfig {
                         locate,
-                        threshold: 1.0,
+                        threshold: Contrast::Raw(1.0),
                         ..MeasureConfig::default()
                     };
                     cfg.profile.derivative = derivative;
@@ -1360,7 +1427,7 @@ mod tests {
         /// bounds) with the given locate method.
         fn textbook(locate: Locate) -> MeasureConfig {
             MeasureConfig {
-                threshold: 0.01,
+                threshold: Contrast::Raw(0.01),
                 locate,
                 profile: ProfileConfig {
                     derivative: Derivative::SmoothThenCentral { radius_px: 3.0 },

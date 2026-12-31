@@ -1934,11 +1934,11 @@
       },
       "LsdRequest": {
         "properties": {
-          "ang_th": {
+          "angle_tolerance_deg": {
             "default": 22.5,
             "exclusiveMinimum": 0.0,
             "maximum": 90.0,
-            "title": "Ang Th",
+            "title": "Angle Tolerance Deg",
             "type": "number"
           },
           "density_th": {
@@ -2664,6 +2664,18 @@
             ],
             "title": "Message"
           },
+          "n_placed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many calipers were placed.",
+            "title": "N Placed"
+          },
           "n_used": {
             "anyOf": [
               {
@@ -2716,6 +2728,18 @@
             ],
             "description": "RMS residual of the fit on the plane, in mm.",
             "title": "Rms Mm"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the fit ended: `converged`, or for example `low_coverage` where it used less than half of the calipers.",
+            "title": "Status"
           }
         },
         "required": [
@@ -5175,12 +5199,6 @@
             "title": "Invert",
             "type": "boolean"
           },
-          "max_gap": {
-            "default": 2.0,
-            "exclusiveMinimum": 0.0,
-            "title": "Max Gap",
-            "type": "number"
-          },
           "min_area": {
             "default": 25,
             "minimum": 1.0,
@@ -5192,8 +5210,7 @@
             "enum": [
               "otsu",
               "fixed",
-              "adaptive",
-              "region_grow"
+              "adaptive"
             ],
             "title": "Mode",
             "type": "string"

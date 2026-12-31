@@ -8,7 +8,7 @@ use vision_metrology::corr;
 use vision_metrology::metric::{self, CameraModel as NativeCameraModel, Pose3};
 use vision_metrology::{Image, Pixel};
 
-use crate::convert::{AnyImage, In2, any_image_from_numpy, image_from_numpy};
+use crate::convert::{AnyImage, In2, MaskIn, any_image_from_numpy, optional_mask};
 use crate::error::value_error;
 use crate::filter_py::image_to_array;
 use crate::metric_py::{CameraModel, PlaneGrid, camera_from_py, pose_from_numpy};
@@ -132,13 +132,11 @@ fn masked_zncc<'py>(
     py: Python<'py>,
     a: &Bound<'py, PyAny>,
     b: &Bound<'py, PyAny>,
-    mask_a: Option<In2<'py, u8>>,
-    mask_b: Option<In2<'py, u8>>,
+    mask_a: Option<MaskIn<'py>>,
+    mask_b: Option<MaskIn<'py>>,
 ) -> PyResult<MaskedZncc> {
-    let mask = |m: Option<In2<'py, u8>>| m.map(|m| image_from_numpy(py, &m)).transpose();
-    let (mask_a, mask_b) = (mask(mask_a)?, mask(mask_b)?);
-    let masks = [&mask_a, &mask_b].map(|m| m.as_ref().map(Image::as_view));
-    let [on_a, on_b] = masks.each_ref().map(Option::as_ref);
+    let (mask_a, mask_b) = (optional_mask(mask_a)?, optional_mask(mask_b)?);
+    let [on_a, on_b] = [&mask_a, &mask_b].map(|m| m.as_ref().map(Image::as_view));
     let got = match (any_image_from_numpy(py, a)?, any_image_from_numpy(py, b)?) {
         (AnyImage::U8(a), AnyImage::U8(b)) => py.detach(|| corr::masked_zncc(&a, &b, on_a, on_b)),
         (AnyImage::U16(a), AnyImage::U16(b)) => py.detach(|| corr::masked_zncc(&a, &b, on_a, on_b)),

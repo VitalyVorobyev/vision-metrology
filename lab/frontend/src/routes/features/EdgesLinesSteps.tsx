@@ -214,7 +214,7 @@ export function LinesPage() {
         image_id: selectedImage.id,
         downscale_levels: downscale,
         pre_smooth: preSmooth,
-        ang_th: angTh,
+        angle_tolerance_deg: angTh,
         density_th: densityTh,
         min_length: minLength,
       });

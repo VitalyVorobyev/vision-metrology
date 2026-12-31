@@ -1,6 +1,8 @@
 //! Laser stripes as calibrated 3-D profiles: every sample of a
 //! [`LaserLine`] cast through the camera and intersected with the light sheet.
 
+use std::f32::consts::FRAC_PI_2;
+
 use vm_primitives::{Error, Point2f, Point3f, Vec3f};
 
 use crate::laser::{LaserLine, LaserSample, ScanAxis};
@@ -12,17 +14,17 @@ use super::types::{CameraModel, LaserPlane, Pose3};
 /// Settings for [`laser_line_to_profile`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct LaserProfileConfig {
-    /// Smallest accepted angle between a viewing ray and the light sheet, in degrees, in
-    /// `[0, 90)`. A ray closer to the sheet than this is rejected as
+    /// Smallest accepted angle between a viewing ray and the light sheet, in radians, in
+    /// `[0, π/2)`. A ray closer to the sheet than this is rejected as
     /// [`LaserProfileReject::GrazingRay`]: its intersection moves by roughly
-    /// `1 / sin(angle)` times the stripe-centre error. Default `5.0`.
-    pub min_incidence_deg: f32,
+    /// `1 / sin(angle)` times the stripe-centre error. Default 5 degrees.
+    pub min_incidence: f32,
 }
 
 impl Default for LaserProfileConfig {
     fn default() -> Self {
         Self {
-            min_incidence_deg: 5.0,
+            min_incidence: 5f32.to_radians(),
         }
     }
 }
@@ -55,7 +57,7 @@ pub enum LaserProfileReject {
     /// The extractor found no stripe on this scan line, or the centre is not finite.
     InvalidSample,
     /// The viewing ray meets the sheet at less than
-    /// [`LaserProfileConfig::min_incidence_deg`], or runs parallel to it.
+    /// [`LaserProfileConfig::min_incidence`], or runs parallel to it.
     GrazingRay,
     /// The ray's line meets the sheet behind the camera.
     BehindCamera,
@@ -113,7 +115,7 @@ impl LaserProfile {
 /// [`LaserProfilePoint::mm_per_px`].
 ///
 /// # Errors
-/// [`Error::InvalidConfig`] when `cfg.min_incidence_deg` is not in `[0, 90)`.
+/// [`Error::InvalidConfig`] when `cfg.min_incidence` is not in `[0, π/2)`.
 pub fn laser_line_to_profile(
     camera: &CameraModel,
     plane: &LaserPlane,
@@ -121,11 +123,12 @@ pub fn laser_line_to_profile(
     reference: Option<&Pose3>,
     cfg: &LaserProfileConfig,
 ) -> Result<LaserProfile, Error> {
-    let min_deg = cfg.min_incidence_deg;
-    if !(min_deg.is_finite() && (0.0..90.0).contains(&min_deg)) {
-        return Err(Error::InvalidConfig("min_incidence_deg must be in [0, 90)"));
+    if !(0.0..FRAC_PI_2).contains(&cfg.min_incidence) {
+        return Err(Error::InvalidConfig(
+            "min_incidence must be in [0, pi/2) radians",
+        ));
     }
-    let sin_min = (min_deg as f64).to_radians().sin();
+    let sin_min = f64::from(cfg.min_incidence).sin();
     let ref_from_cam = reference.map(|cam_from_ref| cam_from_ref.inverse());
 
     let mut samples = Vec::with_capacity(line.samples.len());

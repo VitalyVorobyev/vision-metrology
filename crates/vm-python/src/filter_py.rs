@@ -4,7 +4,9 @@
 //! The border is a string (`"clamp"`, `"reflect101"` or `"constant"`); `"constant"` takes its
 //! fill value from `value`, and the other two ignore it.
 
-use crate::convert::In2;
+use crate::convert::{
+    AnyImage, In2, MaskIn, any_image_from_numpy, image_from_numpy, optional_mask, with_any_image,
+};
 use crate::error::value_error;
 use numpy::{IntoPyArray, PyArray2};
 use pyo3::exceptions::PyValueError;
@@ -21,7 +23,6 @@ use vm_primitives::filter::{
 use vm_primitives::{BorderMode, Error, Image, ImageView, Pixel};
 
 use crate::config::parse_border;
-use crate::convert::{AnyImage, any_image_from_numpy, image_from_numpy, with_any_image};
 use crate::shared::Shared;
 
 fn to_array<'py, T: numpy::Element>(
@@ -306,7 +307,7 @@ pub fn local_stats<'py>(
     py: Python<'py>,
     img: &Bound<'py, PyAny>,
     radius: usize,
-    mask: Option<In2<'py, u8>>,
+    mask: Option<MaskIn<'py>>,
     border: &str,
     value: f64,
 ) -> PyResult<LocalStats> {
@@ -509,12 +510,12 @@ impl FilterWorkspace {
         py: Python<'py>,
         img: &Bound<'py, PyAny>,
         radius: usize,
-        mask: Option<In2<'py, u8>>,
+        mask: Option<MaskIn<'py>>,
         border: &str,
         value: f64,
     ) -> PyResult<LocalStats> {
         let image = any_image_from_numpy(py, img)?;
-        let mask = mask.map(|m| image_from_numpy(py, &m)).transpose()?;
+        let mask = optional_mask(mask)?;
         let border = parse_border(border, value)?;
         let out = self
             .inner

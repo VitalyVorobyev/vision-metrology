@@ -214,7 +214,7 @@ def turned(rec, key, source, reference, n, chosen, rng):
             scene = quantize(average(scene, n, 0, 0), key[2], rng)
             truth = to_output(half + delta, n)
             middle = np.full(2, pad + (op.TEMPLATE - 1)/2)
-            m = op.vm.find(template, scene, op.vm.CorrConfig(rotation=True))
+            m = op.vm.find(scene, template, op.vm.CorrConfig(rotation=True))
             found = {'corr.find, with rotation': None if m is None else (m.x, m.y, m.angle)}
             for name, matcher in window.matchers.items():
                 m = window.match(matcher, scene)

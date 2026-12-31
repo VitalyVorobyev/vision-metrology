@@ -33,7 +33,8 @@ use crate::matching::Polarity;
 // | 3 | The document is an opaque byte string rather than documented JSON, its point and level fields are read-only, and the model carries the pyramid `PreSmooth` it was built with (invariant 3). |
 // | 4 | The model additionally carries its level-0 `teach_points` (pre-decimation edge points), which `ShapeModel::resample_at` needs. A format-3 document still loads — `teach_points` defaults to `None` on a document that predates the field — but `resample_at` on the result returns `Error::InvalidConfig`. |
 // | 5 | The model carries its `reference_angle` — the canonical orientation its frame is rotated onto. A format-4 document still loads and reads `0.0`, which is exactly what it meant: model frame and reference image coincide. |
-pub(crate) const FORMAT_VERSION: u32 = 5;
+// | 6 | A model of `resample_at` carries the origin and the scale it has in its reference image. Only such a document is written as 6: any other is format 5 to the byte, which an older release still reads. |
+pub(crate) const FORMAT_VERSION: u32 = 6;
 
 /// The oldest format version [`ShapeModel::load`]/[`from_bytes`](ShapeModel::from_bytes)
 /// still accept. `teach_points` is `#[serde(default)]`, so a version-3
@@ -65,6 +66,8 @@ struct ModelDoc {
     teach_points: Option<Vec<TeachPointDoc>>,
     #[serde(default)]
     reference_angle: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    resampled: Option<(Point2f, f32)>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -123,6 +126,7 @@ impl From<&ShapeModel> for ModelDoc {
                     .collect()
             }),
             reference_angle: m.reference_angle,
+            resampled: m.resampled,
         }
     }
 }
@@ -161,6 +165,7 @@ impl From<ModelDoc> for ShapeModel {
                     .collect()
             }),
             reference_angle: doc.reference_angle,
+            resampled: doc.resampled,
         }
     }
 }
@@ -179,10 +184,12 @@ impl ModelDoc {
             pre_smooth: _,
             teach_points,
             reference_angle,
+            resampled,
         } = self;
         let all = |v: &[f32]| v.iter().all(|x| x.is_finite());
         let (a, s) = (angle_range, scale_range);
         all(&[origin.x, origin.y, a.0, a.1, s.0, s.1, *reference_angle])
+            && resampled.is_none_or(|(o, scale)| all(&[o.x, o.y, scale]))
             && levels.iter().all(|level| {
                 let LevelDoc {
                     points,
@@ -218,8 +225,9 @@ impl ShapeModel {
     /// [`angle_range`](crate::matching::ShapeModelConfig::angle_range) or
     /// [`scale_range`](crate::matching::ShapeModelConfig::scale_range).
     pub fn to_bytes(&self) -> Result<Vec<u8>, Error> {
+        let plain = self.resampled.is_none();
         let env = Envelope {
-            format_version: FORMAT_VERSION,
+            format_version: if plain { 5 } else { FORMAT_VERSION },
             model: ModelDoc::from(self),
         };
         if !env.model.is_finite() {

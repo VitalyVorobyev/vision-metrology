@@ -4,7 +4,7 @@
 use vm_primitives::{Point2f, Vec2f};
 
 use super::ends::RibbonEnds;
-use crate::measure::{MeasureEdge, MeasurePair, RejectReason};
+use crate::measure::{BelowThreshold, MeasureEdge, MeasurePair, RejectReason};
 
 /// A tracked ribbon: the refined centreline, the final measurement at each of its stations,
 /// and the quality of both.
@@ -228,6 +228,10 @@ pub struct RibbonSummary {
     /// competitor flag is the first tracking pass's
     /// ([`RibbonPass::path`]), whose window is the prior's.
     pub path: Option<RibbonPathScore>,
+    /// Set when no station has an edge and none could have had one: the values that every strip
+    /// read differ by less than the threshold, as in an image of 0 to 1 with a threshold for
+    /// 0 to 255.
+    pub below_threshold: Option<BelowThreshold>,
 }
 
 /// Statistics over the final stage's hits.

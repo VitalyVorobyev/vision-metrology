@@ -50,12 +50,11 @@ export function BlobsPage() {
   const backend = getBackend();
   const { selectedImage, setOverlay, setPreviewUrl, setRoiMode } = useLab();
 
-  const [mode, setMode] = useState<"otsu" | "fixed" | "adaptive" | "region_grow">("otsu");
+  const [mode, setMode] = useState<"otsu" | "fixed" | "adaptive">("otsu");
   const [threshold, setThreshold] = useState(128);
   const [invert, setInvert] = useState(false);
   const [radius, setRadius] = useState(15);
   const [offset, setOffset] = useState(5.0);
-  const [maxGap, setMaxGap] = useState(2.0);
   const [minArea, setMinArea] = useState(25);
   const [morphOp, setMorphOp] = useState<"none" | "open" | "close" | "erode" | "dilate">("none");
   const [morphRadius, setMorphRadius] = useState(1);
@@ -90,7 +89,6 @@ export function BlobsPage() {
         invert,
         radius,
         offset,
-        max_gap: maxGap,
         min_area: minArea,
         morph_op: morphOp,
         morph_radius: morphRadius,
@@ -121,7 +119,6 @@ export function BlobsPage() {
                   { value: "otsu", label: "Otsu global threshold" },
                   { value: "fixed", label: "Fixed threshold" },
                   { value: "adaptive", label: "Adaptive local mean" },
-                  { value: "region_grow", label: "Edgel region growing" },
                 ]}
               />
             </Field>
@@ -143,37 +140,27 @@ export function BlobsPage() {
               </div>
             )}
 
-            {mode === "region_grow" && (
-              <Field label="Max edge gap (px)">
-                <NumberInput min={0.5} max={20} step={0.5} precision={1} value={maxGap} onValueChange={setMaxGap} />
+            <Switch checked={invert} onCheckedChange={setInvert} label="Invert foreground / background" />
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="Mask cleanup">
+                <Select
+                  value={morphOp}
+                  onValueChange={(v) => setMorphOp(v as typeof morphOp)}
+                  options={[
+                    { value: "none", label: "None" },
+                    { value: "open", label: "Open" },
+                    { value: "close", label: "Close" },
+                    { value: "erode", label: "Erode" },
+                    { value: "dilate", label: "Dilate" },
+                  ]}
+                />
               </Field>
-            )}
-
-            {mode !== "region_grow" && (
-              <>
-                <Switch checked={invert} onCheckedChange={setInvert} label="Invert foreground / background" />
-                <div className="grid grid-cols-2 gap-2">
-                  <Field label="Mask cleanup">
-                    <Select
-                      value={morphOp}
-                      onValueChange={(v) => setMorphOp(v as typeof morphOp)}
-                      options={[
-                        { value: "none", label: "None" },
-                        { value: "open", label: "Open" },
-                        { value: "close", label: "Close" },
-                        { value: "erode", label: "Erode" },
-                        { value: "dilate", label: "Dilate" },
-                      ]}
-                    />
-                  </Field>
-                  {morphOp !== "none" && (
-                    <Field label="Morph radius">
-                      <NumberInput min={1} max={32} step={1} precision={0} value={morphRadius} onValueChange={setMorphRadius} />
-                    </Field>
-                  )}
-                </div>
-              </>
-            )}
+              {morphOp !== "none" && (
+                <Field label="Morph radius">
+                  <NumberInput min={1} max={32} step={1} precision={0} value={morphRadius} onValueChange={setMorphRadius} />
+                </Field>
+              )}
+            </div>
 
             <Field label="Min blob area (px²)">
               <NumberInput min={1} max={100000} step={10} precision={0} value={minArea} onValueChange={setMinArea} />

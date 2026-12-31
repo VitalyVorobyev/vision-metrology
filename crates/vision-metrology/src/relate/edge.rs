@@ -3,7 +3,7 @@
 use nalgebra::{Matrix2, Vector2};
 use vm_primitives::Line2f;
 
-use crate::fit::Fit;
+use crate::fit::{Fit, FitStatus};
 
 /// A line through `p` along the unit vector `dir`, with points between `lo` and `hi` along it.
 #[derive(Debug, Clone, Copy)]
@@ -14,6 +14,7 @@ pub(crate) struct Edge {
     pub(crate) hi: f64,
     /// Covariance of the angle and the offset along [`normal`](Self::normal) at `p`.
     pub(crate) cov: Option<Matrix2<f64>>,
+    pub(crate) status: FitStatus,
 }
 
 impl From<&Fit<Line2f>> for Edge {
@@ -28,6 +29,7 @@ impl From<&Fit<Line2f>> for Edge {
             lo,
             hi,
             cov: fit.covariance(),
+            status: fit.status,
         }
     }
 }

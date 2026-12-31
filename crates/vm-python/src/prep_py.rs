@@ -12,7 +12,7 @@ use vm_primitives::prep::{
 use vm_primitives::{Error, Image, ImageView, Pixel};
 
 use crate::convert::{
-    AnyImage, In2, InArray, any_image_from_numpy, image_from_numpy, image_to_numpy, refuse_masked,
+    AnyImage, InArray, MaskIn, any_image_from_numpy, image_to_numpy, optional_mask, refuse_masked,
     shape_text, with_any_image,
 };
 use crate::error::{ConfigError, value_error};
@@ -42,10 +42,6 @@ fn image_out<'py, T: Pixel + numpy::Element>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let out = py.detach(f).map_err(value_error)?;
     Ok(image_to_numpy(py, out)?.into_any())
-}
-
-fn mask_from_numpy(py: Python<'_>, mask: Option<In2<'_, u8>>) -> PyResult<Option<Image<u8>>> {
-    mask.map(|m| image_from_numpy(py, &m)).transpose()
 }
 
 /// Combine two images of one size and dtype, or an image and a number, pixel by pixel.
@@ -110,12 +106,12 @@ pub fn stretch_contrast<'py>(
     img: &Bound<'py, PyAny>,
     low_percent: f32,
     high_percent: f32,
-    mask: Option<In2<'py, u8>>,
+    mask: Option<MaskIn<'py>>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let (img, mask) = (any_image_from_numpy(py, img)?, mask_from_numpy(py, mask)?);
+    let (img, mask) = (any_image_from_numpy(py, img)?, optional_mask(mask)?);
     let mask = mask.as_ref().map(Image::as_view);
     with_any_image!(img, v => image_out(py, || {
-        prep::stretch_contrast(v, low_percent, high_percent, mask.as_ref())
+        prep::stretch_contrast(v, low_percent, high_percent, mask)
     }))
 }
 
@@ -213,12 +209,12 @@ pub fn check_image<'py>(
     py: Python<'py>,
     img: &Bound<'py, PyAny>,
     levels: (f32, f32),
-    mask: Option<In2<'py, u8>>,
+    mask: Option<MaskIn<'py>>,
 ) -> PyResult<ImageCheck> {
-    let (img, mask) = (any_image_from_numpy(py, img)?, mask_from_numpy(py, mask)?);
+    let (img, mask) = (any_image_from_numpy(py, img)?, optional_mask(mask)?);
     let mask = mask.as_ref().map(Image::as_view);
     let c = py
-        .detach(|| with_any_image!(img, v => prep::check_image(v, levels.into(), mask.as_ref())))
+        .detach(|| with_any_image!(img, v => prep::check_image(v, levels.into(), mask)))
         .map_err(value_error)?;
     Ok(ImageCheck {
         pixels: c.pixels,
@@ -256,7 +252,7 @@ impl ShadingCorrection {
             max_gain: f32,
         ) -> Result<NativeCorrection, Error> {
             let dark: Option<ImageView<'_, P>> = dark.map(Image::as_view);
-            py.detach(|| NativeCorrection::from_flat(flat, dark.as_ref(), max_gain))
+            py.detach(|| NativeCorrection::from_flat(flat, dark, max_gain))
         }
         let flat = any_image_from_numpy(py, flat)?;
         let dark = dark.map(|d| any_image_from_numpy(py, d)).transpose()?;
@@ -285,7 +281,7 @@ impl ShadingCorrection {
         img: &Bound<'py, PyAny>,
         model: &str,
         sigma: Option<f32>,
-        mask: Option<In2<'py, u8>>,
+        mask: Option<MaskIn<'py>>,
         max_gain: f32,
     ) -> PyResult<Self> {
         let model = match (model, sigma) {
@@ -304,11 +300,11 @@ impl ShadingCorrection {
                 )));
             }
         };
-        let (img, mask) = (any_image_from_numpy(py, img)?, mask_from_numpy(py, mask)?);
+        let (img, mask) = (any_image_from_numpy(py, img)?, optional_mask(mask)?);
         let mask = mask.as_ref().map(Image::as_view);
         let inner = py.detach(|| {
             with_any_image!(img, v => {
-                NativeCorrection::from_image(v, model, mask.as_ref(), max_gain)
+                NativeCorrection::from_image(v, model, mask, max_gain)
             })
         });
         let inner = inner.map_err(value_error)?;

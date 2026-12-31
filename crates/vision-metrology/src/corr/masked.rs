@@ -33,7 +33,7 @@ pub struct MaskedZncc {
 /// let brighter = Image::from_fn(32, 32, |x, y| 2 * ((x * y) % 50) as u8 + 30);
 /// let half = Image::from_fn(32, 32, |x, _| u8::from(x < 16));
 ///
-/// let same = masked_zncc(&a, &brighter, Some(&half.as_view()), None)?;
+/// let same = masked_zncc(&a, &brighter, Some(half.as_view()), None)?;
 /// assert_eq!(same.pixels, 16 * 32);
 /// assert!(same.zncc.unwrap() > 0.999_999);
 /// # Ok::<(), vision_metrology::Error>(())
@@ -41,8 +41,8 @@ pub struct MaskedZncc {
 pub fn masked_zncc<P: Pixel>(
     a: impl AsImageView<Pixel = P>,
     b: impl AsImageView<Pixel = P>,
-    mask_a: Option<&ImageView<'_, u8>>,
-    mask_b: Option<&ImageView<'_, u8>>,
+    mask_a: Option<ImageView<'_, u8>>,
+    mask_b: Option<ImageView<'_, u8>>,
 ) -> Result<MaskedZncc, Error> {
     let (a, b) = (a.as_view(), b.as_view());
     let (w, h) = (a.width(), a.height());

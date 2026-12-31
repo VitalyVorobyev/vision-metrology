@@ -5,7 +5,7 @@
 //! and one of 4°, a gap read at its middle and far from the middle of an edge, a circle from a
 //! short arc. Where a value cannot be negative and lies near zero, first order fails; those
 //! cases are measured in `first_order_fails_near_zero`.
-use vision_metrology::fit::{Fit, FitConfig, fit_circle, fit_line};
+use vision_metrology::fit::{Fit, FitConfig, FitStatus, fit_circle, fit_line};
 use vision_metrology::relate::{
     GapReference, Measured, circle_circle_distance, concentricity, diameter, gap,
     line_circle_distance, line_line_angle, line_line_intersection, parallelism, perpendicularity,
@@ -174,6 +174,7 @@ fn distances_and_angles_state_their_spread() {
             Measured {
                 value: p.x,
                 sigma: p.covariance.map(|c| c[(0, 0)].sqrt()),
+                status: FitStatus::Converged,
             }
         });
         holds(&format!("corner of {deg}°, x + 3y"), 2100.0, |r| {
@@ -183,6 +184,7 @@ fn distances_and_angles_state_their_spread() {
                 sigma: p
                     .covariance
                     .map(|c| (c[(0, 0)] + 6.0 * c[(0, 1)] + 9.0 * c[(1, 1)]).sqrt()),
+                status: FitStatus::Converged,
             }
         });
     }

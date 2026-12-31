@@ -160,7 +160,7 @@ impl RibbonTracker {
         &mut self,
         img: impl AsImageView<Pixel = P>,
         prior: &Curve,
-        mask: Option<&ImageView<'_, u8>>,
+        mask: Option<ImageView<'_, u8>>,
     ) -> Result<TrackedRibbon, Error> {
         self.run(&img.as_view(), prior, mask, &mut run::Quiet)
     }
@@ -171,7 +171,7 @@ impl RibbonTracker {
         &mut self,
         img: &ImageView<'_, P>,
         prior: &Curve,
-        mask: Option<&ImageView<'_, u8>>,
+        mask: Option<ImageView<'_, u8>>,
         probe: &mut R,
     ) -> Result<TrackedRibbon, Error> {
         if prior.is_closed() {
@@ -198,8 +198,13 @@ impl RibbonTracker {
                 ));
             }
         }
+        // Measured once here, not at every station.
+        let cfg = self.cfg.resolved(img, mask);
+        self.track.set_checked_config(cfg.track.to_measure_config());
+        self.measure
+            .set_checked_config(cfg.measure.to_measure_config());
         run::run(
-            &self.cfg,
+            &cfg,
             &mut self.track,
             &mut self.measure,
             &mut self.scratch,

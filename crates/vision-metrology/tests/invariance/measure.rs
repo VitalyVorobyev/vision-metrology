@@ -8,7 +8,7 @@ use vision_metrology::measure::diagnostics::{
     CaliperShape, explain, explain_edge, explain_model, explain_ribbon, layout,
 };
 use vision_metrology::measure::*;
-use vision_metrology::{Image, Isometry2f, Point2f, Similarity2f, Vec2f};
+use vision_metrology::{Contrast, Image, Isometry2f, Pixel, Point2f, Similarity2f, Vec2f};
 
 use crate::relations::*;
 use crate::scenes::{PART, RIBBON, RIBBON_ENDS, RIBBON_WIDTH, ribbon_line};
@@ -24,9 +24,14 @@ fn angle(d: Vec2f) -> f32 {
     d.y.atan2(d.x)
 }
 
+/// The default of 5 or so grey levels, under the light of `f`.
+fn raw(f: &Frame, levels: f32) -> Contrast {
+    Contrast::Raw(f.contrast(levels))
+}
+
 fn config(f: &Frame) -> MeasureConfig {
     MeasureConfig {
-        threshold: f.contrast(5.0),
+        threshold: raw(f, 5.0),
         ..Default::default()
     }
 }
@@ -218,7 +223,8 @@ fn model(f: &Frame) -> (MetrologyModel, Similarity2f) {
             b: still.at(25.0, 58.0),
         },
         6.0,
-    ));
+    ))
+    .expect("an object that can be measured");
     m.add(object(
         MetrologyShape::Circle {
             center: still.at(x, y),
@@ -226,7 +232,8 @@ fn model(f: &Frame) -> (MetrologyModel, Similarity2f) {
             arc: None,
         },
         3.5,
-    ));
+    ))
+    .expect("an object that can be measured");
     let t = Isometry2f::translation(f.shift[0] as f32, f.shift[1] as f32);
     (m, Similarity2f::from_isometry(t, 1.0))
 }
@@ -290,13 +297,13 @@ fn edge_config(f: &Frame) -> EdgeTrackConfig {
     let d = EdgeTrackConfig::new(PolaritySelect::Any);
     EdgeTrackConfig {
         max_offset: 5.0,
-        saturation: f.contrast(d.saturation),
+        saturation: raw(f, 10.0),
         caliper: EdgeCaliper {
-            threshold: f.contrast(d.caliper.threshold),
+            threshold: raw(f, 5.0),
             ..d.caliper
         },
         selection: EdgeSelection::Coupled(EdgeCoupling {
-            absent_level: f.contrast(4.0),
+            absent_level: raw(f, 4.0),
             ..Default::default()
         }),
         ..d
@@ -336,7 +343,7 @@ fn ribbon_config(f: &Frame) -> RibbonConfig {
         ..Default::default()
     };
     let lit = |c: RibbonCaliper, max_offset| RibbonCaliper {
-        threshold: f.contrast(c.threshold),
+        threshold: raw(f, 5.0),
         max_offset,
         ..c
     };
@@ -382,19 +389,14 @@ fn ribbon_masked(i: &Raster, f: &Frame) -> Reading {
     let mut t = RibbonTracker::new(cfg).expect("valid");
     let mask = Image::new_fill(i.w, i.h, 255u8);
     let mask = vision_metrology::AsImageView::as_view(&mask);
-    on_any_depth!(i, |v| explain_ribbon(
-        &mut t,
-        v,
-        &along(f, 1.0),
-        Some(&mask)
-    ))
-    .map_or_else(Reading::refused, |b| tracked_ribbon(&b.result))
+    on_any_depth!(i, |v| explain_ribbon(&mut t, v, &along(f, 1.0), Some(mask)))
+        .map_or_else(Reading::refused, |b| tracked_ribbon(&b.result))
 }
 fn ribbon_cap(i: &Raster, f: &Frame) -> Reading {
     let x = RIBBON_ENDS.0 + 6.0;
     let walls = [-1.0, 1.0].map(|s| f.at(x, ribbon_line(x) + s * RIBBON_WIDTH / 2.0));
     let cfg = RibbonCapConfig {
-        saturation: f.contrast(10.0),
+        saturation: raw(f, 10.0),
         ..Default::default()
     };
     let mut c = RibbonCapper::new(cfg).expect("valid");
@@ -445,6 +447,171 @@ pub const TABLE: &[OnImage] = &[
 #[test]
 fn the_table_holds() {
     image_table(TABLE);
+}
+
+/// With its full scale stated, the same scene has the same edges in every depth, and a hot pixel
+/// far away moves no bit of them. At the default full scale a scene of 0 to 1 has none, and each
+/// result says why.
+#[test]
+fn a_threshold_follows_the_stated_full_scale_and_nothing_else() {
+    fn read<P: Pixel>(part: &Image<P>, ribbon: &Image<P>, full_scale: f32) -> [Vec<Point2f>; 5] {
+        let f = &STILL;
+        let gray = |levels| Contrast::GrayLevels { levels, full_scale };
+        let threshold = gray(5.0);
+        let cfg = MeasureConfig {
+            threshold,
+            ..Default::default()
+        };
+        let mut caliper = Caliper::rect(rect(f), cfg).expect("valid");
+        let (taught, pose) = model(f);
+        let mut model = MetrologyModel::new();
+        for o in taught.objects() {
+            let measure = MeasureConfig {
+                threshold,
+                ..MetrologyObject::new(o.shape).measure
+            };
+            model
+                .add(MetrologyObject { measure, ..*o })
+                .expect("an object that can be measured");
+        }
+        let selection = EdgeSelection::Coupled(EdgeCoupling {
+            absent_level: gray(4.0),
+            ..Default::default()
+        });
+        let mut edge = EdgeTracker::new(EdgeTrackConfig {
+            selection,
+            saturation: gray(10.0),
+            caliper: EdgeCaliper {
+                threshold,
+                ..Default::default()
+            },
+            ..EdgeTrackConfig::new(PolaritySelect::Any)
+        })
+        .expect("valid");
+        let d = RibbonConfig::default();
+        let mut coupled = RibbonTracker::new(RibbonConfig {
+            min_width: 8.0,
+            max_width: 22.0,
+            track: RibbonCaliper {
+                threshold,
+                ..d.track
+            },
+            measure: RibbonCaliper {
+                threshold,
+                ..d.measure
+            },
+            pairing: RibbonPairing::Coupled(RibbonCoupling {
+                absent_level: gray(4.0),
+                ..Default::default()
+            }),
+            ends: Some(RibbonCapConfig {
+                saturation: gray(10.0),
+                ..Default::default()
+            }),
+            ..d
+        })
+        .expect("valid");
+        let stripe = coupled
+            .track(ribbon, &along(f, 1.0), None)
+            .expect("tracked");
+        let ends = stripe.ends.expect("measured");
+        let rims = [ends.start.cap, ends.end.cap].into_iter().flatten();
+        let wall = edge.track(ribbon, &along(f, 1.0 - RIBBON_WIDTH / 2.0), None);
+        [
+            caliper
+                .measure(part)
+                .expect("edges")
+                .iter()
+                .map(|e| e.p)
+                .collect(),
+            model
+                .apply(part, &pose)
+                .iter()
+                .flatten()
+                .flat_map(|r| &r.hits)
+                .map(|e| e.p)
+                .collect(),
+            wall.expect("tracked").curve.points().to_vec(),
+            stripe.centerline,
+            rims.flat_map(|c| c.rim).collect(),
+        ]
+    }
+    fn scene<P: Pixel>(gain: f32, hot: Option<P>) -> [Image<P>; 2] {
+        [&PART, &RIBBON].map(|s| {
+            let levels = s.render(&STILL, s.w, s.h);
+            let mut pixels: Vec<P> = levels
+                .data()
+                .iter()
+                .map(|v| P::from_f32_sat(v * gain))
+                .collect();
+            if let Some(hot) = hot {
+                pixels[0] = hot;
+            }
+            Image::from_vec(s.w, s.h, pixels).expect("valid image")
+        })
+    }
+    fn at<P: Pixel>(full_scale: f32, gain: f32, hot: P) -> [Vec<Point2f>; 5] {
+        let [clean, hot] = [None, Some(hot)].map(|hot| {
+            let [part, ribbon] = scene(gain, hot);
+            read(&part, &ribbon, full_scale)
+        });
+        assert_eq!(clean, hot, "a hot pixel, full scale {full_scale}");
+        clean
+    }
+    // The gains are whole numbers, so that rounding adds no noise of its own.
+    let base = at::<f32>(1.0, 1.0 / 255.0, 2.01);
+    assert!(base.iter().all(|points| points.len() > 1), "{base:?}");
+    for (name, got) in [
+        ("8 bit", at::<u8>(255.0, 1.0, 255)),
+        ("10 bit", at::<u16>(1023.0, 4.0, 1024)),
+        ("12 bit", at::<u16>(4095.0, 16.0, 65_535)),
+        ("16 bit", at::<u16>(65_535.0, 257.0, 65_535)),
+    ] {
+        for (k, (want, got)) in base.iter().zip(&got).enumerate() {
+            assert_eq!(want.len(), got.len(), "{name}, operator {k}");
+            let off = want
+                .iter()
+                .zip(got)
+                .map(|(a, b)| (a - b).norm())
+                .fold(0.0, f32::max);
+            assert!(off < 1e-3, "{name}, operator {k}: {off} px");
+        }
+    }
+
+    let [part, ribbon] = scene::<f32>(1.0 / 255.0, None);
+    let f = &STILL;
+    let mut caliper = Caliper::rect(rect(f), MeasureConfig::default()).expect("valid");
+    assert_eq!(caliper.measure(&part), Err(RejectReason::NoEdge));
+    let (mut model, pose) = model(f);
+    let missed = model.apply(&part, &pose);
+    let edge = EdgeTracker::new(EdgeTrackConfig::new(PolaritySelect::Any)).expect("valid");
+    let edge = { edge }
+        .track(&ribbon, &along(f, 1.0), None)
+        .expect("tracked");
+    let mut config = RibbonConfig::default();
+    config.track.profile.derivative = Derivative::Continuous;
+    config.measure.profile.derivative = Derivative::Continuous;
+    let stripe = RibbonTracker::new(config).expect("valid");
+    // Stations under the mask read nothing, and say nothing about the others.
+    let (w, h) = (ribbon.width(), ribbon.height());
+    let mask = Image::from_fn(w, h, |x, _| u8::from(x < w / 2));
+    let stripe = { stripe }
+        .track(&ribbon, &along(f, 1.0), Some(mask.as_view()))
+        .expect("tracked");
+    let why = [
+        caliper.below_threshold(),
+        edge.summary.below_threshold,
+        stripe.summary.below_threshold,
+    ];
+    let why = why.into_iter().chain((0..missed.len()).map(|i| {
+        assert!(missed[i].is_err());
+        model.below_threshold(i)
+    }));
+    for why in why {
+        let why = why.expect("a diagnosis");
+        assert!(why.range <= 1.0 && why.threshold == 5.0, "{why:?}");
+        assert!(why.to_string().contains("full_scale"));
+    }
 }
 
 /// A straight wall 2 px from its prior: a constant offset, which no stiffness holds back.
@@ -563,8 +730,8 @@ fn cap_with(change: impl Fn(&mut RibbonCapConfig)) -> Reading {
 #[rustfmt::skip]
 const SETTINGS: &[Setting] = &[
     //       setting                            run                                                                         NaN    +inf   −1
-    Setting("MeasureConfig::threshold",         |v| measured(MeasureConfig { threshold: v, ..Default::default() }),            [Exact, Exact, FLOOR]),
-    Setting("MeasureConfig::max_obliquity_deg", |v| measured(MeasureConfig { max_obliquity_deg: v, ..Default::default() }),    [Exact, FLOOR, Exact]),
+    Setting("MeasureConfig::threshold",         |v| measured(MeasureConfig { threshold: Contrast::Raw(v), ..Default::default() }),            [Exact, Exact, FLOOR]),
+    Setting("MeasureConfig::max_obliquity",     |v| measured(MeasureConfig { max_obliquity: v, ..Default::default() }),        [Exact, Exact, Exact]),
     Setting("ProfileConfig::sigma",             |v| profiled(ProfileConfig { sigma: v, ..Default::default() }),                [Exact, Exact, Exact]),
     Setting("ProfileConfig::step",              |v| profiled(ProfileConfig { step: v, ..Default::default() }),                 [Exact, Exact, Exact]),
     Setting("MeasureRect::center",              |v| at_rect(MeasureRect { center: Point2f::new(v, 40.0), ..rect(&STILL) }),    [Exact, Exact, Exact]),
@@ -577,7 +744,7 @@ const SETTINGS: &[Setting] = &[
     Setting("Locate::HalfContrast contrast",    |v| half(2.0, 4.5, 1e-3, v),                                                   [Exact, Exact, Exact]),
     Setting("EdgeTrackConfig::spacing",         |v| edge_with(|c| c.spacing = v),                                              [Exact, Exact, Exact]),
     Setting("EdgeTrackConfig::max_offset",      |v| edge_with(|c| c.max_offset = v),                                           [Exact, Exact, Exact]),
-    Setting("EdgeTrackConfig::saturation",      |v| edge_with(|c| c.saturation = v),                                           [Exact, Exact, Exact]),
+    Setting("EdgeTrackConfig::saturation",      |v| edge_with(|c| c.saturation = Contrast::Raw(v)),                                           [Exact, Exact, Exact]),
     Setting("EdgeTrackTuning::bending_px",      |v| edge_with(|c| c.tuning.bending_px = v),                                    [Exact, Exact, Exact]),
     Setting("EdgeTrackTuning::tension_px",      |v| edge_with(|c| c.tuning.tension_px = v),                                    [Exact, Exact, Exact]),
     Setting("EdgeTrackTuning::loss",            |v| edge_with(|c| c.tuning.loss = RobustLoss::Huber { k: v }),                 [Exact, Exact, Exact]),
@@ -588,7 +755,7 @@ const SETTINGS: &[Setting] = &[
     Setting("RibbonTuning::bending_px",         |v| ribbon_with(|c| c.tuning.bending_px = v),                                  [Exact, Exact, Exact]),
     Setting("RibbonTuning::damping",            |v| ribbon_with(|c| c.tuning.damping = v),                                     [Exact, Exact, Exact]),
     Setting("RibbonCapConfig::sigma",           |v| cap_with(|c| c.sigma = v),                                                 [Exact, Exact, Exact]),
-    Setting("RibbonCapConfig::saturation",      |v| cap_with(|c| c.saturation = v),                                            [Exact, Exact, Exact]),
+    Setting("RibbonCapConfig::saturation",      |v| cap_with(|c| c.saturation = Contrast::Raw(v)),                                            [Exact, Exact, Exact]),
     Setting("RibbonCapConfig::reach",           |v| cap_with(|c| c.reach = v),                                                 [Exact, Exact, Exact]),
 ];
 const FLOOR: Claim = No("a gate that every edge passes, or a window cut to the profile");

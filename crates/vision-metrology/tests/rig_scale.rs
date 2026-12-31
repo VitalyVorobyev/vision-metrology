@@ -12,6 +12,7 @@ use std::f64::consts::TAU;
 use std::ops::Range;
 
 use fixture::{Inc, Rng, increments, shifts, views, views_scaled};
+use vision_metrology::fit::FitStatus;
 use vision_metrology::metric::rig::{
     RigPoseConfig, RigPoseEstimator, RigPoseTuning, RigTrajectory, RigView, ViewShift,
 };
@@ -25,6 +26,7 @@ fn exact(value: f64) -> Measured {
     Measured {
         value,
         sigma: Some(0.0),
+        status: FitStatus::Converged,
     }
 }
 
@@ -127,6 +129,7 @@ fn a_height_error_shows_in_the_ratio_and_not_in_the_agreement() {
     let external = Measured {
         value: length(&incs, (0.0, 0.0)),
         sigma: Some(0.0005 * length(&incs, (0.0, 0.0))),
+        status: FitStatus::Converged,
     };
     let [good, bad] = [0.0, 4.0].map(|height| {
         let (views, shifts) = rig_at(nearer(height), 1.0, &incs, 0.05);
@@ -287,6 +290,7 @@ fn nothing_to_compare_is_none_and_a_bad_length_an_error() {
     let wide = Measured {
         value: 8.0,
         sigma: Some(0.8),
+        status: FitStatus::Converged,
     };
     let wide = t.scale_ratio(origin, wide).unwrap().unwrap();
     assert_eq!(wide.value, r.value);
@@ -294,6 +298,7 @@ fn nothing_to_compare_is_none_and_a_bad_length_an_error() {
     let unknown = Measured {
         value: 8.0,
         sigma: None,
+        status: FitStatus::Converged,
     };
     assert_eq!(t.scale_ratio(origin, unknown).unwrap().unwrap().sigma, None);
 
@@ -309,6 +314,7 @@ fn nothing_to_compare_is_none_and_a_bad_length_an_error() {
             Measured {
                 value: 8.0,
                 sigma: Some(bad),
+                status: FitStatus::Converged,
             },
         ] {
             let r = t.scale_ratio(origin, external);
@@ -324,10 +330,12 @@ fn nothing_to_compare_is_none_and_a_bad_length_an_error() {
         Measured {
             value: 1e-310,
             sigma: None,
+            status: FitStatus::Converged,
         },
         Measured {
             value: 1e-200,
             sigma: Some(1.0),
+            status: FitStatus::Converged,
         },
     ] {
         let r = t.scale_ratio(origin, tiny);

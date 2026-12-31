@@ -17,6 +17,7 @@ use super::coupling::RibbonCoupling;
 use super::pairing::sort_edges;
 use super::result::{RibbonHit, RibbonPathScore, RibbonReject, RibbonSide, RibbonWall};
 use super::run::{Outcome, Pose, Probe, retain_inside};
+use crate::measure::below::AllBelow;
 use crate::measure::caliper::Input;
 use crate::measure::placement::PlacedStrip;
 use crate::measure::strip::StripSpec;
@@ -63,6 +64,7 @@ pub(super) fn measure<P: Pixel, R: Probe>(
     cs: &mut CoupledScratch,
     st: &Stage<'_>,
     pass: Option<usize>,
+    below: &mut AllBelow,
 ) -> RibbonPathScore {
     let samples = st.spec.samples.get();
     cs.windows.clear();
@@ -77,6 +79,7 @@ pub(super) fn measure<P: Pixel, R: Probe>(
         let strip = st.spec.place(pose.point, pose.normal);
         cal.set_placed_strip(strip);
         let (measured, sn) = probe.measure(cal, img, edges);
+        below.add(cal);
         seen.push(sn);
         if i == 0 {
             let length = strip.geometry.length;

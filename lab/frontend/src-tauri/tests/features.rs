@@ -65,13 +65,11 @@ fn features_of_the_samples() {
     assert!(lsd.segment_count >= 4);
     assert_eq!(lsd.overlay.len(), lsd.segment_count);
 
-    for mode in ["otsu", "region_grow"] {
-        let blobs = json!({"image_id": shapes, "mode": mode, "min_area": 50});
-        let blobs = features_seg::features_segment(&lab.state, request(blobs)).expect(mode);
-        assert!(blobs.blob_count >= 4, "{mode}");
-        let png = features_seg::features_mask_image(&blobs.result_id).expect("mask");
-        assert!(png.starts_with(b"\x89PNG"), "{mode}");
-    }
+    let blobs = json!({"image_id": shapes, "mode": "otsu", "min_area": 50});
+    let blobs = features_seg::features_segment(&lab.state, request(blobs)).expect("blobs");
+    assert!(blobs.blob_count >= 4);
+    let png = features_seg::features_mask_image(&blobs.result_id).expect("mask");
+    assert!(png.starts_with(b"\x89PNG"));
 
     let laser = json!({"image_id": lab.sample("sample_laser_stripe.png"), "axis": "cols",
                        "sigma": 1.5, "min_score": 5.0});

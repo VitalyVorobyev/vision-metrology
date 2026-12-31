@@ -97,10 +97,10 @@ fn matched<P: CorrPixel>(
         Ok(t) => t,
     };
     let found = match k {
-        None => find(&template, scene, &CorrConfig::default()).map(|m| m.into_iter().collect()),
+        None => find(scene, &template, &CorrConfig::default()).map(|m| m.into_iter().collect()),
         Some(k) => find_topk(
-            &template,
             scene,
+            &template,
             k,
             &CorrConfig {
                 min_score: Some(0.5),
@@ -147,9 +147,9 @@ fn agreement(i: &Raster, f: &Frame) -> Reading {
     });
     let (a, mask) = (before(i, f), on.as_view());
     let got = match (&a.pixels, &i.pixels) {
-        (Pixels::U8(p), Pixels::U8(q)) => masked_zncc(a.view(p), i.view(q), Some(&mask), None),
-        (Pixels::U16(p), Pixels::U16(q)) => masked_zncc(a.view(p), i.view(q), Some(&mask), None),
-        (Pixels::F32(p), Pixels::F32(q)) => masked_zncc(a.view(p), i.view(q), Some(&mask), None),
+        (Pixels::U8(p), Pixels::U8(q)) => masked_zncc(a.view(p), i.view(q), Some(mask), None),
+        (Pixels::U16(p), Pixels::U16(q)) => masked_zncc(a.view(p), i.view(q), Some(mask), None),
+        (Pixels::F32(p), Pixels::F32(q)) => masked_zncc(a.view(p), i.view(q), Some(mask), None),
         _ => unreachable!("both have one type"),
     };
     match got {
@@ -241,8 +241,8 @@ fn floored(v: f32) -> Reading {
     let template =
         CorrTemplate::from_image(image.u8(), window(&STILL, 14.0), &cfg).expect("textured");
     find(
-        &template,
         image.u8(),
+        &template,
         &CorrConfig {
             min_score: Some(v),
             ..Default::default()

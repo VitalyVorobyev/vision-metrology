@@ -162,8 +162,8 @@ available, and it separates less.
 | `polarity` | light | The ribbon is darker than its background |
 | `min_width`, `max_width` | 30, 80 px | Always: set the range that the part allows, with some room |
 | `track.max_offset` | 15 px | The prior can be further off than this. A wider reach also reaches more wrong lines |
-| `track.threshold`, `measure.threshold` | 5 | Faint walls are missed (lower), or texture is taken for walls (raise). It is in the image's intensity units |
-| `measure.max_obliquity_deg` | 30° | The walls are [rough](#rough-or-faint-walls) |
+| `track.threshold`, `measure.threshold` | 5 grey levels | Faint walls are missed (lower), or texture is taken for walls (raise). It is a [`Contrast`](measure.md#measureconfig) |
+| `measure.max_obliquity` | 30°, in radians | The walls are [rough](#rough-or-faint-walls) |
 | `measure.max_offset` | 3 px | The ribbon wiggles more tightly than the curve follows, and stations are rejected with `Offset` |
 | `spacing` | 4 px | You need more or fewer stations. It does not change how stiff the curve is |
 | `clearance` | off | Another edge close beside the ribbon could bias a wall: reject the station if one is nearer than this |
@@ -173,19 +173,22 @@ available, and it separates less.
 
 `track` holds the wide search of the tracking, `measure` the strict one of the final stage.
 
-**In Python, `cfg.measure.threshold = 3` changes nothing,** and gives no error: `track`, `measure` and
+**In Python, `cfg.measure.sigma = 2` changes nothing,** and gives no error: `track`, `measure` and
 `tuning` are copies. Change the copy and assign it back:
-`m = cfg.measure; m.threshold = 3; cfg.measure = m`. A new `RibbonCaliper()` has the tracking defaults, also
+`m = cfg.measure; m.sigma = 2; cfg.measure = m`. A new `RibbonCaliper()` has the tracking defaults, also
 when you use it for `measure`.
 
-**Scale the intensity settings with the image.** They are both thresholds, `saturation` and
-`absent_level` of [`RibbonCoupling`], and `saturation` of [`RibbonCapConfig`]. For a `u16` image that
-holds 8-bit data shifted up, multiply them by 256.
+**The intensity settings are for an image of 0 to 255.** Both thresholds, `saturation` and
+`absent_level` of [`RibbonCoupling`], and `saturation` of [`RibbonCapConfig`] are
+`Contrast::GrayLevels`. For any other image state the full scale in each of them: 1023 for 10 bits,
+4095 for 12, 65535 for 16 and 1 for 0 to 1
+([how](measure.md#measureconfig)). When no station could have had an edge,
+`summary.below_threshold` says so, in Python `hint`.
 
 ### Rough or faint walls
 
 The final stage suits clean edges. On rough walls, such as those of a crack, it rejects many
-stations that the tracking found, as `NoPair` or `NoEdge`. Set `measure.max_obliquity_deg` to 180,
+stations that the tracking found, as `NoPair` or `NoEdge`. Set `measure.max_obliquity` to π,
 which switches that check off, and lower `measure.threshold`. Neither changes where the curve goes,
 only how many stations are measured
 ([on real cracks](evidence/ribbon.md#real-data-ribbon-tracking-on-damsegment-cracks)).
@@ -234,7 +237,7 @@ use vision_metrology::{Error, ImageView};
 
 fn masked(
     img: &ImageView<'_, u8>,
-    mask: &ImageView<'_, u8>,
+    mask: ImageView<'_, u8>,
     prior: &Curve,
 ) -> Result<TrackedRibbon, Error> {
     let mut cfg = RibbonConfig {
@@ -263,7 +266,7 @@ tracker = vm.RibbonTracker(vm.RibbonConfig(
     track=vm.RibbonCaliper(derivative="continuous"),
     # Not the defaults of RibbonCaliper, but those of the final stage:
     measure=vm.RibbonCaliper(derivative="continuous", max_offset=3, half_width=1, step=0.5,
-                           max_obliquity_deg=30),
+                           max_obliquity=np.radians(30)),
     pairing=vm.RibbonCoupling(),
     tuning=vm.RibbonTuning(passes=1),
 ))
@@ -343,8 +346,8 @@ for end in (ends.start, ends.end):
 ## From frame to frame
 
 The refined centreline is the next frame's prior: `Curve::open(ribbon.centerline.clone())` in Rust,
-`ribbon.centerline` in Python. When the part moves, move the prior with it. A `ShapeMatch::pose`, or
-any other `Similarity2f` or `Affine2f`, maps each point: `pose * p`.
+`ribbon.centerline` in Python. When the part moves, move the prior with it. A `ShapeMatch::reference_pose`, or
+any other `Similarity2f` or `Affine2f`, maps each point: `reference_pose * p`.
 
 `corr::displacement` measures a pure shift between two frames:
 

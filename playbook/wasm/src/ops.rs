@@ -1,7 +1,6 @@
 //! Pure-Rust recipe runners executed identically from WASM and native unit tests.
 
 use serde::{Deserialize, Serialize};
-use vision_metrology::contour::{ContourBuildConfig, build_graph_from_edgels};
 use vision_metrology::curve::Curve;
 use vision_metrology::fit::{
     FitConfig, RansacConfig, RobustLoss, fit_circle, fit_ellipse, fit_line,
@@ -10,8 +9,7 @@ use vision_metrology::measure::{
     RibbonConfig, RibbonCoupling, RibbonPairing, RibbonPolarity, RibbonTracker,
 };
 use vision_metrology::segment::{
-    AdaptiveThreshConfig, RegionGrowConfig, adaptive_threshold, blob_features, grow_regions,
-    label_components, otsu_threshold,
+    AdaptiveThreshConfig, adaptive_threshold, blob_features, label_components, otsu_threshold,
 };
 use vision_metrology::vm_primitives::edge::{Edge2DConfig, Edge2DDetector, Hysteresis};
 use vision_metrology::vm_primitives::filter::FilterWorkspace;
@@ -272,29 +270,6 @@ pub fn run_segment_blobs(
                 },
             )
             .map_err(|e| e.to_string())?;
-            (m, 0u8)
-        }
-        "edge_regions" => {
-            let mut det = Edge2DDetector::new();
-            let edgels = det
-                .detect(img.as_view(), &Edge2DConfig::default())
-                .map_err(|e| e.to_string())?;
-            let graph = build_graph_from_edgels(w, h, &edgels, &ContourBuildConfig::default());
-            let reg = grow_regions(
-                &graph,
-                &RegionGrowConfig {
-                    min_area: params.min_area.max(10),
-                    ..Default::default()
-                },
-            )
-            .map_err(|e| e.to_string())?;
-            let m_vec: Vec<u8> = reg
-                .labels()
-                .data()
-                .iter()
-                .map(|&v| if v > 0 { 255 } else { 0 })
-                .collect();
-            let m = Image::from_vec(w, h, m_vec).map_err(|e| format!("{e:?}"))?;
             (m, 0u8)
         }
         _ => {

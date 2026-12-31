@@ -68,11 +68,11 @@ impl ScaleEstimate {
 /// diagnostic, not a probability). `scene` is a `(H, W)` `uint8` array;
 /// `roi` is `(x, y, width, height)`. `None` when no part is found.
 #[pyfunction]
-#[pyo3(signature = (model, scene, roi, config=None))]
+#[pyo3(signature = (scene, model, roi, config=None))]
 pub fn estimate_scale_moments(
     py: Python<'_>,
-    model: &ShapeModel,
     scene: In2<'_, u8>,
+    model: &ShapeModel,
     roi: (f32, f32, f32, f32),
     config: Option<MomentScaleConfig>,
 ) -> PyResult<Option<ScaleEstimate>> {
@@ -80,7 +80,7 @@ pub fn estimate_scale_moments(
     let cfg = config.unwrap_or_default().to_native()?;
     let model = model.native();
     let est = py
-        .detach(|| native_estimate_scale_moments(model, img.as_view(), to_rect(roi), &cfg))
+        .detach(|| native_estimate_scale_moments(img.as_view(), model, to_rect(roi), &cfg))
         .map_err(value_error)?;
     Ok(est.map(ScaleEstimate::from))
 }
@@ -94,11 +94,11 @@ pub fn estimate_scale_moments(
 /// later) — raises :class:`ValueError` otherwise, same requirement as
 /// :meth:`ShapeModel.resample_at`.
 #[pyfunction]
-#[pyo3(signature = (model, scene, approx_center, config=None))]
+#[pyo3(signature = (scene, model, approx_center, config=None))]
 pub fn estimate_scale_logpolar(
     py: Python<'_>,
-    model: &ShapeModel,
     scene: In2<'_, u8>,
+    model: &ShapeModel,
     approx_center: (f32, f32),
     config: Option<LogPolarScaleConfig>,
 ) -> PyResult<Option<ScaleEstimate>> {
@@ -107,7 +107,7 @@ pub fn estimate_scale_logpolar(
     let model = model.native();
     let center = Point2f::new(approx_center.0, approx_center.1);
     let est = py
-        .detach(|| native_estimate_scale_logpolar(model, img.as_view(), center, &cfg))
+        .detach(|| native_estimate_scale_logpolar(img.as_view(), model, center, &cfg))
         .map_err(value_error)?;
     Ok(est.map(ScaleEstimate::from))
 }
@@ -118,11 +118,11 @@ pub fn estimate_scale_logpolar(
 /// `ShapeMatch`, empty (not an error) when there is nothing to estimate from or nothing scores
 /// above `config.search.min_score`.
 #[pyfunction]
-#[pyo3(signature = (model, scene, roi, config=None))]
+#[pyo3(signature = (scene, model, roi, config=None))]
 pub fn find_scale_invariant_roi<'py>(
     py: Python<'py>,
-    model: &ShapeModel,
     scene: In2<'py, u8>,
+    model: &ShapeModel,
     roi: (f32, f32, f32, f32),
     config: Option<ScaleInvariantConfig>,
 ) -> PyResult<Bound<'py, PyList>> {
@@ -131,7 +131,7 @@ pub fn find_scale_invariant_roi<'py>(
     let hint = ScaleHint::Roi(to_rect(roi));
     let model = model.native();
     let out = py
-        .detach(|| native_find_scale_invariant(model, img.as_view(), hint, &cfg))
+        .detach(|| native_find_scale_invariant(img.as_view(), model, hint, &cfg))
         .map_err(value_error)?;
     PyList::new(py, out.into_iter().map(ShapeMatch::from))
 }
@@ -139,11 +139,11 @@ pub fn find_scale_invariant_roi<'py>(
 /// Same as `find_scale_invariant_roi`, estimating scale via
 /// `estimate_scale_logpolar` around `center` instead of segmenting `roi`.
 #[pyfunction]
-#[pyo3(signature = (model, scene, center, config=None))]
+#[pyo3(signature = (scene, model, center, config=None))]
 pub fn find_scale_invariant_center<'py>(
     py: Python<'py>,
-    model: &ShapeModel,
     scene: In2<'py, u8>,
+    model: &ShapeModel,
     center: (f32, f32),
     config: Option<ScaleInvariantConfig>,
 ) -> PyResult<Bound<'py, PyList>> {
@@ -152,7 +152,7 @@ pub fn find_scale_invariant_center<'py>(
     let hint = ScaleHint::Center(Point2f::new(center.0, center.1));
     let model = model.native();
     let out = py
-        .detach(|| native_find_scale_invariant(model, img.as_view(), hint, &cfg))
+        .detach(|| native_find_scale_invariant(img.as_view(), model, hint, &cfg))
         .map_err(value_error)?;
     PyList::new(py, out.into_iter().map(ShapeMatch::from))
 }

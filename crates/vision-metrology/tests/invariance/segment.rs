@@ -1,8 +1,7 @@
 //! Thresholds, regions, their boundaries and features, iso-contours and watersheds.
 
-use vision_metrology::contour::{ContourBuildConfig, build_graph_from_edgels};
 use vision_metrology::segment::*;
-use vision_metrology::{Connectivity, Edge2DConfig, Edge2DDetector, Image};
+use vision_metrology::{Connectivity, Image};
 
 use crate::relations::*;
 use crate::scenes::{PART, REGIONS};
@@ -39,7 +38,6 @@ pub const TABLE: &[OnImage] = &[
     OnImage("segment::iso_contours",                  &PART,    1, iso,              [Ulps(1), VERTICES, Ulps(2), Exact, Exact, Exact,  Exact, Exact, HEIGHT]),
     OnImage("segment::iso_contours (extent)",         &PART,    1, iso_extent,       [Ulps(1), Px(0.4), Ulps(2), Exact, Exact, Exact,  Exact, Exact, HEIGHT]),
     OnImage("segment::watershed",                     &PART,    1, basins,           [Exact,  DRAWN, TIES,    Exact, Exact,  Exact,   Exact, NO_SEED, LABELLED]),
-    OnImage("segment::grow_regions",                  &PART,    3, grown,            [Exact,  DRAWN, THINNED, Exact, Exact,  Exact,   Exact, Exact, GAP]),
 ];
 const BRIDGE: Claim = No("f32::MAX is above every level, and may join two regions: see below");
 const FINITE: Claim =
@@ -51,10 +49,6 @@ const HEIGHT: Claim =
     No("f32::MAX is a height like any other; NaN and infinities are refused: see below");
 const CROWD: Claim = No("it weighs the background, and a larger image has more of it");
 const TIES: Claim = No("equal heights flood in scan order, and the ridge between them moves");
-const THINNED: Claim =
-    No("thinning peels the south-east side first, so a tie leaves another pixel");
-const GAP: Claim =
-    No("a bad pixel on an edge leaves a gap, as documented for the detector: see below");
 const NO_SEED: Claim = No("a seed outside the image is refused, as documented");
 const LABELLED: Claim = No("infinities flood last or first and NaN last of all, as documented");
 
@@ -248,13 +242,6 @@ fn basins(i: &Raster, f: &Frame) -> Reading {
         Reading::field(map.labels(), Unit::Plain)
     })
 }
-fn grown(i: &Raster, _: &Frame) -> Reading {
-    let edgels = on_any_depth!(i, |v| Edge2DDetector::new()
-        .detect(v, &Edge2DConfig::default())
-        .expect("a valid config"));
-    let graph = build_graph_from_edgels(i.w, i.h, &edgels, &ContourBuildConfig::default());
-    regions(grow_regions(&graph, &RegionGrowConfig::default()))
-}
 
 #[test]
 fn the_table_holds() {
@@ -271,22 +258,6 @@ fn a_pixel_at_the_level_is_background() {
             let want = if value > usize::from(level) { 255 } else { 0 };
             assert_eq!(m, want, "{value} at level {level}");
         }
-    }
-}
-
-/// A bad pixel away from the edges changes no region.
-#[test]
-fn regions_with_a_bad_pixel_elsewhere() {
-    let clean = PART.render(&STILL, PART.w, PART.h);
-    let regions = |image: &Image<f32>| {
-        let found = grown(&Raster::new(image, Depth::F32, 0), &STILL);
-        found.field.expect("a label image").values
-    };
-    let want = regions(&clean);
-    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-        let mut image = clean.clone();
-        image.data_mut()[5 * PART.w + 5] = bad;
-        assert_eq!(regions(&image), want, "{bad}");
     }
 }
 
@@ -378,7 +349,6 @@ const ALL: Claim = No("no pixel is that far under the mean, so all are foregroun
 const STRICTER: Claim = No("a negative offset raises the threshold, as documented");
 const EMPTY_BAND: Claim = No("no pixel is above infinity: an empty mask, as documented");
 const WIDER: Claim = No("every pixel is above -1, as documented");
-const NONE_LEFT: Claim = No("every pixel is that near to an edge, so no region is left");
 
 fn adaptive_offset(offset: f32) -> Reading {
     let cfg = AdaptiveThreshConfig { radius: 5, offset };
@@ -392,27 +362,11 @@ fn local(cfg: LocalContrastConfig) -> Reading {
         &cfg,
     ))
 }
-fn gap(max_gap: f32) -> Reading {
-    let image = PART.render(&STILL, PART.w, PART.h);
-    let edgels = Edge2DDetector::new()
-        .detect(&image, &Edge2DConfig::default())
-        .expect("a valid config");
-    let graph = build_graph_from_edgels(PART.w, PART.h, &edgels, &ContourBuildConfig::default());
-    regions(grow_regions(
-        &graph,
-        &RegionGrowConfig {
-            max_gap,
-            ..Default::default()
-        },
-    ))
-}
-
 #[rustfmt::skip]
 const SETTINGS: &[Setting] = &[
     //       setting                          run                                                                    NaN    +inf   −1
     Setting("iso_contours level",             |v| iso_contours(PART.render(&STILL, PART.w, PART.h), v).map_or_else(Reading::refused, |c| Reading::of(c.iter().map(|c| Feature::at(c.points[0])))), [Exact, Exact, Exact]),
     Setting("AdaptiveThreshConfig::offset",   adaptive_offset,                                                       [Exact, ALL, STRICTER]),
-    Setting("RegionGrowConfig::max_gap",      gap,                                                                   [Exact, NONE_LEFT, Exact]),
     Setting("threshold_band low",             |v| mask(threshold_band(PART.render(&STILL, PART.w, PART.h), v, f32::INFINITY)), [Exact, EMPTY_BAND, WIDER]),
     Setting("threshold_hysteresis low",       |v| mask(threshold_hysteresis(PART.render(&STILL, PART.w, PART.h), v, 90.0, Connectivity::C8)), [Exact, Exact, WIDER]),
     Setting("LocalContrastConfig::deviations", |v| local(LocalContrastConfig { deviations: v, ..Default::default() }), [Exact, Exact, Exact]),
