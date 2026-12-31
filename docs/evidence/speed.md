@@ -69,10 +69,8 @@ Other operators:
 | `fit_rigid` / `fit_similarity`, 1000 pairs, RANSAC (200 draws) and Tukey | 163 / 276 µs |
 | `warp::Map::apply`, affine, 640×480, bilinear | 624 µs |
 | `warp::Map::apply`, polar, 640×480, bilinear | 607 µs |
-| `corr::TranslationEstimator`, prepared two-mask 320×97, successful refinement and regions † | 1.00 ms |
-| `corr::TranslationEstimator`, prepared two-mask 1280×1024, successful refinement and regions † | 34.0 ms |
-| `corr::SimilarityEstimator`, prepared two-mask f32 320×97, native refinement and regions | 4.53 ms |
-| `corr::SimilarityEstimator`, prepared two-mask f32 1280×1024, nearby prediction | 182 ms |
+| `corr::TranslationEstimator`, prepared two-mask 320×97, successful refinement and regions, before its last change † | 1.00 ms |
+| `corr::TranslationEstimator`, prepared two-mask 1280×1024, successful refinement and regions, before its last change † | 34.0 ms |
 | `corr::find`, a 64×64 template in 640×480, upright / any rotation † | 4.3 / 69 ms |
 | `corr::displacement`, 320×97, quadratic / Lucas–Kanade † | 1.06 / 1.08 ms |
 | `fit_line`, 500 points, least squares / Tukey loss † | 1.25 / 5.7 µs |
@@ -135,13 +133,13 @@ levels. The translation has the texture and the mask of the table above.
 | `corr::find`, the same, any rotation | 69 ms |
 | `ShapeMatcher::find`, full 360° | 32 ms |
 | `LsdDetector`, full resolution (`downscale_levels: 0`) | 28 ms |
-| `corr::TranslationEstimator`, two masks | 124 ms |
+| `corr::TranslationEstimator`, two masks, before its last change | 124 ms |
 
 ```bash
 cargo bench -p vision-metrology --bench five_megapixels
 ```
 
-Two harder scenes of that size, timed beside other work: `watershed` of continuous noise takes 281 ms, and the translation with 1% of the
+Two harder scenes of that size, timed beside other work: `watershed` of continuous noise takes 281 ms, and, before its last change, the translation with 1% of the
 pixels masked at random 253 ms.
 
 ### Ribbon tracking

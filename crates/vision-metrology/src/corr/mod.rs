@@ -30,8 +30,7 @@
 //!
 //! [`TranslationEstimator`] registers the content of two frames under one mask each, for
 //! `u8`, `u16` and `f32`. It reports a typed status, photometry, covariance and regional
-//! consistency. The experimental `SimilarityEstimator` (feature `corr-experimental`) adds
-//! rotation and scale near a prediction.
+//! consistency.
 //!
 //! [`masked_zncc`] searches nothing. It says how well two images of one size agree as they lie.
 //!
@@ -61,8 +60,6 @@ mod displacement;
 mod fixtures;
 mod masked;
 mod plane;
-#[cfg(feature = "corr-experimental")]
-mod similarity;
 mod subpixel;
 mod template;
 mod translation;
@@ -74,8 +71,6 @@ pub use config::{
 };
 pub use displacement::{Displacement, DisplacementStatus, displacement};
 pub use masked::{MaskedZncc, masked_zncc};
-#[cfg(feature = "corr-experimental")]
-pub use similarity::{Similarity, SimilarityConfig, SimilarityEstimator};
 pub use template::{CorrMatch, CorrTemplate, find, find_topk};
 
 pub use translation::{

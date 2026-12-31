@@ -55,10 +55,6 @@ contour = []
 ## Cross-correlation matching (`CorrTemplate` / `find` / `find_topk`) and
 ## inter-frame subpixel `displacement`, over the `corrmatch` engine.
 corr = ["dep:corrmatch"]
-## Experimental: local masked similarity registration (`corr::SimilarityEstimator`,
-## `SimilarityConfig`, `Similarity`). Outside the semver promise until the evidence
-## supports promotion (backlog, Measurement). Implies `corr`.
-corr-experimental = ["corr"]
 ## Planar curve geometry: arc length, resampling, tangent frames, curvature,
 ## nearest-point queries and signed offsets. With `metric`, a pixel curve maps onto a
 ## calibrated plane.

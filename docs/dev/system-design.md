@@ -52,10 +52,9 @@ point by point, so derivatives and offsets are taken in millimetres. An offset r
 self-intersections and repairs none. `examples/inspect_canend.rs` runs the chain end to end on real
 frames; its reference numbers are in [`docs/performance.md`](../performance.md).
 
-`corr::TranslationEstimator` and `corr::SimilarityEstimator` register masked image content
-with explicit support, photometric residuals, uncertainty and motion-model diagnostics.
-They are reusable operators, not a sequence or inspection framework. Similarity uses the
-`Similarity2f` previous-to-current frame map; anchor orchestration stays in caller tooling.
+`corr::TranslationEstimator` registers masked image content with explicit support, photometric
+residuals, uncertainty and motion-model diagnostics. It is a reusable operator, not a sequence or
+inspection framework.
 Callers transport geometry between native images; image filtering, annotations and
 reference learning stay outside it.
 The specialized two-mask algorithm is the narrow native exception in ADR-0011.

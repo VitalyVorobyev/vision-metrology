@@ -9,11 +9,8 @@ how often the regional check alone rejects a motion its model represents exactly
 
 Motions:
 - `translation`: a true translation; `TranslationEstimator`.
-- `similarity`: a true small similarity about the image centre; `SimilarityEstimator`.
 - `rotation`: a translation plus `--magnitude` radians of rotation (default 0.01), which
   `TranslationEstimator` must reject.
-- `affine`: a similarity plus an anisotropic scale of +/-`--magnitude` (default 0.005),
-  which `SimilarityEstimator` must reject.
 
 `--no-check` disables the check's decision while still computing its statistics, so a
 threshold can be chosen from the recorded distribution.
@@ -29,10 +26,9 @@ from pathlib import Path
 
 import numpy as np
 import vision_metrology as vm
-from vision_metrology.experimental import SimilarityEstimator
 
 from manifest import DOG_SIGMAS, bandpass
-from settings import similarity_config, translation_config
+from settings import translation_config
 
 SHAPE = (97, 320)
 BAND = (38, 59)
@@ -66,10 +62,9 @@ class Texture:
         return out
 
 
-def linear_map(angle=0., log_scale=0., anisotropy=0.):
-    s = np.exp(log_scale)
-    c, n = np.cos(angle), np.sin(angle)
-    return s*np.array([[c, -n], [n, c]]) @ np.diag([1+anisotropy, 1-anisotropy])
+def rotation(angle):
+    c, s = np.cos(angle), np.sin(angle)
+    return np.array([[c, -s], [s, c]])
 
 
 def render(texture, linear, shift, rng, noise, mean, contrast, norm):
@@ -88,21 +83,8 @@ def motion(kind, rng, magnitude):
     shift = rng.uniform(-3, 3, 2)
     if kind == 'translation':
         return np.eye(2), shift, {}
-    if kind == 'rotation':
-        angle = magnitude*rng.choice([-1, 1])
-        return linear_map(angle), shift, {'angle': angle}
-    angle, log_scale = rng.uniform(-2e-3, 2e-3), rng.uniform(-1e-3, 1e-3)
-    anisotropy = magnitude*rng.choice([-1, 1]) if kind == 'affine' else 0.
-    return linear_map(angle, log_scale, anisotropy), shift, {
-        'angle': angle, 'log_scale': log_scale, 'anisotropy': anisotropy}
-
-
-def estimator(kind, check, max_chi2=None, bias_floor_px=None):
-    """Defaults, optionally overridden; `check=False` keeps the statistics without their
-    decision."""
-    if kind in ('translation', 'rotation'):
-        return vm.TranslationEstimator(translation_config(check, max_chi2, bias_floor_px))
-    return SimilarityEstimator(similarity_config(check, max_chi2, bias_floor_px))
+    angle = magnitude*rng.choice([-1, 1])
+    return rotation(angle), shift, {'angle': angle}
 
 
 def trial(kind, index, args, mask):
@@ -115,15 +97,14 @@ def trial(kind, index, args, mask):
     b = render(texture, linear, shift, rng, args.noise, args.mean, args.contrast, norm)
     if args.preprocess == 'dog':
         a, b = bandpass(a, mask > 0), bandpass(b, mask > 0)
-    result = estimator(kind, not args.no_check, args.max_chi2, args.bias_floor).estimate(a, b, previous_mask=mask, current_mask=mask)
+    config = translation_config(not args.no_check, args.max_chi2, args.bias_floor)
+    result = vm.TranslationEstimator(config).estimate(a, b, previous_mask=mask, current_mask=mask)
     row = {'trial': index, 'shift': shift.tolist(), 'status': result.status,
            'regions': result.regions, 'region_error': result.region_error} | extra
     if hasattr(result, 'region_chi2'):
         row['region_chi2'] = result.region_chi2
     if result.covariance is not None:
-        c = np.asarray(result.covariance, float)
-        variances = (c[0], c[2]) if c.ndim == 1 else (c[0, 0], c[1, 1])
-        row['sigma_px'] = float(np.sqrt(max(variances)))
+        row['sigma_px'] = float(np.sqrt(max(result.covariance[0], result.covariance[2])))
     return row
 
 
@@ -144,14 +125,14 @@ def summarize(rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--motion', choices=('translation', 'similarity', 'rotation', 'affine'),
+    parser.add_argument('--motion', choices=('translation', 'rotation'),
                         default='translation')
     parser.add_argument('--trials', type=int, default=200)
     parser.add_argument('--noise', type=float, default=1., help='read noise sigma, DN')
     parser.add_argument('--contrast', type=float, default=12., help='texture std, DN')
     parser.add_argument('--mean', type=float, default=40., help='mean level, DN')
-    parser.add_argument('--magnitude', type=float,
-                        help='rotation (rad) or anisotropic scale of the negative controls')
+    parser.add_argument('--magnitude', type=float, default=.01,
+                        help='rotation of the negative control, rad')
     parser.add_argument('--preprocess', choices=('dog', 'none'), default='dog')
     parser.add_argument('--no-check', action='store_true')
     parser.add_argument('--max-chi2', type=float, help='override the default RegionCheck')
@@ -160,8 +141,6 @@ def main():
     parser.add_argument('--jobs', type=int, default=1, help='worker processes')
     parser.add_argument('--out', type=Path, help='per-trial JSON report')
     args = parser.parse_args()
-    if args.magnitude is None:
-        args.magnitude = .01 if args.motion == 'rotation' else .005
     mask = np.ones(SHAPE, np.uint8)
     mask[BAND[0]:BAND[1]] = 0
     run = partial(trial, args.motion, args=args, mask=mask)
