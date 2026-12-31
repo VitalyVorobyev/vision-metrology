@@ -821,9 +821,9 @@ def array_parameters():
 
 def test_every_mask_may_be_boolean():
     """`image > 100` is a mask, with the result of the `uint8` mask that is set at the same pixels."""
-    masks = {(name, p.arg) for _, name, fn, _ in stubbed() for p in parameters(fn)
+    masks = {(name, p.arg) for name, fn, _ in stubbed() for p in parameters(fn)
              if p.annotation is not None and mentions(p.annotation, {"MaskIn"})}
-    named = {(name, p.arg) for _, name, fn, aliases in stubbed() for p in parameters(fn)
+    named = {(name, p.arg) for name, fn, aliases in stubbed() for p in parameters(fn)
              if "mask" in p.arg and p.annotation is not None and mentions(p.annotation, aliases)}
     assert named <= masks
     for name, (call, arrays, _) in CASES.items():
