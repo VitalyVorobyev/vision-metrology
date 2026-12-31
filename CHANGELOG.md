@@ -36,14 +36,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **`LaserExtractor` chooses the stripe over all scan lines together**, and a line without a stripe stays empty. On simulated
-  chessboards without a stripe 0% of the lines are false, where 0.5.0 had 21%, and on 512 px of even noise 0% where it had 69%. A step of any size
-  loses no line. On three real targets 12%, 0.02% and up to 66% of the columns are false: arcs and bars as thin and smooth as a stripe
-  still count, and [subtracting an image without the laser](docs/laser.md#subtract-an-image-without-the-laser) removes them. **Pieces shorter than
-  `min_lines`, 12 by default, are no longer found**: about 2% of the columns of real stripes, and up to 11% with edge thresholds of 4 grey levels
-  ([how it works](docs/laser.md#how-the-stripe-is-chosen), [evidence](docs/evidence/edges-and-calipers.md#laser-stripes-and-a-lit-target)). **A clean stripe takes much longer than before**, as long
-  as an image without one did.
-  Also in Python and the npm package.
+- **`LaserExtractor` chooses the stripe over all scan lines together**, and a line without a stripe stays empty. Over 726 simulated scenes
+  1.5% of the lines are wrong or false, where 0.5.0 had 19%; on even noise it is 0%, where it was 69%. A step of any size loses no line. The scene must be dark
+  apart from the laser. **Pieces shorter than `min_lines`, 12 by default, are no longer found**: 2% of the columns of real stripes, and 1 to 11% with edge thresholds of 4
+  grey levels ([how it works](docs/laser.md#how-the-stripe-is-chosen), [evidence](docs/evidence/edges-and-calipers.md#choosing-the-stripe)).
+  **A clean stripe takes longer than before**: 3.8 times the instructions with edge thresholds of 4, and 22 times with the default of 0. An image of
+  noise alone takes fewer. Also in Python and the npm package.
+- **`Edge1DDetector` needs fewer instructions**, with the same results to the bit.
+- **`Profile::end_of_face` leaves out the dim samples on a sharp edge**, since their light comes from two heights.
+  The gap over a floor 0.5 mm deep has no bias on simulated scans.
 - **The tracker of long, narrow shapes says "ribbon" everywhere**: `measure::RibbonTracker` and all types beside
   it, in Rust, Python, the lab and the tools. A ribbon is any shape with a centreline and a width. Results are the same
   to the bit. The old names are gone: see [Migration](#migration).

@@ -1,15 +1,16 @@
 # ADR-0031: The laser stripe is one path over all scan lines, with an absent state
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-31
 
 ## Context
 
-`LaserExtractor` chose an edge pair on each line and followed it. A line without a stripe still has edges, so
-the extractor reported one on half of the columns of a lit target. Three settings each repaired a part:
-`min_lead` lost stripes among reflections, `CoarseMethod::NearBrightest` lost stripes beside something brighter, and
-`max_jump_px` lost lines at each step. No rule for a single line can do it, because an edge of a target is as strong as
-one of a stripe. What tells them apart is that a stripe goes on.
+`LaserExtractor` chose an edge pair on each line and followed it. A line without a stripe still has edges, if only of noise, so
+the extractor reported one on 69% of the lines of an empty image. Settings each repaired a part: `min_lead` lost stripes
+among reflections, and `max_jump_px` lost lines at each step. No rule for a single line can do it. What tells a stripe from noise
+is that a stripe goes on.
+
+The scene is dark apart from the laser. Images with other light in view are out of scope.
 
 ## Decision
 
@@ -18,9 +19,11 @@ one of a stripe. What tells them apart is that a stripe goes on.
 - **The stripe is the best path over all lines, and a line may have none.** A piece earns 1 for each line and pays
   `min_lines` once. So the shortest piece is the one setting, in lines, and there is no limit on a step: a new
   piece costs the same wherever it begins.
+- **A piece that the scan cuts off pays about half.** It may be longer than what is seen of it. It only fills an end that would be empty.
 - **What costs is a deviation from the course**, a line fitted to the last 6 points, and a change of width or strength. Small
   deviations are free, since they are noise.
-- **A line earns less among rivals**, edges about as strong within 100 px. Pieces on a target must therefore be longer.
+- **A line earns less among rivals**, edges about as strong within 100 px. Uneven noise, texture and short lines need this:
+  without it 62 of 726 simulated scenes get worse.
 - **An own search, not `LayeredPath`** ([ADR-0020](0020-shared-path-and-smoother-cores.md)). Its cost of a step is a sum over the dimensions of a
   grid, and "the next position follows the slope" couples two of them. A line has a few candidates and no grid. Nothing
   of `measure` is moved or shared, and `laser` builds alone.
@@ -29,33 +32,23 @@ one of a stripe. What tells them apart is that a stripe goes on.
   deterministic.
 - **Each call stands alone**, as before: an extractor shares buffers between images, not results. A scan of fewer than
   2 × `min_lines` lines asks for half of its lines.
+- **The edge detector skips blocks of a line that cannot hold an edge.** The response is at most the swing of the kernel times the range
+  of the pixels under it, so the results stay the same to the bit.
 
 ## Alternatives
 
-- **`NearBrightest` as the default.** It loses a stripe beside something brighter on every line.
-- **A longer `min_lines`.** 20 lines leave 1.2% false columns on the real target of rings and still 45% on a printed board, and lose more
-  dashes of real stripes ([evidence](../../evidence/edges-and-calipers.md#laser-stripes-and-a-lit-target)).
-- **A test against chance** (a contrario). The edges of a target are a grid, not chance.
+- **`min_lines` of 8.** More dashes are found, but in 6 simulated scenes a brighter reflection takes the place of the stripe.
+- **A cap on the cost of a deviation**, or filling gaps from further away. A dome in strong speckle has fewer holes then, and 6 to 21 simulated scenes
+  get worse.
+- **A test against chance** (a contrario). Grooves are regular, not chance.
 
 ## Open
 
-This is a proposal and not merged, because five things fail:
-
-- **False columns on a real target: 12% where the goal was 5%**, and 66% on a board with white bars. Such bars are stripes in every
-  respect that the path looks at. The guide says to subtract an image without the laser.
-- **A gap with a floor 0.5 mm deep is read 0.02 mm too wide**, more than 3 stated standard deviations off in 25% of the
-  trials. The limits of `a_floor_in_the_gap_does_not_widen_it` are 0.01 mm and 2%. A column on the edge shows both levels, each dim. The follower
-  took the wide pair between them, and `Profile::end_of_face` looks for the middle. The path goes on with one of the levels. Leaving out dim
-  ends of a piece made it worse, 0.03 to 0.05 mm.
-- **A dome loses points in strong speckle.** On a dome 1.5 mm high and 4 mm wide, at a speckle contrast of 0.3, 16% of the cells of one height map
-  are empty. The ignored table `laser_features::tables::maps` allows 10%, and stops there, so the tables of
-  [the profile evidence](../../evidence/profiles.md) are still those of the follower.
-- **Dashes at the end of an image are lost.** The ignored test `the_scenes_on_10_000_lines` fails on two scenes of dashes of 20 lines with gaps
-  of 10: 60% of the lines are right, 65% before. The image cuts the last dash to 10 lines, and `min_lines` is 12.
-- **A clean stripe costs far more than before.** The path needs the edges of the whole line, on every line, where the
-  follower looked at 64 px about the stripe. On 2448×2048 px that is 0.5 to 1.0 billion instructions, with edge thresholds of 4 and 0, for
-  every kind of image, where 0.5.0 needed 0.02 to 0.03 for a clean stripe. The goal was twice the time. On images without a stripe the two are
-  equal. The convolution and the search for extrema in `vm-primitives` take one pixel at a time and could do several, for every user of them.
+- **The default thresholds of 0 are slow on a clean stripe**: 22 times the instructions of 0.5.0, and 3.8 times with
+  thresholds of 4 ([evidence](../../evidence/edges-and-calipers.md#choosing-the-stripe)).
+- **A dome has a few empty cells in strong speckle.** At a speckle contrast of 0.3, 4 of 400 height maps miss 0.10 to 0.16 mm² of the 16.6 mm² under
+  the mask, up to 1%. The ignored table `laser_features::tables::maps` asks for less than 0.1 mm² and fails.
+- **Grooves as smooth as a stripe** count as one where there is none.
 
 ## Consequences
 

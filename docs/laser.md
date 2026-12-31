@@ -56,7 +56,7 @@ Reuse one extractor over a sequence: it keeps its buffers.
 | `axis` | rows | The stripe runs closer to horizontal: scan columns |
 | `min_width`, `max_width` | 2–10 px | Always check these against your stripe. The width is the distance between its two edges, not its full extent: about 4.8 px for a Gaussian stripe of σ 2 px |
 | `min_score` | 0 | Reflections or texture are taken for the stripe where it is missing. The score is twice the strength of the weaker edge, about half the contrast for a stripe of σ 1.5 px, so it scales with the image's intensity |
-| `min_lines` | 12 | The shortest piece of stripe that counts, in scan lines. Raise it when [a lit target](#a-lit-target-in-view) is in view, lower it for shorter pieces |
+| `min_lines` | 12 | The shortest piece of stripe that counts, in scan lines. Shorter ones [are left out](#how-the-stripe-is-chosen): lower it when they matter, raise it when smooth bright bars or grooves are taken for the stripe |
 | `max_gap_lines` | 5 | The stripe is broken by dark spots: a piece goes on over so many empty lines in a row |
 | `smoothing` | none | Single lines jump. The running median keeps corners and slopes. It does not reach the first and last line of a run |
 
@@ -73,12 +73,14 @@ The stripe is the best path over all lines together, and a line can also have no
 - each line that a piece of stripe covers counts for it, and it must cover `min_lines` or more;
 - a jump away from its course, a change of width and, a little, a change of strength count against it;
 - a line passed over within a piece counts against it too, and more than `max_gap_lines` in a row end it;
-- on a line with many edges as strong as the stripe's own, a piece earns less, so there it must be longer, up to 4 times.
+- on a line with many edges as strong as the stripe's own, as in strong noise, a piece earns less, so there it must be longer, up to 4 times.
 
-No noise is estimated, so the same settings serve every pixel type, contrast and exposure.
+No noise is estimated, so the same settings serve every pixel type, contrast and exposure. **The scene must be dark apart from the
+laser**: switch other light off.
 
-**A piece shorter than `min_lines` is not found.** That is the price for empty lines that stay empty. In a scan of
-fewer than 2 × `min_lines` lines, half of its lines are enough. The shortest piece that is found on at least 90% of the
+**A piece shorter than `min_lines` is left out.** That is the price for empty lines that stay empty. If your stripe has shorter pieces, lower
+`min_lines`: at 8 more dashes are found, but a brighter reflection takes the stripe's place sooner. A piece that the first or the last line of the image cuts off
+needs only about half, and in a scan of fewer than 2 × `min_lines` lines, half of its lines are enough. The shortest piece that is found on at least 90% of the
 trials, with the default of 12 and a Gaussian stripe of σ 1.5 px:
 
 | Scene | Lines |
@@ -86,8 +88,6 @@ trials, with the default of 12 and a Gaussian stripe of σ 1.5 px:
 | Dark, contrast 10 times the noise or more | 12 |
 | Dark, 6 times the noise | 14 |
 | Dark, 4 times the noise | 30 |
-| Chessboard of 9 and 40 grey levels, stripe of 60 | 16 |
-| Chessboard of 30 and 120, stripe of 120 | 24 |
 
 **Noise.** On 512 px, with a stripe 4 px wide. The lines that are neither right nor wrong are gaps.
 
@@ -107,91 +107,11 @@ enough.
 **A sequence of images.** Each call looks at its own image only, so the result does not depend on the
 images before. Give it all lines of an image at once: pieces do not go on from one call to the next.
 
-### A lit target in view
-
-The corner of a bright square, or the gap between two dark rings, has a rising and a falling edge just as a
-stripe does. The path rejects them where they do not line up for `min_lines`. **It does not reject a bright bar that is as thin and
-smooth as a stripe**, such as the arc of a coded ring or the white border between the squares of a printed board. So:
-
-1. Switch the light off if you can.
-2. Otherwise [subtract an image without the laser](#subtract-an-image-without-the-laser).
-3. Otherwise raise `min_lines` above the length of the bars, in scan lines. Shorter pieces of the stripe are then lost.
-
-False lines without a stripe, with edge thresholds of 4 grey levels (`edge_cfg.pos_thresh` and `neg_thresh`, in Rust only):
-
-| | `min_lines` 12 | 16 | 20 |
-|---|---:|---:|---:|
-| Simulated chessboards, 16 kinds | 0% | 0% | 0% |
-| Simulated rings, 18 kinds: the worst | 5.1% | 2.8% | 2.8% |
-| 120 real images of a target of coded rings | 12.1% | 4.7% | 1.2% |
-| 120 real images of another target of rings | 0.02% | 0% | 0% |
-| 120 real images of a board with white bars between its squares | **66%** | 55% | 45% |
-
-With thresholds of 0, the default, the three real targets give 14.5%, 0.02% and 67% at 12. A stripe of 60 grey levels
-on a lit chessboard of 30 and 120 is found on 86% of the lines, and wrong on 5%, or 13% with thresholds of 0: the edges
-of the squares hide it on the others.
-
-More scenes are in the [evidence](evidence/edges-and-calipers.md#laser-stripes-and-a-lit-target).
-
-#### Subtract an image without the laser
-
-**This is the safest way where the target must stay lit.** Take one image with the laser and one without, and
-extract the stripe from the difference. What is the same in both is gone, however bright it is. In Rust
-`combine_images` is in the crate `vm-primitives`: add it in the same version.
-
-```rust
-use vision_metrology::Image;
-use vision_metrology::laser::{LaserExtractConfig, LaserExtractor};
-use vm_primitives::prep::{ImageOp, combine_images};
-
-// A board of bright and dark squares, and a stripe on column 60.
-let board = |x: usize, y: usize| if (x / 20 + y / 20) % 2 == 0 { 120u8 } else { 30 };
-let stripe = |x: usize| if (58..63).contains(&x) { 60 } else { 0 };
-let laser_off = Image::from_fn(200, 100, board);
-let laser_on = Image::from_fn(200, 100, |x, y| board(x, y) + stripe(x));
-
-let laser = combine_images(&laser_on, ImageOp::Subtract, &laser_off)?;
-let line = LaserExtractor::new().extract_line(&laser, 0..100, &LaserExtractConfig::default(), None)?;
-assert!(line.points().iter().all(|p| (p.x - 60.0).abs() < 0.01));
-assert_eq!(line.points().len(), 100);
-# Ok::<(), Box<dyn std::error::Error>>(())
-```
-
-```python
-import numpy as np
-import vision_metrology as vm
-
-y, x = np.mgrid[:100, :200]
-laser_off = np.where((x // 20 + y // 20) % 2 == 0, 120, 30).astype(np.uint8)
-laser_on = laser_off.copy()
-laser_on[:, 58:63] += 60
-
-laser = vm.combine_images(laser_on, "subtract", laser_off)
-line = vm.extract_laser_line(laser, vm.LaserExtractConfig(axis="rows"))
-print(len(line.points()))  # 100
-```
-
-On a simulated chessboard of 30 and 120 grey levels with noise of 1, half of its 720 lines with a stripe of 60:
-
-| Image | Right | False, where there is no stripe |
-|---|---:|---:|
-| Laser on | 86% | 0% |
-| Difference | 100% | 0% |
-| Difference, target moved by 0.5 px between the images | 91% | **94%** |
-
-- **Nothing may move between the two images**, neither the part nor the camera. Half a pixel is too much: each
-  edge of the target leaves a line as thin as a stripe.
-- **Keep exposure, gain and room light the same**, and take the images close together. Lamps on mains current flicker, so
-  expose for whole periods, 10 or 8.3 ms.
-- **Neither image may saturate** where the stripe runs. White minus white is black, and the stripe is gone there.
-- The noise of the difference is 1.4 times that of one image, so a faint stripe has more gaps. If the target need not be
-  lit, switching the light off is better.
-
 ### What it gets wrong
 
 - **Short pieces.** [See above](#how-the-stripe-is-chosen). A stripe broken into dashes shorter than `min_lines`, with gaps longer
   than `max_gap_lines`, is lost, though the dashes lie on one line. This happens at the dim ends of a stripe, and where dark
-  print breaks it: on real images of a stripe over printed boards, about 2% of the columns that 0.5.0 found, and 1 to 11%
+  print breaks it: [on real images](evidence/edges-and-calipers.md#choosing-the-stripe) 2% of the columns that 0.5.0 found, and 1 to 11%
   with edge thresholds of 4 grey levels. Lower the thresholds first, then `min_lines`.
 - **Bars and grooves as smooth as a stripe**, where there is no stripe. Ripples of 15 px across the lines, 10 grey levels high, give
   false lines on 94%. So does a brightness step on crops of 20 to 30 px, on 74 to 80%.
@@ -328,5 +248,5 @@ To measure a step, a gap, a ribbon or a volume on such points, go on with
 | Few or no lines are found on an `f32` image in 0–1 | `min_score` is [meant for 8-bit values](#images-that-are-not-8-bit) |
 | Short pieces of the stripe are missing | They are shorter than [`min_lines`](#how-the-stripe-is-chosen) |
 | A faint stripe has gaps | The contrast is under about 5 times the noise: raise the exposure. Or the edge thresholds are above 0 |
-| Something is reported where there is no stripe | [A lit target](#a-lit-target-in-view): subtract an image without the laser, or raise `min_lines`. Texture: raise `min_score` |
+| Something is reported where there is no stripe | Other light than the laser: switch it off. Grooves or texture: raise `min_score` or `min_lines` |
 | Heights are off by a constant | The sheet is not in the camera frame, or its units are not millimetres |

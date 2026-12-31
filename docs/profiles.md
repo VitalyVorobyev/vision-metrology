@@ -161,7 +161,7 @@ then**. At a scatter of 0.01 mm and a `width` of 1 mm, one of 8 ribs of 0.1 mm d
 
 - **A sharp edge:** `end_of_face` finds where the stripe falls to half of its brightness. In a gap
   with a floor both stripes are seen, and it is where the profile crosses the middle between the
-  face and the floor. A gap is right to within 0.01 mm on average at 0.05 mm per pixel, with a floor
+  face and the floor. Dim samples on the edge do not count. A gap is right to within 0.01 mm on average at 0.05 mm per pixel, with a floor
   and without. `drop` ends the face at a slope, such as a chamfer.
 - **A rounded edge:** fit the circle and give `SheetEdge::Round`. The gap then begins at the
   outermost point of the circle, as on a drawing. The laser hardly lights that point. A radius of 1
@@ -270,6 +270,6 @@ so `sigma` is too.
 - **Look at several profiles.** A stain or a reflection moves along the part, a real gap does not.
 - **Set a robust loss**, and read the reason when a piece has none.
 - **Do not saturate** the stripe at an edge that you measure.
-- Keep speckle low. At a contrast of 0.3 the scatter of a step is three times that at 0.1, and 4 to
-  6 % of the gaps between sharp edges are above 3 `sigma`, by up to 0.3 mm
+- Keep speckle low. At a contrast of 0.3 the scatter of a step is three times that at 0.1, and 6 %
+  of the gaps between sharp edges are above 3 `sigma`, or 12 % with a floor in the gap, by up to 0.3 mm
   ([evidence](evidence/profiles.md#wrong-and-sure-of-it)).

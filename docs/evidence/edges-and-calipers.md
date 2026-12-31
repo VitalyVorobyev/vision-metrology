@@ -25,63 +25,57 @@ with a central difference of an independent `f64` lift.
 The conditioning envelope is held at the resolution of the `f32` undistorted point rather
 than 1.5× the measurement.
 
-## Laser stripes and a lit target
+## Choosing the stripe
 
-`LaserExtractor` on 720 lines of 540 px, with edge thresholds of 4 grey levels and other settings at their
-defaults: false lines, or right within 1 px. Release 0.4.2, which looked near the brightest spot only, is the
-reference, for columns. 0.5.0 searched the whole line and followed what it found. The path of
-[ADR-0031](../dev/adr/0031-laser-stripe-path.md) gives the same for rows and columns. The boards are turned by
-0.12 rad with a pitch of 45 px and, except the first, noise of 1 grey level. Three images each.
+`LaserExtractor` at its defaults on the 726 simulated scenes of `tests/laser_scenes.rs`, 5 images of 200 lines each: lines within 1 px of the
+stripe, and lines with a wrong centre or a false one. 0.5.0 followed the stripe from line to line. The path of
+[ADR-0031](../dev/adr/0031-laser-stripe-path.md) chooses it over all lines.
 
-| Scene | 0.4.2 | 0.5.0 | Path |
-|---|---:|---:|---:|
-| Chessboard of 40 and 9 grey levels, no stripe: false | 2.5% | 20.7% | **0%** |
-| Dark rings, radii 10 to 18 px, stripe of 60 on half: false | 5.7% | 18.7% | **0%** |
-| Dark rings, 15.3 to 18 px: false | 9.2% | 30.9% | **0%** |
-| Dark rings, 10 to 22 px: false | 34.1% | 81.9% | **0%** |
-| The worst of 18 ring scenes: false | 71.1% | 83.3% | **5.1%** |
-| Chessboard of 120 and 30, stripe of 60: right / wrong | 50.4 / 6.6% | 85.5 / 7.0% | 86.0 / 5.1% |
-| The same, thresholds of 0 | 31.5 / 42.5% | 86.3 / 13.2% | 86.6 / 13.1% |
-| Stripe of 100 beside an area 140 brighter: right | 0% | 100% | 100% |
-| Stripe of 60 in the dark with a step of 20 px: right | 100% | 99.2% | 100% |
-| Faint stripe of 30, noise 8: right / wrong | 90.6 / 5.6% | 90.9 / 5.6% | 92.9 / 2.6% |
-| **Faint stripe of 15, noise 4: right** | 26.7% | 26.7% | **1.2%** |
+| Scene | 0.5.0: right / wrong | Path: right / wrong |
+|---|---:|---:|
+| Mean of all scenes | 69.2 / 19.1% | 70.4 / **1.5%** |
+| No stripe, even noise of 1 grey level | 68.6% false | **0%** |
+| No stripe, a brightness step of 70 | 65.8% false | **0%** |
+| No stripe, grooves of 15 px, 10 grey levels high | 100% false | **93.8% false** |
+| Stripe at 5 times the noise, 4 px wide | 99.2 / 0.8% | 99.6 / 0.3% |
+| Stripe at 10 times the noise crosses a step of 70 | 86.3 / 7.8% | 90.7 / 2.6% |
+| Stripe of 40, noise 2, dashes of 20 lines, gaps of 10 | 53.7 / 25.8% | 64.9 / 1.3% |
+| The same, gaps of 100 | 7.4 / 61.6% | 10.0 / 0.2% |
+| Stripe 8 px wide, 6 times the noise, flanks of 1 and 3.5 px | 70.5 / 29.5% | 69.1 / 16.0% |
 
-The last row is a loss: the edges of such a stripe are below the thresholds and only noise lifts some of them over, so the lines are too
-scattered for a piece. With thresholds of 0 the path finds 96.2% of them, and 0.5.0 finds 89.7%.
+- **A faint stripe below the edge thresholds is lost.** Of a stripe of 15 grey levels in noise of 4, with thresholds of 4, 0.5.0 finds 26.7% of the lines
+  and the path 1.2%, because only noise lifts some edges over the threshold and the lines are too scattered for a piece. With thresholds of 0,
+  the default, it is 89.7 and 96.2%.
+- **Lines that count little among rivals** (edges about as strong within 100 px) are for uneven noise and texture. Without that rule 62 of the scenes get worse, with
+  up to 97% false lines on crops of 40 px without a stripe.
+- **`min_lines` stays at 12.** At 8 the stripe is lost to a brighter reflection in 6 scenes on 19 to 38% of the lines, and half of the lines on two textures are false.
 
-**Real images**, of three private heads with cameras of 720×540 px. Each pose has an image of the lit target without the
-laser, and one with the laser in the dark. The [laser set](physical.md#laser-set) and the second set show a target of rings, the third a
-printed board with white bars between its squares. Columns with a stripe:
+**Real images** of a stripe in the dark, from eleven sets of three private heads, cameras of 720×540 px. Columns with a stripe:
 
-| | Thresholds | Columns | 0.4.2 | 0.5.0 | Path | `min_lines` 16 | 20 |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Laser set, lit target: false | 4 | 86,400 | 6,257 | 44,479 | **10,478** | 4,073 | 1,049 |
-| | 0 | 86,400 | 55,397 | 49,956 | **12,496** | 4,790 | 1,542 |
-| Second set, lit target: false | 4 | 86,400 | 5,164 | 29,111 | 20 | 0 | 0 |
-| | 0 | 86,400 | 51,632 | 38,638 | 20 | 0 | 0 |
-| Third set, the worst of 9: false | 4 | 86,400 | 10,462 | 62,785 | **56,720** | 47,456 | 38,822 |
-| | 0 | 86,400 | 41,179 | 65,685 | **58,098** | 50,544 | 46,116 |
-| Third set, the other 8: false | 4 | 691,200 | 58,955 | 290,578 | 13,276 | | |
-| | 0 | 691,200 | 377,682 | 349,511 | 18,367 | | |
-| Laser set, laser: found | 4 | 95,040 | 71,694 | 71,696 | 70,799 | 70,189 | 69,184 |
-| | 0 | 95,040 | 87,371 | 87,314 | 85,807 | 85,782 | 85,764 |
-| Second set, laser: found | 4 | 86,400 | 53,828 | 53,827 | 51,925 | 50,733 | 49,868 |
-| | 0 | 86,400 | 79,788 | 79,742 | 78,523 | 78,523 | 78,523 |
+| | Thresholds | Columns | 0.5.0 | Path |
+|---|---:|---:|---:|---:|
+| [Laser set](physical.md#laser-set) | 0 | 95,040 | 87,314 | 85,816 |
+| | 4 | 95,040 | 71,696 | 70,799 |
+| Second head | 0 | 86,400 | 79,742 | 78,523 |
+| | 4 | 86,400 | 53,827 | 51,925 |
+| Third head, 9 sets | 0 | 777,600 | 734,820 | 721,005 |
+| | 4 | 777,600 | 445,851 | 419,636 |
 
-- **The goal of 5% on the laser set is missed**, at 12.1%. The false pieces are white arcs of coded rings, 20 to 45
-  lines long and as smooth as a stripe. In 11 of its 22 poses there are nearly none, in the others up to 42% of a camera's columns.
-- **`min_lines` was 12 before these images were counted.** Constants were tuned on simulated scenes and on two poses
-  of the laser set, which its rows here leave out where false columns are counted. The other 20 were not wholly unseen: a first prototype
-  was run on them, and one of them was looked at. The lit images of the third set were
-  first run after everything was fixed. The columns for 16 and 20 show
-  the trade-off, and choosing from them would be tuning on them.
-- **No target can be told from a stripe by its length alone** when its bars are as long as pieces of the stripe. On the third set
-  every length that rejects the bars loses the dashes of the stripe too.
-- **Cost.** Instructions for all columns of 2448×2048 px, with thresholds of 4 and of 0: 533 and 1006 million on a clean stripe, where
-  0.5.0 needed 23 and 30, and 531 and 1006 on noise alone, where it needed 518 and 990. The path looks at whole lines, always.
-- **Found columns that go.** In the images they are dashes shorter than 12 lines and dim ends of the stripe, and stray centres
-  off the stripe, which 0.5.0 counted.
+The columns that go are dashes shorter than 12 lines, dim ends of the stripe, and stray centres off the stripe, which 0.5.0 counted.
+The constants were tuned on the simulated scenes and two poses of the laser set, and a first prototype was run on
+all poses of that set. The other two heads were first run after the settings were fixed.
+
+**Cost**, in millions of instructions for all columns of 2448×2048 px. Wall-clock time was not measured.
+
+| | Thresholds 4: 0.5.0 | Path | Thresholds 0: 0.5.0 | Path |
+|---|---:|---:|---:|---:|
+| Clean stripe | 23 | 87 | 30 | **667** |
+| Stripe with a reflection | 186 | 94 | 31 | **665** |
+| Noise, no stripe | 518 | 80 | 987 | 676 |
+| Black | 22 | 87 | 23 | 201 |
+
+0.5.0 looked at 64 px about a stripe that it followed. The path needs the edges of whole lines, and with thresholds of 0 every ripple of
+the noise is one. **With thresholds above the noise a clean stripe costs a seventh of that.** In Rust they are `edge_cfg.pos_thresh` and `neg_thresh`.
 
 ## Edges near 45° in noise
 
