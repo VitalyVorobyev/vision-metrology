@@ -62,15 +62,15 @@ pub struct ScaleInvariantConfig {
 /// nothing scores above `cfg.search.min_score` in the verify stage — same
 /// "not found is a result" convention as [`ShapeMatcher::find`] itself.
 pub fn find_scale_invariant(
-    model: &ShapeModel,
     scene: impl AsImageView<Pixel = u8>,
+    model: &ShapeModel,
     hint: ScaleHint,
     cfg: &ScaleInvariantConfig,
 ) -> Result<Vec<ShapeMatch>, Error> {
     let scene = scene.as_view();
     let est = match hint {
-        ScaleHint::Roi(roi) => estimate_scale_moments(model, scene, roi, &cfg.moments)?,
-        ScaleHint::Center(c) => estimate_scale_logpolar(model, scene, c, &cfg.logpolar)?,
+        ScaleHint::Roi(roi) => estimate_scale_moments(scene, model, roi, &cfg.moments)?,
+        ScaleHint::Center(c) => estimate_scale_logpolar(scene, model, c, &cfg.logpolar)?,
     };
     let Some(est) = est else {
         return Ok(Vec::new());
@@ -120,7 +120,7 @@ mod tests {
                     ScaleHint::Roi(whole(&scene)),
                 ];
                 for hint in hints {
-                    let matches = find_scale_invariant(&model, &scene, hint, &cfg)
+                    let matches = find_scale_invariant(&scene, &model, hint, &cfg)
                         .expect("estimate-then-verify succeeds");
                     let got = matches.first().expect("found the disc").scale();
                     assert!((got / scale - 1.0).abs() < 0.01, "{r} px, {scale}: {got}");

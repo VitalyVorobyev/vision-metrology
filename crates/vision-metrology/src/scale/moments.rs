@@ -74,8 +74,8 @@ impl Default for MomentScaleConfig {
 /// - [`Error::Degenerate`] when the model's own points collapse to a single
 ///   position (zero spatial extent — nothing to compare against).
 pub fn estimate_scale_moments(
-    model: &ShapeModel,
     scene: impl AsImageView<Pixel = u8>,
+    model: &ShapeModel,
     roi: Rect2f,
     cfg: &MomentScaleConfig,
 ) -> Result<Option<ScaleEstimate>, Error> {
@@ -171,7 +171,7 @@ mod tests {
                 polarity,
                 min_area: 1,
             };
-            estimate_scale_moments(&model, scene, whole(scene), &cfg).expect("a valid config")
+            estimate_scale_moments(scene, &model, whole(scene), &cfg).expect("a valid config")
         };
         let bright = |scene: &Image<u8>| estimate(scene, BlobPolarity::BrightOnDark);
 

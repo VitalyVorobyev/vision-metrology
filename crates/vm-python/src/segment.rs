@@ -12,7 +12,6 @@ use vision_metrology::segment::{
 };
 use vm_primitives::{Connectivity, Error, Image};
 
-use crate::contour_py::ContourGraph;
 use crate::convert::{In2, any_image_from_numpy, image_from_numpy, image_to_numpy, with_any_image};
 use crate::types::ComponentStats;
 

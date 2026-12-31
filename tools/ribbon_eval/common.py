@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import pathlib
 import sys
 import zlib
@@ -163,7 +164,7 @@ def add_tracker_args(parser: argparse.ArgumentParser) -> argparse.ArgumentParser
         "--obliquity",
         type=float,
         default=180.0,
-        help="the final stage's max_obliquity_deg (default 180: off; the library's is 30)",
+        help="the final stage's max_obliquity in degrees (default 180: off; the library's is 30)",
     )
     return parser
 
@@ -179,7 +180,7 @@ def ribbon_config(polarity: str, min_width: float, max_width: float, args: argpa
         stage.threshold = args.threshold
         stage.sigma = args.sigma
     track.max_offset = args.reach
-    measure.max_obliquity_deg = args.obliquity
+    measure.max_obliquity = math.radians(args.obliquity)
     return vm.RibbonConfig(
         polarity=polarity,
         min_width=float(min_width),

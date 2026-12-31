@@ -44,8 +44,8 @@ pub struct RibbonCaliper {
     pub threshold: f32,
     /// How each edge is located; `Locate.midpoint_crossing` is rejected.
     pub locate: Locate,
-    /// Maximum angle, in degrees, between the strip and the image gradient at an edge.
-    pub max_obliquity_deg: f32,
+    /// Maximum angle, in radians, between the strip and the image gradient at an edge.
+    pub max_obliquity: f32,
     /// Gaussian sigma of the profile smoothing, in px.
     pub sigma: f32,
     /// Profile sampling step along the strip, in px.
@@ -66,7 +66,7 @@ impl RibbonCaliper {
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (
-        max_offset=None, half_width=None, threshold=None, locate=None, max_obliquity_deg=None,
+        max_offset=None, half_width=None, threshold=None, locate=None, max_obliquity=None,
         sigma=None, step=None, border_mode=None, border_constant=None, derivative=None,
         kernel_radius_px=None, off_image=None
     ))]
@@ -75,7 +75,7 @@ impl RibbonCaliper {
         half_width: Option<f32>,
         threshold: Option<f32>,
         locate: Option<Locate>,
-        max_obliquity_deg: Option<f32>,
+        max_obliquity: Option<f32>,
         sigma: Option<f32>,
         step: Option<f32>,
         border_mode: Option<String>,
@@ -99,7 +99,7 @@ impl RibbonCaliper {
             half_width: half_width.unwrap_or(d.half_width),
             threshold: threshold.unwrap_or(d.threshold),
             locate: locate.unwrap_or(d.locate),
-            max_obliquity_deg: max_obliquity_deg.unwrap_or(d.max_obliquity_deg),
+            max_obliquity: max_obliquity.unwrap_or(d.max_obliquity),
             sigma: sigma.unwrap_or(d.sigma),
             step: step.unwrap_or(d.step),
             border_mode: border_mode.unwrap_or(d.border_mode),
@@ -122,7 +122,7 @@ impl RibbonCaliper {
             select: "all".into(),
             sequence: Vec::new(),
             step: self.step,
-            max_obliquity_deg: self.max_obliquity_deg,
+            max_obliquity: self.max_obliquity,
             border_mode: self.border_mode.clone(),
             border_constant: self.border_constant,
             derivative: self.derivative.clone(),
@@ -142,7 +142,7 @@ class_repr!(RibbonCaliper(
     half_width,
     threshold,
     locate,
-    max_obliquity_deg,
+    max_obliquity,
     sigma,
     step,
     border_mode,
@@ -167,7 +167,7 @@ impl RibbonCaliper {
             half_width: c.half_width,
             threshold: c.threshold,
             locate: Locate::from_native(c.locate),
-            max_obliquity_deg: c.max_obliquity_deg,
+            max_obliquity: c.max_obliquity,
             sigma: c.profile.sigma,
             step: c.profile.step,
             border_mode: border_mode.into(),
@@ -184,7 +184,7 @@ impl RibbonCaliper {
             half_width: self.half_width,
             threshold: self.threshold,
             locate: self.locate.to_native()?,
-            max_obliquity_deg: self.max_obliquity_deg,
+            max_obliquity: self.max_obliquity,
             profile: Profile {
                 sigma: self.sigma,
                 step: self.step,

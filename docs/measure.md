@@ -351,12 +351,12 @@ The fields, with their defaults, are in rustdoc.
   that overhangs the image, sampling the outside with `profile.border`;
   `OffImage::Reject` rejects it with `RejectReason::OffImage` before looking for
   edges.
-- **`max_obliquity_deg`** — the obliquity gate. A caliper that crosses an edge
+- **`max_obliquity`** — the obliquity gate. A caliper that crosses an edge
   at a glancing angle reports a position along its own scan axis rather than
   the edge's true normal, and the two differ by `1/cos θ`; at a corner there
   is no meaningful crossing at all. Comparing the local image gradient
   against the scan direction and rejecting beyond this angle is what keeps a
-  bad caliper *out* of a fit rather than merely down-weighted. `180.0`
+  bad caliper *out* of a fit rather than merely down-weighted. In radians; `π`
   disables the check.
 
 ## `RejectReason`
@@ -371,7 +371,7 @@ short":
 | `ProfileTooShort` | fewer than 3 profile samples — the scan is too short for the `step` (a `half_len` close to 0) |
 | `NoEdge` | no response reached `threshold` anywhere in the window |
 | `WrongPolarity` | edges were found, but none had the polarity `MeasureConfig::polarity` (or the first entry of an `EdgeSequence`) asked for |
-| `TooOblique` | the best edge crossed at more than `max_obliquity_deg` from the scan direction |
+| `TooOblique` | the best edge crossed at more than `max_obliquity` from the scan direction |
 | `OffImage` | the caliper reached outside the image: always with `OffImage::Reject`, and with `Fill` when the partly filled profile held no edge (in place of `NoEdge`, `LowContrast` or `NoCrossing`) |
 | `IncompleteSequence` | `StrongestInOrder` found its first edge but no edge of the next polarity after it, or `HalfContrast` moved edges out of order |
 | `LowContrast` | the levels a `MidpointCrossing` or `HalfContrast` edge sits between differ by less than `min_contrast` |

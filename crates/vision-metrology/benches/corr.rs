@@ -56,7 +56,7 @@ fn bench_find(c: &mut Criterion) {
     };
     c.bench_function("corr_find_640x480_64x64_rotoff", |b| {
         b.iter(|| {
-            let m = find(&tpl_rot_off, black_box(&scene.as_view()), &cfg_rot_off)
+            let m = find(black_box(&scene.as_view()), &tpl_rot_off, &cfg_rot_off)
                 .expect("find succeeds");
             black_box(m);
         });
@@ -78,7 +78,7 @@ fn bench_find(c: &mut Criterion) {
     c.bench_function("corr_find_640x480_64x64_roton", |b| {
         b.iter(|| {
             let m =
-                find(&tpl_rot_on, black_box(&scene.as_view()), &cfg_rot_on).expect("find succeeds");
+                find(black_box(&scene.as_view()), &tpl_rot_on, &cfg_rot_on).expect("find succeeds");
             black_box(m);
         });
     });

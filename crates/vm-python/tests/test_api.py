@@ -260,7 +260,7 @@ def shape_search(config):
 
 
 def correlate(template=None, search=None):
-    return vm.find(vm.CorrTemplate(bracket(), RECT, template), bracket(), search)
+    return vm.find(bracket(), vm.CorrTemplate(bracket(), RECT, template), search)
 
 
 def track_ribbon(**k):
@@ -310,11 +310,11 @@ USED_BY = {
     "InspectConfig": lambda c: vm.SurfaceInspector(learned(), c),
     "LaserExtractConfig": lambda c: vm.extract_laser_line(stripe(), c),
     "LogPolarScaleConfig": lambda c: vm.estimate_scale_logpolar(
-        vm.ShapeModel(bracket(), ROI), bracket(), (100.0, 80.0), c),
+        bracket(), vm.ShapeModel(bracket(), ROI), (100.0, 80.0), c),
     "LsdConfig": lambda c: vm.detect_line_segments(bracket(), c),
     "MeasureConfig": lambda c: vm.Caliper.rect((99.0, 62.0), 0.1, 20.0, 10.0, config=c),
     "MomentScaleConfig": lambda c: vm.estimate_scale_moments(
-        vm.ShapeModel(bracket(), ROI), bracket(), ROI, c),
+        bracket(), vm.ShapeModel(bracket(), ROI), ROI, c),
     "MotionNoise": lambda c: smooth_rig(vm.RigSmootherConfig(motion_noise=c)),
     "PieceConfig": lambda c: vm.Profile(section()[8:, ::2].copy()).line((0.0, 3.0), c),
     "RegionCheck": lambda c: register(region_check=c),

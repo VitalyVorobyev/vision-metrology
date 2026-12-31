@@ -117,18 +117,18 @@ pub fn find_scale(state: &AppState, req: ScaleFindRequest) -> AppResult<ScaleFin
 
     let t0 = Instant::now();
     let (est, hint) = if req.method == "logpolar" {
-        let est = estimate_scale_logpolar(&model, &*image, center_pt, &logpolar)
+        let est = estimate_scale_logpolar(&*image, &model, center_pt, &logpolar)
             .map_err(|e| AppError(e.to_string()))?;
         (est, ScaleHint::Center(center_pt))
     } else {
-        let est = estimate_scale_moments(&model, &*image, roi_rect, &moments)
+        let est = estimate_scale_moments(&*image, &model, roi_rect, &moments)
             .map_err(|e| AppError(e.to_string()))?;
         (est, ScaleHint::Roi(roi_rect))
     };
     let est =
         est.ok_or_else(|| AppError("found nothing to estimate the scale from".to_string()))?;
     let matches = if req.verify {
-        find_scale_invariant(&model, &*image, hint, &inv_cfg)
+        find_scale_invariant(&*image, &model, hint, &inv_cfg)
             .map_err(|e| AppError(e.to_string()))?
     } else {
         Vec::new()

@@ -1,5 +1,6 @@
 //! Teach a shape model from a region of an image and find it in the same image.
 
+use std::f32::consts::TAU;
 use std::num::NonZeroUsize;
 
 use schemars::JsonSchema;
@@ -130,9 +131,9 @@ pub struct ShapeMatchConfig {
     pub min_score: Option<f32>,
     /// Most instances to report; `null` for no limit.
     pub max_matches: Option<NonZeroUsize>,
-    /// Rotations to search, `[min, max]` in degrees, not wrapped (`[170, 190]`
-    /// straddles 180), at most 360 apart; `null` for every rotation.
-    pub angle_range_deg: Option<[f32; 2]>,
+    /// Rotations to search, `[min, max]` in radians, not wrapped (`[3, 3.3]`
+    /// straddles π), at most 2π apart; `null` for every rotation.
+    pub angle_range: Option<[f32; 2]>,
     /// Uniform scales to search, `[min, max]` within `[0.25, 4]`; `null` searches
     /// scale 1 only and omits `scale` from the matches.
     pub scale_range: Option<[f32; 2]>,
@@ -160,7 +161,7 @@ impl Default for ShapeMatchConfig {
         Self {
             min_score: search.min_score,
             max_matches: search.max_matches,
-            angle_range_deg: None,
+            angle_range: None,
             scale_range: None,
             polarity: model.polarity.into(),
             greediness: search.tuning.greediness,
@@ -180,9 +181,9 @@ impl ShapeMatchConfig {
         if let Some(p) = self.proposal_min_score {
             in_range("proposal_min_score", p, 0.0, floor)?;
         }
-        if let Some([lo, hi]) = self.angle_range_deg {
-            in_range("angle_range_deg[0]", lo, -360.0, 360.0)?;
-            in_range("angle_range_deg[1]", hi, lo, (lo + 360.0).min(720.0))?;
+        if let Some([lo, hi]) = self.angle_range {
+            in_range("angle_range[0]", lo, -TAU, TAU)?;
+            in_range("angle_range[1]", hi, lo, (lo + TAU).min(2.0 * TAU))?;
         }
         if let Some([lo, hi]) = self.scale_range {
             in_range("scale_range[0]", lo, 0.25, 4.0)?;
@@ -207,9 +208,7 @@ impl ShapeMatchConfig {
             min_contrast: self.model_min_contrast.into(),
             origin: d.origin,
             reference_angle: d.reference_angle,
-            angle_range: self
-                .angle_range_deg
-                .map_or(d.angle_range, |[lo, hi]| (lo.to_radians(), hi.to_radians())),
+            angle_range: self.angle_range.map_or(d.angle_range, |[lo, hi]| (lo, hi)),
             scale_range: self.scale_range.map_or(d.scale_range, |[lo, hi]| (lo, hi)),
             polarity: self.polarity.into(),
             tuning: ShapeModelTuning {
@@ -262,7 +261,8 @@ pub struct ModelDto {
 pub struct MatchDto {
     pub x: f32,
     pub y: f32,
-    pub angle_deg: f32,
+    /// Radians, in `(-π, π]`.
+    pub angle: f32,
     /// Present only when `scale_range` was set.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scale: Option<f32>,
@@ -322,7 +322,7 @@ pub fn run(
         .map(|m| MatchDto {
             x: m.position.x,
             y: m.position.y,
-            angle_deg: m.angle().to_degrees(),
+            angle: m.angle(),
             scale: cfg.scale_range.map(|_| m.scale()),
             score: m.score,
             support: m.support,

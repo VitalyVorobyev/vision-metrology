@@ -177,7 +177,7 @@ class Shifts:
         scene = np.ascontiguousarray(cut(image, self.corner, TEMPLATE, self.pad, MOVE))
         move = np.array(MOVE, float)
         out, angles = {}, {}
-        found = vm.find(self.template, scene)
+        found = vm.find(scene, self.template)
         # The reference's own corner is the pixel (pad, pad); a match gives the centre.
         middle = self.pad + (TEMPLATE - 1)/2
         out['corr.find'] = NAN2 if found is None else np.array([found.x, found.y]) - middle + move

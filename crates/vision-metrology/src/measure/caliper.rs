@@ -1,5 +1,6 @@
 //! The reusable caliper: a placed geometry, a 1-D profile, subpixel edges.
 
+use std::f32::consts::PI;
 use std::num::NonZeroUsize;
 
 use vm_primitives::{
@@ -640,8 +641,8 @@ impl Caliper {
     /// Obliquity gate on `cands`, then `select` into `chosen`.
     fn gate_and_select<P: Pixel>(&mut self, input: Input<'_, P>) -> Result<(), RejectReason> {
         // The image gradient at the edge must point along the scan axis, give or take.
-        if self.cfg.max_obliquity_deg < 180.0 {
-            let cos_max = self.cfg.max_obliquity_deg.to_radians().cos();
+        if self.cfg.max_obliquity < PI {
+            let cos_max = self.cfg.max_obliquity.cos();
             let denom = profile_denom(self.profile.len());
             let placement = self.placement;
             self.cands.retain(|c| {
@@ -724,10 +725,14 @@ fn check(placement: &Placement, cfg: &MeasureConfig) -> Result<(), Error> {
             0.0
         }
     };
-    let gates = [cfg.threshold, cfg.max_obliquity_deg, level];
     ensure(
-        !gates.iter().any(|v| v.is_nan()),
-        "a caliper's threshold, max_obliquity_deg and locate settings must not be NaN",
+        !(cfg.threshold.is_nan() || level.is_nan()),
+        "a caliper's threshold and locate settings must not be NaN",
+    )?;
+    // An angle in degrees does not pass.
+    ensure(
+        (0.0..=PI).contains(&cfg.max_obliquity),
+        "a caliper's max_obliquity must be in [0, pi] radians",
     )?;
     ensure(
         p.step.is_finite() && p.step > 0.0,
@@ -1097,7 +1102,7 @@ mod tests {
         let mut gated = Caliper::rect(
             geom,
             MeasureConfig {
-                max_obliquity_deg: 30.0,
+                max_obliquity: 30f32.to_radians(),
                 ..MeasureConfig::default()
             },
         )
@@ -1108,7 +1113,7 @@ mod tests {
         let mut straight = Caliper::rect(
             rect(80.0, 80.0, 0.0, 20.0, 2.0),
             MeasureConfig {
-                max_obliquity_deg: 30.0,
+                max_obliquity: 30f32.to_radians(),
                 ..MeasureConfig::default()
             },
         )
@@ -1177,7 +1182,7 @@ mod tests {
         };
         let configs = [
             with(|c| c.threshold = f32::NAN),
-            with(|c| c.max_obliquity_deg = f32::NAN),
+            with(|c| c.max_obliquity = f32::NAN),
             with(|c| c.profile.step = 0.0),
             with(|c| c.profile.step = f32::NAN),
             with(|c| c.profile.sigma = -1.0),

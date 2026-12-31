@@ -408,7 +408,7 @@ fn what_needs_every_cell_refuses_a_missing_one() {
         height: 12.0,
     };
     let template = CorrTemplate::from_image(&corner, whole, &CorrTemplateConfig::default());
-    let found = find(&template.unwrap(), z, &CorrConfig::default());
+    let found = find(z, &template.unwrap(), &CorrConfig::default());
     assert!(matches!(found, Err(Error::Degenerate(_))));
 }
 

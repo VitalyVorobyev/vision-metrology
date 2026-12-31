@@ -29,8 +29,8 @@ const LOSSES: &[&str] = &["none", "huber", "tukey"];
 /// `vision_metrology::measure::EdgeCaliper`.
 ///
 /// `half_width` is the strip's half-width along the curve, px; `threshold` the minimum
-/// `|derivative response|` for an edge, in input units per px of scan at any `step`; `max_obliquity_deg` the
-/// largest angle between the strip and the gradient at an edge. `sigma` and `step` are
+/// `|derivative response|` for an edge, in input units per px of scan at any `step`; `max_obliquity` the
+/// largest angle in radians between the strip and the gradient at an edge. `sigma` and `step` are
 /// px; `border_mode` is "clamp", "reflect101" or "constant"; `derivative` is "derivative_of_gaussian",
 /// "smooth_then_central" or "continuous" (the default); `off_image` is "fill" or "reject".
 #[pyclass(get_all, set_all, from_py_object)]
@@ -38,7 +38,7 @@ const LOSSES: &[&str] = &["none", "huber", "tukey"];
 pub struct EdgeCaliper {
     pub half_width: f32,
     pub threshold: f32,
-    pub max_obliquity_deg: f32,
+    pub max_obliquity: f32,
     pub sigma: f32,
     pub step: f32,
     pub border_mode: String,
@@ -53,14 +53,14 @@ impl EdgeCaliper {
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (
-        half_width=None, threshold=None, max_obliquity_deg=None, sigma=None, step=None,
+        half_width=None, threshold=None, max_obliquity=None, sigma=None, step=None,
         border_mode=None, border_constant=None, derivative=None, kernel_radius_px=None,
         off_image=None
     ))]
     pub fn new(
         half_width: Option<f32>,
         threshold: Option<f32>,
-        max_obliquity_deg: Option<f32>,
+        max_obliquity: Option<f32>,
         sigma: Option<f32>,
         step: Option<f32>,
         border_mode: Option<String>,
@@ -82,7 +82,7 @@ impl EdgeCaliper {
         Ok(Self {
             half_width: half_width.unwrap_or(d.half_width),
             threshold: threshold.unwrap_or(d.threshold),
-            max_obliquity_deg: max_obliquity_deg.unwrap_or(d.max_obliquity_deg),
+            max_obliquity: max_obliquity.unwrap_or(d.max_obliquity),
             sigma: sigma.unwrap_or(d.sigma),
             step: step.unwrap_or(d.step),
             border_mode: border_mode.unwrap_or(d.border_mode),
@@ -101,7 +101,7 @@ impl EdgeCaliper {
 class_repr!(EdgeCaliper(
     half_width,
     threshold,
-    max_obliquity_deg,
+    max_obliquity,
     sigma,
     step,
     border_mode,
@@ -118,7 +118,7 @@ impl EdgeCaliper {
         Self {
             half_width: c.half_width,
             threshold: c.threshold,
-            max_obliquity_deg: c.max_obliquity_deg,
+            max_obliquity: c.max_obliquity,
             sigma: c.profile.sigma,
             step: c.profile.step,
             border_mode: border_mode.into(),
@@ -133,7 +133,7 @@ impl EdgeCaliper {
         Ok(NativeEdgeCaliper {
             half_width: self.half_width,
             threshold: self.threshold,
-            max_obliquity_deg: self.max_obliquity_deg,
+            max_obliquity: self.max_obliquity,
             profile: Profile {
                 sigma: self.sigma,
                 step: self.step,

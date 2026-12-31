@@ -1,5 +1,6 @@
 //! What an edge tracker looks for, how far it searches, and how it chooses.
 
+use std::f32::consts::PI;
 use std::num::NonZeroUsize;
 
 use vm_primitives::Error;
@@ -27,9 +28,9 @@ pub struct EdgeCaliper {
     /// unit of [`EdgeTrackConfig::saturation`] and [`EdgeCoupling::absent_level`], whatever
     /// the profile's step. Re-tune for `u16` and `f32` images.
     pub threshold: f32,
-    /// Maximum angle, in degrees, between the strip and the image gradient at an edge.
-    /// `180.0` disables the check.
-    pub max_obliquity_deg: f32,
+    /// Maximum angle between the strip and the image gradient at an edge, in radians in
+    /// `(0, π]`. `π` disables the check.
+    pub max_obliquity: f32,
     /// How each profile is sampled and smoothed. The default differentiates with
     /// [`Derivative::Continuous`], which samples the image's Gaussian derivative at each
     /// profile point and does not lock to the pixel grid.
@@ -42,7 +43,7 @@ impl Default for EdgeCaliper {
         Self {
             half_width: 1.0,
             threshold: m.threshold,
-            max_obliquity_deg: 180.0,
+            max_obliquity: PI,
             profile: ProfileConfig {
                 derivative: Derivative::Continuous,
                 ..m.profile
@@ -61,7 +62,7 @@ impl EdgeCaliper {
             polarity,
             select: EdgeSelect::All,
             locate: Locate::default(),
-            max_obliquity_deg: self.max_obliquity_deg,
+            max_obliquity: self.max_obliquity,
             profile: self.profile,
         }
     }
@@ -356,9 +357,9 @@ fn validate_caliper(c: &EdgeCaliper) -> Result<(), Error> {
         c.threshold,
         "edge threshold must be finite and non-negative",
     )?;
-    if !(c.max_obliquity_deg > 0.0 && c.max_obliquity_deg <= 180.0) {
+    if !(c.max_obliquity > 0.0 && c.max_obliquity <= PI) {
         return Err(Error::InvalidConfig(
-            "edge max_obliquity_deg must be in (0, 180]",
+            "edge max_obliquity must be in (0, pi] radians",
         ));
     }
     positive(

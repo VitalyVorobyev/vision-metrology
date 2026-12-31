@@ -25,7 +25,7 @@ returns a JSON string and throws an `Error` with a message on invalid input.
 
 | Function | Result |
 |---|---|
-| `shape_match(pixels, width, height, x, y, w, h, config_json)` | `{model: {points, origin}, matches: [{x, y, angle_deg, scale?, score, support, contour}]}` |
+| `shape_match(pixels, width, height, x, y, w, h, config_json)` | `{model: {points, origin}, matches: [{x, y, angle, scale?, score, support, contour}]}` |
 | `caliper(pixels, width, height, x0, y0, x1, y1, config_json)` | `{corners, edges: [{x, y, distance, amplitude, polarity}], pairs: [{first, second, center, width}], rejected, profile, response, profile_spacing}` |
 | `laser_stripe(pixels, width, height, config_json)` | `{axis, scan_count, valid_count, mean_width, samples: [{scan, center, left, right, width, score, valid}]}` |
 | `contour_primitives(pixels, width, height, config_json)` | `{edgel_count, polylines, junctions, primitives: [{kind: "line" \| "arc", ...}]}` |

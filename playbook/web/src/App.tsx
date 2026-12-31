@@ -219,7 +219,7 @@ export const App: React.FC = () => {
             min_component_size: 8,
             max_line_dev: maxLineDev,
             max_arc_dev: maxArcDev,
-            corner_angle_deg: cornerDeg,
+            corner_angle: (cornerDeg * Math.PI) / 180,
           })
         );
         const res = JSON.parse(json) as EdgesContoursResult;

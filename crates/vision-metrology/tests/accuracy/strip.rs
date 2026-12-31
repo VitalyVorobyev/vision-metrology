@@ -191,7 +191,7 @@ pub(super) fn textbook(locate: Locate, select: EdgeSelect, spacing: f32) -> Meas
         polarity: PolaritySelect::Any,
         select,
         locate,
-        max_obliquity_deg: 180.0,
+        max_obliquity: std::f32::consts::PI,
         profile: ProfileConfig {
             sigma: spacing,
             derivative: Derivative::SmoothThenCentral {

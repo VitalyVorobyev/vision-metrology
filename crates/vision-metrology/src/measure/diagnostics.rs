@@ -366,7 +366,7 @@ mod explain_tests {
     fn configs() -> Vec<MeasureConfig> {
         let nz = |n| NonZeroUsize::new(n).expect("nonzero");
         let central = MeasureConfig {
-            max_obliquity_deg: 40.0,
+            max_obliquity: 40f32.to_radians(),
             profile: ProfileConfig {
                 derivative: Derivative::SmoothThenCentral { radius_px: 3.0 },
                 off_image: OffImage::Reject,

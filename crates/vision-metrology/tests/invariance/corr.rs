@@ -97,10 +97,10 @@ fn matched<P: CorrPixel>(
         Ok(t) => t,
     };
     let found = match k {
-        None => find(&template, scene, &CorrConfig::default()).map(|m| m.into_iter().collect()),
+        None => find(scene, &template, &CorrConfig::default()).map(|m| m.into_iter().collect()),
         Some(k) => find_topk(
-            &template,
             scene,
+            &template,
             k,
             &CorrConfig {
                 min_score: Some(0.5),
@@ -241,8 +241,8 @@ fn floored(v: f32) -> Reading {
     let template =
         CorrTemplate::from_image(image.u8(), window(&STILL, 14.0), &cfg).expect("textured");
     find(
-        &template,
         image.u8(),
+        &template,
         &CorrConfig {
             min_score: Some(v),
             ..Default::default()

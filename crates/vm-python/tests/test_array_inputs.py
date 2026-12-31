@@ -526,7 +526,7 @@ case("ShapeMatcher.find",
      image=_scene)
 case("find_shape_model",
      lambda model_image, scene_image, model_mask: vm.find_shape_model(
-         model_image, ROI, scene_image, model_mask=model_mask),
+         scene_image, model_image, ROI, model_mask=model_mask),
      model_image=bracket(), scene_image=_scene, model_mask=_model_mask)
 
 DISC_ROI = (30.0, 50.0, 80.0, 80.0)
@@ -538,26 +538,26 @@ def disc_model():
 
 _moments = vm.MomentScaleConfig(polarity="bright_on_dark")
 case("estimate_scale_moments",
-     lambda scene: vm.estimate_scale_moments(disc_model(), scene, DISC_ROI, _moments),
+     lambda scene: vm.estimate_scale_moments(scene, disc_model(), DISC_ROI, _moments),
      scene=disc(40.0))
 case("estimate_scale_logpolar",
-     lambda scene: vm.estimate_scale_logpolar(disc_model(), scene, (70.0, 90.0)),
+     lambda scene: vm.estimate_scale_logpolar(scene, disc_model(), (70.0, 90.0)),
      scene=disc(40.0))
 case("find_scale_invariant_roi",
      lambda scene: vm.find_scale_invariant_roi(
-         disc_model(), scene, DISC_ROI, vm.ScaleInvariantConfig(moments=_moments)),
+         scene, disc_model(), DISC_ROI, vm.ScaleInvariantConfig(moments=_moments)),
      scene=disc(40.0))
 case("find_scale_invariant_center",
-     lambda scene: vm.find_scale_invariant_center(disc_model(), scene, (70.0, 90.0)),
+     lambda scene: vm.find_scale_invariant_center(scene, disc_model(), (70.0, 90.0)),
      scene=disc(40.0))
 
 # Correlation and registration -------------------------------------------------
 
 RECT = (60.0, 40.0, 50.0, 40.0)
 case("CorrTemplate.__init__",
-     lambda image: vm.find(vm.CorrTemplate(image, RECT), _scene), image=bracket())
-case("find", lambda scene: vm.find(vm.CorrTemplate(bracket(), RECT), scene), scene=_scene)
-case("find_topk", lambda scene: vm.find_topk(vm.CorrTemplate(bracket(), RECT), scene, 2),
+     lambda image: vm.find(_scene, vm.CorrTemplate(image, RECT)), image=bracket())
+case("find", lambda scene: vm.find(scene, vm.CorrTemplate(bracket(), RECT)), scene=_scene)
+case("find_topk", lambda scene: vm.find_topk(scene, vm.CorrTemplate(bracket(), RECT), 2),
      scene=_scene)
 case("displacement",
      lambda prev, curr: vm.displacement(

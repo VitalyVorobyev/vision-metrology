@@ -1,5 +1,7 @@
 //! One caliper along a segment: edges, and pairs of opposite edges.
 
+use std::f32::consts::PI;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use vision_metrology::measure::diagnostics::explain;
@@ -71,9 +73,9 @@ pub struct CaliperConfig {
     /// Derivative operator.
     pub derivative: CaliperDerivative,
     /// Largest angle between the segment and the image gradient at an edge,
-    /// degrees, `[0, 180]`; 180 disables the check.
-    #[schemars(range(min = 0.0, max = 180.0))]
-    pub max_obliquity_deg: f32,
+    /// radians, `[0, π]`; π disables the check.
+    #[schemars(range(min = 0.0, max = PI))]
+    pub max_obliquity: f32,
 }
 
 impl Default for CaliperConfig {
@@ -102,7 +104,7 @@ impl Default for CaliperConfig {
                 Derivative::Continuous => CaliperDerivative::Continuous,
                 _ => CaliperDerivative::DerivativeOfGaussian,
             },
-            max_obliquity_deg: d.max_obliquity_deg,
+            max_obliquity: d.max_obliquity,
         }
     }
 }
@@ -112,7 +114,7 @@ impl CaliperConfig {
         in_range("half_width", self.half_width, 0.0, 500.0)?;
         in_range("sigma", self.sigma, 0.1, 20.0)?;
         in_range("threshold", self.threshold, 0.0, 1.0e7)?;
-        in_range("max_obliquity_deg", self.max_obliquity_deg, 0.0, 180.0)?;
+        in_range("max_obliquity", self.max_obliquity, 0.0, PI)?;
         if let CaliperDerivative::SmoothThenCentral { radius_px } = self.derivative {
             in_range("derivative.radius_px", radius_px, 0.0, 100.0)?;
         }
@@ -136,7 +138,7 @@ impl CaliperConfig {
                 CaliperSelect::Strongest => EdgeSelect::Strongest,
             },
             locate: d.locate,
-            max_obliquity_deg: self.max_obliquity_deg,
+            max_obliquity: self.max_obliquity,
             profile: ProfileConfig {
                 sigma: self.sigma,
                 derivative: match self.derivative {

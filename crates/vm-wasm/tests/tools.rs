@@ -98,7 +98,11 @@ fn check_both_parts(refinement: RefinementDoc, position_tol: f32) {
             .expect("a match at the true position");
         let err = (m.x - position[0]).hypot(m.y - position[1]);
         assert!(err < position_tol, "position error {err}");
-        assert!((m.angle_deg - angle).abs() < 0.5, "angle {}", m.angle_deg);
+        assert!(
+            (m.angle.to_degrees() - angle).abs() < 0.5,
+            "angle {}",
+            m.angle
+        );
         assert!(m.scale.is_none());
         // Half a pixel in x and y would make it 0.4 or 0.5 px.
         let off = m.contour.iter().map(|&[x, y]| {
@@ -129,7 +133,7 @@ fn shape_match_searches_scale_when_asked() {
         max_matches: None,
         min_score: Some(0.7),
         scale_range: Some([0.9, 1.3]),
-        angle_range_deg: Some([20.0, 45.0]),
+        angle_range: Some([20f32, 45.0].map(f32::to_radians)),
         ..Default::default()
     };
     let out = shape_match::run(image_view(&pixels, 320, 240).unwrap(), ROI, &cfg).unwrap();

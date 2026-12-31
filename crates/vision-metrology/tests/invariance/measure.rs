@@ -564,7 +564,7 @@ fn cap_with(change: impl Fn(&mut RibbonCapConfig)) -> Reading {
 const SETTINGS: &[Setting] = &[
     //       setting                            run                                                                         NaN    +inf   −1
     Setting("MeasureConfig::threshold",         |v| measured(MeasureConfig { threshold: v, ..Default::default() }),            [Exact, Exact, FLOOR]),
-    Setting("MeasureConfig::max_obliquity_deg", |v| measured(MeasureConfig { max_obliquity_deg: v, ..Default::default() }),    [Exact, FLOOR, Exact]),
+    Setting("MeasureConfig::max_obliquity",     |v| measured(MeasureConfig { max_obliquity: v, ..Default::default() }),        [Exact, Exact, Exact]),
     Setting("ProfileConfig::sigma",             |v| profiled(ProfileConfig { sigma: v, ..Default::default() }),                [Exact, Exact, Exact]),
     Setting("ProfileConfig::step",              |v| profiled(ProfileConfig { step: v, ..Default::default() }),                 [Exact, Exact, Exact]),
     Setting("MeasureRect::center",              |v| at_rect(MeasureRect { center: Point2f::new(v, 40.0), ..rect(&STILL) }),    [Exact, Exact, Exact]),

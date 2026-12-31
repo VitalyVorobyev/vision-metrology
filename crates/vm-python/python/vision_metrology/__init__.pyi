@@ -316,17 +316,18 @@ class CropSpec:
 class CorrTemplateTuning:
     """The angles tried by a rotated `CorrTemplate`.
 
-    `coarse_angle_step_deg` is the step at the coarsest pyramid level, halved at each finer
+    `coarse_angle_step` is the step at the coarsest pyramid level, halved at each finer
     one; `None`, the default, chooses it from the template's size there.
-    `min_angle_step_deg` (0.5) is the smallest step; the result is interpolated between
-    steps."""
+    `min_angle_step` (0.5 degrees) is the smallest step; the result is interpolated between
+    steps. Both are in radians, at most pi."""
 
-    coarse_angle_step_deg: Optional[float]
-    min_angle_step_deg: float
+    coarse_angle_step: Optional[float]
+    min_angle_step: float
     def __new__(
         cls,
-        coarse_angle_step_deg: Optional[float] = None,
-        min_angle_step_deg: Optional[float] = None,
+        *,
+        coarse_angle_step: Optional[float] = None,
+        min_angle_step: Optional[float] = None,
     ) -> CorrTemplateTuning: ...
 
 @final
@@ -517,8 +518,8 @@ class MeasureConfig:
 
     `sigma` (1 px) smooths the profile, sampled every `step` (1 px). `threshold` (5) is
     the weakest derivative response, in units of the pixel values per pixel. `polarity`
-    is "any" (default), "rising" or "falling" along the scan. `max_obliquity_deg` (180,
-    off) is the largest angle between the scan and the image gradient at an edge.
+    is "any" (default), "rising" or "falling" along the scan. `max_obliquity` (pi,
+    off) is the largest angle in radians between the scan and the image gradient at an edge.
     `border_mode` is "clamp" (default), "reflect101" or "constant" with
     `border_constant`. `locate` defaults to `Locate.gradient_peak()`."""
 
@@ -528,7 +529,7 @@ class MeasureConfig:
     select: str
     sequence: List[str]
     step: float
-    max_obliquity_deg: float
+    max_obliquity: float
     border_mode: str
     border_constant: float
     derivative: str
@@ -543,7 +544,7 @@ class MeasureConfig:
         select: Optional[str] = None,
         sequence: Optional[List[str]] = None,
         step: Optional[float] = None,
-        max_obliquity_deg: Optional[float] = None,
+        max_obliquity: Optional[float] = None,
         border_mode: Optional[str] = None,
         border_constant: Optional[float] = None,
         derivative: Optional[str] = None,
@@ -578,7 +579,7 @@ class RibbonCaliper:
     half_width: float
     threshold: float
     locate: Locate
-    max_obliquity_deg: float
+    max_obliquity: float
     sigma: float
     step: float
     border_mode: str
@@ -592,7 +593,7 @@ class RibbonCaliper:
         half_width: Optional[float] = None,
         threshold: Optional[float] = None,
         locate: Optional[Locate] = None,
-        max_obliquity_deg: Optional[float] = None,
+        max_obliquity: Optional[float] = None,
         sigma: Optional[float] = None,
         step: Optional[float] = None,
         border_mode: Optional[str] = None,
@@ -2038,7 +2039,7 @@ class EdgeCaliper:
 
     half_width: float
     threshold: float
-    max_obliquity_deg: float
+    max_obliquity: float
     sigma: float
     step: float
     border_mode: str
@@ -2050,7 +2051,7 @@ class EdgeCaliper:
         cls,
         half_width: Optional[float] = None,
         threshold: Optional[float] = None,
-        max_obliquity_deg: Optional[float] = None,
+        max_obliquity: Optional[float] = None,
         sigma: Optional[float] = None,
         step: Optional[float] = None,
         border_mode: Optional[str] = None,
@@ -3482,12 +3483,14 @@ def laser_line_to_profile(
     plane: LaserPlane,
     line: LaserLine,
     pose: Optional[Pose3] = None,
-    min_incidence_deg: float = 5.0,
+    *,
+    min_incidence: Optional[float] = None,
 ) -> LaserProfile:
     """Lift every sample of `line` onto the sheet `plane`. Points are in the
     camera frame, or in the reference frame of `pose` (camera-from-reference,
     `(4, 4)`). `mm_per_px` is millimetres of 3-D displacement per pixel of
-    stripe-centre error along the scan direction."""
+    stripe-centre error along the scan direction. A viewing ray that meets the sheet at less
+    than `min_incidence` radians, 5 degrees by default, gives no point."""
 
 def load_rig_extrinsics(source: Union[str, bytes]) -> List[Tuple[CameraModel, Pose3]]:
     """Load a rig export of calibration-rs 0.7 to 1.6 (file path or raw bytes). One
@@ -4315,7 +4318,7 @@ class TranslationEstimator:
 # ---------------------------------------------------------------------------
 
 def find(
-    template: CorrTemplate, scene: ImageAny, config: Optional[CorrConfig] = None
+    scene: ImageAny, template: CorrTemplate, config: Optional[CorrConfig] = None
 ) -> Optional[CorrMatch]:
     """Finds `template`'s best match in a scene of the template's dtype; `None` when no place
     reaches `min_score`, or the scene is flat or smaller than the template. Raises
@@ -4347,8 +4350,8 @@ def find(
     whose first search is quick. Pass a crop of the scene if you can."""
 
 def find_topk(
-    template: CorrTemplate,
     scene: ImageAny,
+    template: CorrTemplate,
     k: int,
     config: Optional[CorrConfig] = None,
 ) -> List[CorrMatch]:
@@ -4405,8 +4408,8 @@ def masked_zncc(
 # ---------------------------------------------------------------------------
 
 def estimate_scale_moments(
-    model: ShapeModel,
     scene: ImageU8,
+    model: ShapeModel,
     roi: Tuple[float, float, float, float],
     config: Optional[MomentScaleConfig] = None,
 ) -> Optional[ScaleEstimate]:
@@ -4415,8 +4418,8 @@ def estimate_scale_moments(
     pixels is found."""
 
 def estimate_scale_logpolar(
-    model: ShapeModel,
     scene: ImageU8,
+    model: ShapeModel,
     approx_center: Tuple[float, float],
     config: Optional[LogPolarScaleConfig] = None,
 ) -> Optional[ScaleEstimate]:
@@ -4427,8 +4430,8 @@ def estimate_scale_logpolar(
     be estimated far off. `None` when the scene has no edge around `approx_center`."""
 
 def find_scale_invariant_roi(
-    model: ShapeModel,
     scene: ImageU8,
+    model: ShapeModel,
     roi: Tuple[float, float, float, float],
     config: Optional[ScaleInvariantConfig] = None,
 ) -> List[ShapeMatch]:
@@ -4438,8 +4441,8 @@ def find_scale_invariant_roi(
     nothing to estimate from or nothing scores above `config.search.min_score`."""
 
 def find_scale_invariant_center(
-    model: ShapeModel,
     scene: ImageU8,
+    model: ShapeModel,
     center: Tuple[float, float],
     config: Optional[ScaleInvariantConfig] = None,
 ) -> List[ShapeMatch]:
@@ -4553,14 +4556,14 @@ def fit_similarity(
     """As `fit_rigid`, with a uniform scale as well."""
 
 def find_shape_model(
+    scene_image: ImageAny,
     model_image: ImageAny,
     roi: Tuple[float, float, float, float],
-    scene_image: ImageAny,
     model_config: Optional[ShapeModelConfig] = None,
     search_config: Optional[ShapeSearchConfig] = None,
     model_mask: Optional[ImageU8] = None,
 ) -> List[ShapeMatch]:
-    """Teach a `ShapeModel` from `roi` of one image and find it in another, in one call.
+    """Teach a `ShapeModel` from `roi` of `model_image` and find it in `scene_image`, in one call.
     Build the model once and use `ShapeMatcher` when there are several scenes."""
 @overload
 def otsu_threshold(img: Union[ImageU8, npt.NDArray[np.uint16]]) -> int: ...

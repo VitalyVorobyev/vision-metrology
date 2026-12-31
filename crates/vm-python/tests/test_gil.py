@@ -507,7 +507,7 @@ def shape_matcher(_):
 def find_shape_model(_):
     model_image, scene = bracket(), bracket(cx=112.0, cy=72.0)
     mask = keep_mask((160, 200), (slice(30, 75), slice(95, 150)))
-    return dict(call=lambda: vm.find_shape_model(model_image, ROI, scene, model_mask=mask),
+    return dict(call=lambda: vm.find_shape_model(scene, model_image, ROI, model_mask=mask),
                 arrays=[model_image, scene, mask])
 
 
@@ -542,7 +542,7 @@ def scale(name):
         "find_scale_invariant_center": ((70.0, 90.0),),
     }[name]
     function = getattr(vm, name)
-    return dict(call=lambda: function(model, scene, *args), arrays=[scene])
+    return dict(call=lambda: function(scene, model, *args), arrays=[scene])
 
 
 RECT = (60.0, 40.0, 50.0, 40.0)
@@ -554,7 +554,7 @@ def corr_template(_):
     scene = bracket(cx=112.0, cy=72.0)
     cfg = vm.CorrTemplateConfig(rotation=True)
     return dict(call=lambda: vm.CorrTemplate(img, RECT, cfg), arrays=[img],
-                read=lambda template: vm.find(template, scene))
+                read=lambda template: vm.find(scene, template))
 
 
 @gil("find", "find_topk")
@@ -563,7 +563,7 @@ def corr_find(name):
     scene = big(bracket(cx=112.0, cy=72.0), (2, 2))
     extra = () if name == "find" else (2,)
     function = getattr(vm, name)
-    return dict(call=lambda: function(template, scene, *extra), arrays=[scene])
+    return dict(call=lambda: function(scene, template, *extra), arrays=[scene])
 
 
 @gil("displacement")

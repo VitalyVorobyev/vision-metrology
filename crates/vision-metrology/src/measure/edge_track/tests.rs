@@ -174,13 +174,14 @@ fn out_of_range_settings_are_rejected() {
         change(&mut c);
         EdgeSelection::Coupled(c)
     };
-    let bad: [&dyn Fn(&mut EdgeTrackConfig); 15] = [
+    let bad: [&dyn Fn(&mut EdgeTrackConfig); 16] = [
         &|c| c.spacing = 0.0,
         &|c| c.max_offset = f32::NAN,
         &|c| c.saturation = -1.0,
         &|c| c.caliper.profile.sigma = 0.0,
         &|c| c.caliper.half_width = -1.0,
-        &|c| c.caliper.max_obliquity_deg = 0.0,
+        &|c| c.caliper.max_obliquity = 0.0,
+        &|c| c.caliper.max_obliquity = 30.0,
         &|c| c.tuning.min_support = 1.5,
         &|c| c.tuning.margin_tol_px = 0.0,
         &|c| c.tuning.max_gap = Some(-1.0),

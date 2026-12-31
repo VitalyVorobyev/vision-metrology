@@ -40,13 +40,13 @@
       "description": "Derivative operator.",
       "default": "derivative_of_gaussian"
     },
-    "max_obliquity_deg": {
+    "max_obliquity": {
       "type": "number",
       "format": "float",
-      "description": "Largest angle between the segment and the image gradient at an edge,\ndegrees, `[0, 180]`; 180 disables the check.",
+      "description": "Largest angle between the segment and the image gradient at an edge,\nradians, `[0, π]`; π disables the check.",
       "minimum": 0.0,
-      "maximum": 180.0,
-      "default": 180.0
+      "maximum": 3.1415927,
+      "default": 3.1415927
     }
   },
   "description": "Configuration of the `caliper` tool.",

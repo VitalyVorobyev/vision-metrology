@@ -1,5 +1,6 @@
 //! What a caliper looks for, and how it builds the profile it looks in.
 
+use std::f32::consts::PI;
 use std::num::NonZeroUsize;
 
 use vm_primitives::{BorderMode, EdgePolarity, SubpixRefine};
@@ -240,8 +241,8 @@ pub struct MeasureConfig {
     pub select: EdgeSelect,
     /// How each edge position is located on the profile.
     pub locate: Locate,
-    /// Maximum angle, in degrees, between the scan direction and the image
-    /// gradient at the found edge. `180.0` disables the check.
+    /// Maximum angle between the scan direction and the image gradient at the found edge,
+    /// in radians in `[0, π]`. `π`, the default, disables the check.
     ///
     /// A caliper that crosses an edge obliquely reports a position along its
     /// own axis, not the edge's normal, and the two differ by `1/cos θ`. At a
@@ -249,7 +250,7 @@ pub struct MeasureConfig {
     /// is what keeps a bad caliper out of the fit instead of merely
     /// down-weighted — the same gate rejects field-of-view cuts and ribbon
     /// end-caps.
-    pub max_obliquity_deg: f32,
+    pub max_obliquity: f32,
     /// How the profile is sampled and smoothed.
     pub profile: ProfileConfig,
 }
@@ -261,7 +262,7 @@ impl Default for MeasureConfig {
             polarity: PolaritySelect::default(),
             select: EdgeSelect::default(),
             locate: Locate::default(),
-            max_obliquity_deg: 180.0,
+            max_obliquity: PI,
             profile: ProfileConfig::default(),
         }
     }
@@ -286,7 +287,7 @@ pub enum RejectReason {
     /// [`MeasureConfig::polarity`] asked for.
     WrongPolarity,
     /// The best edge crossed at more than
-    /// [`MeasureConfig::max_obliquity_deg`] from the scan direction — a corner,
+    /// [`MeasureConfig::max_obliquity`] from the scan direction — a corner,
     /// a cap, or a badly placed caliper.
     TooOblique,
     /// The caliper reached outside the image, so the profile is partly border

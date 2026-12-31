@@ -104,7 +104,7 @@ fn found(
         rotation,
         ..Default::default()
     };
-    let m = find(&template, scene, &cfg)
+    let m = find(scene, &template, &cfg)
         .expect("a valid config")
         .expect("a match");
     [

@@ -38,13 +38,13 @@
       "minimum": 0.01,
       "default": 1.0
     },
-    "corner_angle_deg": {
+    "corner_angle": {
       "type": "number",
       "format": "float",
-      "description": "Turning angle treated as a corner, degrees, `[1, 180]`.",
-      "minimum": 1.0,
-      "maximum": 180.0,
-      "default": 35.0
+      "description": "Turning angle treated as a corner, radians, `[0.01, π]`.",
+      "minimum": 0.01,
+      "maximum": 3.1415927,
+      "default": 0.61086524
     },
     "min_segment_points": {
       "type": "integer",

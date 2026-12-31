@@ -958,7 +958,7 @@ fn estimate_verify_sweep_cells() -> Vec<ScaleCell> {
                 let angle = rot_deg.to_radians();
                 let scene = l_shape_at_scaled(160.0, 160.0, angle, s);
                 if let Some(m) =
-                    find_scale_invariant(&model, scene.as_view(), ScaleHint::Roi(roi), &cfg)
+                    find_scale_invariant(scene.as_view(), &model, ScaleHint::Roi(roi), &cfg)
                         .ok()
                         .and_then(|v| v.into_iter().next())
                 {
@@ -1044,7 +1044,7 @@ fn scale_estimate_vs_scan_cost() {
     let _ = vision_metrology::matching::ShapeMatcher::new()
         .find(scene.as_view(), &scan_model, &scan_cfg)
         .expect("a valid config");
-    let _ = find_scale_invariant(&narrow_model, scene.as_view(), ScaleHint::Roi(roi), &ev_cfg);
+    let _ = find_scale_invariant(scene.as_view(), &narrow_model, ScaleHint::Roi(roi), &ev_cfg);
 
     const TRIALS: u32 = 5;
     let t0 = std::time::Instant::now();
@@ -1059,7 +1059,7 @@ fn scale_estimate_vs_scan_cost() {
 
     let t1 = std::time::Instant::now();
     for _ in 0..TRIALS {
-        let m = find_scale_invariant(&narrow_model, scene.as_view(), ScaleHint::Roi(roi), &ev_cfg)
+        let m = find_scale_invariant(scene.as_view(), &narrow_model, ScaleHint::Roi(roi), &ev_cfg)
             .expect("estimate-then-verify succeeds");
         assert!(
             !m.is_empty(),

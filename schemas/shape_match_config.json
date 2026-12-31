@@ -23,7 +23,7 @@
       "description": "Most instances to report; `null` for no limit.",
       "default": 1
     },
-    "angle_range_deg": {
+    "angle_range": {
       "type": [
         "array",
         "null"
@@ -34,7 +34,7 @@
       },
       "minItems": 2,
       "maxItems": 2,
-      "description": "Rotations to search, `[min, max]` in degrees, not wrapped (`[170, 190]`\nstraddles 180), at most 360 apart; `null` for every rotation.",
+      "description": "Rotations to search, `[min, max]` in radians, not wrapped (`[3, 3.3]`\nstraddles π), at most 2π apart; `null` for every rotation.",
       "default": null
     },
     "scale_range": {

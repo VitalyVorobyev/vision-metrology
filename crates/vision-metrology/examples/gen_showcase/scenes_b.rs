@@ -148,7 +148,7 @@ pub fn run_ribbon_tracking(clock: &Clock) -> Result<TaskBenchmark> {
     cfg.track.max_offset = 18.0;
     cfg.track.threshold = 3.0;
     cfg.measure.threshold = 3.0;
-    cfg.measure.max_obliquity_deg = 180.0;
+    cfg.measure.max_obliquity = std::f32::consts::PI;
 
     let mut tracker = RibbonTracker::new(cfg)?;
     let time = clock.time("ribbon", 2, 12, || {

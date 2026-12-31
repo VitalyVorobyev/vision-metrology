@@ -192,7 +192,7 @@ def sample(img: np.ndarray, prior: np.ndarray, cfg: CoupledConfig) -> Profiles:
         polarity="any",
         select="all",
         step=cfg.step,
-        max_obliquity_deg=180.0,
+        max_obliquity=np.pi,
     )
     height, width = img.shape
     resp = np.zeros((len(pts), len(offsets)))

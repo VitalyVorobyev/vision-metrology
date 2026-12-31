@@ -7,7 +7,6 @@ use pyo3::types::PyList;
 use pyo3::wrap_pyfunction;
 
 use crate::config::{Edge2DConfig, FitConfig, LsdConfig};
-use crate::contour_py::ContourGraph;
 use crate::detector::detect_edges_impl;
 use crate::fit_py::{Circle, Ellipse, Line};
 use crate::segment::{

@@ -335,8 +335,8 @@ fn locate_at_any_scale(
     part_roi: Rect2f,
 ) -> Result<Vec<ShapeMatch>, Error> {
     find_scale_invariant(
-        model,
         &scene.as_view(),
+        model,
         ScaleHint::Roi(part_roi),           // or ScaleHint::Center(approx_center)
         &ScaleInvariantConfig::default(),
     )

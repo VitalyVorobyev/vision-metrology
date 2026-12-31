@@ -1,5 +1,6 @@
 //! What a ribbon tracker looks for, how far each stage searches, and how hard it works.
 
+use std::f32::consts::PI;
 use std::num::NonZeroUsize;
 
 use vm_primitives::Error;
@@ -50,9 +51,9 @@ pub struct RibbonCaliper {
     /// How each edge is located on the profile. [`Locate::MidpointCrossing`] finds one
     /// edge per profile and is rejected.
     pub locate: Locate,
-    /// Maximum angle, in degrees, between the strip and the image gradient at an edge.
-    /// `180.0` disables the check.
-    pub max_obliquity_deg: f32,
+    /// Maximum angle between the strip and the image gradient at an edge, in radians in
+    /// `(0, π]`. `π` disables the check.
+    pub max_obliquity: f32,
     /// How each profile is sampled and smoothed.
     pub profile: ProfileConfig,
 }
@@ -65,7 +66,7 @@ impl Default for RibbonCaliper {
             half_width: 2.0,
             threshold: m.threshold,
             locate: m.locate,
-            max_obliquity_deg: 180.0,
+            max_obliquity: PI,
             profile: m.profile,
         }
     }
@@ -80,7 +81,7 @@ impl RibbonCaliper {
             polarity: PolaritySelect::Any,
             select: EdgeSelect::All,
             locate: self.locate,
-            max_obliquity_deg: self.max_obliquity_deg,
+            max_obliquity: self.max_obliquity,
             profile: self.profile,
         }
     }
@@ -190,7 +191,7 @@ impl Default for RibbonConfig {
             measure: RibbonCaliper {
                 max_offset: 3.0,
                 half_width: 1.0,
-                max_obliquity_deg: 30.0,
+                max_obliquity: 30f32.to_radians(),
                 profile: ProfileConfig {
                     step: 0.5,
                     ..track.profile
@@ -270,9 +271,9 @@ fn validate_caliper(c: &RibbonCaliper, min_width: f32) -> Result<(), Error> {
         c.threshold,
         "ribbon threshold must be finite and non-negative",
     )?;
-    if !(c.max_obliquity_deg > 0.0 && c.max_obliquity_deg <= 180.0) {
+    if !(c.max_obliquity > 0.0 && c.max_obliquity <= PI) {
         return Err(Error::InvalidConfig(
-            "ribbon max_obliquity_deg must be in (0, 180]",
+            "ribbon max_obliquity must be in (0, pi] radians",
         ));
     }
     positive(

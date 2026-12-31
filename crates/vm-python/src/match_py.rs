@@ -412,14 +412,14 @@ impl ShapeMatcher {
     }
 }
 
-/// One-shot convenience: build a model and search a scene in a single call.
+/// Teach a model from `roi` of `model_image` and find it in `scene_image`, in one call.
 #[pyfunction]
-#[pyo3(signature = (model_image, roi, scene_image, model_config=None, search_config=None, model_mask=None))]
+#[pyo3(signature = (scene_image, model_image, roi, model_config=None, search_config=None, model_mask=None))]
 pub fn find_shape_model<'py>(
     py: Python<'py>,
+    scene_image: &Bound<'py, PyAny>,
     model_image: &Bound<'py, PyAny>,
     roi: (f32, f32, f32, f32),
-    scene_image: &Bound<'py, PyAny>,
     model_config: Option<ShapeModelConfig>,
     search_config: Option<ShapeSearchConfig>,
     model_mask: Option<&Bound<'py, PyAny>>,
