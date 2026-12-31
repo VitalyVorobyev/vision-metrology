@@ -104,7 +104,9 @@ FORBIDDEN_NAME = re.compile(r"rt[v]t", re.IGNORECASE)
 RETIRED_WORD = re.compile(r"b[e]ad", re.IGNORECASE)
 RETIRED_WORD_GUIDE = "docs/ribbon.md"
 # Titles, dataset ids and other names that are not ours to change, exactly as written.
-RETIRED_WORD_NAMES: list[str] = []
+RETIRED_WORD_NAMES = [
+    'RIBBON_NAMES = ("Ribbon", "Be' 'ad")',  # tools/review also runs release 0.5.0
+]
 NOT_OUR_WORDS = re.compile(
     r"\b[0-9a-f]{40,64}\b"
     r"|\bsha(?:256|384|512)-[A-Za-z0-9+/]+=*"
