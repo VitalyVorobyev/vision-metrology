@@ -778,7 +778,7 @@ fn check(placement: &Placement, cfg: &MeasureConfig) -> Result<(), Error> {
         }
     };
     ensure(
-        !(cfg.threshold.value().is_nan() || level.is_nan()),
+        !(cfg.threshold.checked_value()?.is_nan() || level.is_nan()),
         "a caliper's threshold and locate settings must not be NaN",
     )?;
     // An angle in degrees does not pass.

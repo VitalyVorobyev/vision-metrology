@@ -110,12 +110,12 @@ pub(super) fn validate_pairing(cfg: &RibbonConfig) -> Result<(), Error> {
         ));
     }
     positive(
-        c.saturation.value(),
+        c.saturation.checked_value()?,
         "ribbon coupling saturation must be finite and positive",
     )?;
     for (v, what) in [
         (
-            c.absent_level.value(),
+            c.absent_level.checked_value()?,
             "ribbon coupling absent_level must be finite and non-negative",
         ),
         (

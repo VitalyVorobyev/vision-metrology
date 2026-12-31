@@ -50,6 +50,9 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 
 - **A Tukey line through 5 or more points on an arc can rest on 2 of them**, `Converged` and with residuals of
   0. Four points are an error. The fit should need more points than determine the line.
+- **A caliper that lies wholly outside the image also names `full_scale`** in its hint. It read only border fill, so
+  the reason is its place, not the threshold.
+- **`RibbonCapper` gives `weak` without a hint on an image of 0 to 1.** Calipers and trackers name `full_scale` there.
 - **A caliper reads a small round edge too far inside**, by about σ²/2r of the smoothing: 0.02 px at a
   radius of 30 px. It is known, so it could be corrected or stated.
 - **Translation's default bias floor is a tolerance, not a calibration.** On the private

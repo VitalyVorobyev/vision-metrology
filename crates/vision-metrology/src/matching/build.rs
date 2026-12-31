@@ -498,7 +498,7 @@ fn check_config(cfg: &ShapeModelConfig) -> Result<(), Error> {
     if !cfg.reference_angle.is_finite() {
         return Err(Error::InvalidConfig("reference_angle must be finite"));
     }
-    if cfg.min_contrast.value().is_nan() {
+    if cfg.min_contrast.checked_value()?.is_nan() {
         return Err(Error::InvalidConfig("min_contrast must not be NaN"));
     }
     Ok(())

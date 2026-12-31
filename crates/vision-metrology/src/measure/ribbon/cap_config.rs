@@ -100,7 +100,7 @@ const MAX_CELLS: f64 = (1u64 << 24) as f64;
 pub(super) fn validate_cap(cfg: &RibbonCapConfig) -> Result<(), Error> {
     positive(cfg.sigma, "ribbon cap sigma must be finite and positive")?;
     positive(
-        cfg.saturation.value(),
+        cfg.saturation.checked_value()?,
         "ribbon cap saturation must be finite and positive",
     )?;
     if !(cfg.reach.is_finite() && cfg.reach >= 1.0) {

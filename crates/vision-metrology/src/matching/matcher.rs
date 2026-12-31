@@ -568,7 +568,7 @@ fn check(cfg: &ShapeSearchConfig) -> Result<(), Error> {
     )?;
     ensure(cfg.max_overlap >= 0.0, "max_overlap must not be negative")?;
     ensure(
-        !cfg.min_contrast.value().is_nan(),
+        !cfg.min_contrast.checked_value()?.is_nan(),
         "min_contrast must not be NaN",
     )?;
     for (start, end) in [cfg.angle_range, cfg.scale_range].into_iter().flatten() {

@@ -42,7 +42,7 @@ pub fn match_point_scores<P: Pixel>(
     m: &ShapeMatch,
     min_contrast: Contrast,
 ) -> Result<Vec<f32>, Error> {
-    if min_contrast.value().is_nan() {
+    if min_contrast.checked_value()?.is_nan() {
         return Err(Error::InvalidConfig(
             "match_point_scores: min_contrast must not be NaN",
         ));

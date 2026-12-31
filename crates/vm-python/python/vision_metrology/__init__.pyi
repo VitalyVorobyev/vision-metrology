@@ -79,11 +79,11 @@ class LsdConfig:
 
     `downscale_levels` (1) halves the image that many times before detecting; 0 keeps
     fine detail. `pre_smooth` ("binomial121") filters before each halving.
-    `angle_tolerance` (pi/8) is that of the gradient, in radians. `log_eps` (0) is the acceptance
-    threshold on log10 of the number of false alarms. `density_th` (0.7) is the least
+    `angle_tolerance` (pi/8) is that of the gradient, in radians, at most pi/2. `log_eps` (0) is
+    the acceptance threshold on log10 of the number of false alarms. `density_th` (0.7) is the least
     share of its rectangle a segment's support must fill. `n_bins` (1024) orders the
     pixels by gradient. `min_length` (3) is in pixels of the input image. A NaN setting
-    gives no segments."""
+    raises `ConfigError`, as does an angle in degrees above pi/2."""
 
     downscale_levels: int
     pre_smooth: str

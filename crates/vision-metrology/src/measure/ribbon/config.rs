@@ -291,7 +291,7 @@ fn validate_caliper(c: &RibbonCaliper, min_width: f32) -> Result<(), Error> {
         "ribbon half_width must be finite and non-negative",
     )?;
     non_negative(
-        c.threshold.value(),
+        c.threshold.checked_value()?,
         "ribbon threshold must be finite and non-negative",
     )?;
     if !(c.max_obliquity > 0.0 && c.max_obliquity <= PI) {

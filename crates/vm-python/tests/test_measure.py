@@ -534,7 +534,7 @@ def test_a_threshold_takes_the_full_scale():
         config = vm.MeasureConfig(threshold=vm.Contrast.gray_levels(5, full_scale=full_scale))
         assert [e.x for e in vm.Caliper.rect(*rect, config).measure(other)] == pytest.approx(want, abs=1e-3)
     assert repr(config.threshold) == "Contrast.gray_levels(5.0, full_scale=1.0)"
-    with pytest.raises(vm.ConfigError):
+    with pytest.raises(vm.ConfigError, match="full_scale"):
         vm.Caliper.rect(*rect, vm.MeasureConfig(threshold=vm.Contrast.gray_levels(5, full_scale=0)))
 
     lost = vm.Caliper.rect(*rect).measure(small)

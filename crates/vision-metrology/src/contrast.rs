@@ -1,6 +1,6 @@
 //! The unit of an edge threshold.
 
-use vm_primitives::{AsImageView, ImageView, Pixel};
+use vm_primitives::{AsImageView, Error, ImageView, Pixel};
 
 /// An edge threshold, and the unit it is in.
 ///
@@ -109,6 +109,21 @@ impl Contrast {
                     f32::NAN
                 }
             }
+        }
+    }
+
+    /// [`value`](Self::value) for the check of a setting, with an error that names a full scale
+    /// that is none.
+    pub(crate) fn checked_value(self) -> Result<f32, Error> {
+        match self {
+            Contrast::GrayLevels { full_scale, .. }
+                if !(full_scale.is_finite() && full_scale > 0.0) =>
+            {
+                Err(Error::InvalidConfig(
+                    "the full_scale of a threshold in grey levels must be finite and positive",
+                ))
+            }
+            _ => Ok(self.value()),
         }
     }
 
@@ -235,6 +250,8 @@ mod tests {
                 full_scale,
             };
             assert!(none.value().is_nan(), "{full_scale}");
+            let why = none.checked_value().expect_err("no full scale").to_string();
+            assert!(why.contains("full_scale"), "{why}");
         }
     }
 

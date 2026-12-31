@@ -98,7 +98,8 @@ pub struct LsdConfig {
     /// Neighbours are added to a growing region when their level line differs from
     /// the region's mean direction by at most this. It also sets the weakest usable
     /// gradient, `q / sin(angle_tolerance)` with `q` at 2/255 of the image's intensity range.
-    /// Values are clamped to the range from 0.1° to 89°. Default: π/8, 22.5°.
+    /// A value above π/2 is an error, so that one in degrees is not taken for radians. Others
+    /// are clamped to the range from 0.1° to 89°. Default: π/8, 22.5°.
     pub angle_tolerance: f32,
 
     /// NFA acceptance threshold in log₁₀ domain.
@@ -162,6 +163,9 @@ pub struct LsdDetector {
 /// every pixel with every line.
 const ANGLE_RANGE: (f64, f64) = (0.1 * PI / 180.0, 89.0 * PI / 180.0);
 
+/// The largest `angle_tolerance` that is no error: π/2, and the rounding of a conversion of 90°.
+const MAX_ANGLE: f32 = core::f32::consts::FRAC_PI_2 + 1e-6;
+
 /// The rectangle variants tried per position and width; see `Validator::improve`.
 const VARIANTS: f64 = 11.0;
 
@@ -185,21 +189,24 @@ impl LsdDetector {
     /// reduced [`LsdConfig::downscale_levels`] times.
     ///
     /// # Errors
-    /// [`Error::InvalidConfig`] when a number in `cfg` is NaN or `n_bins` is 0.
+    /// [`Error::InvalidConfig`] when a number in `cfg` is NaN, `angle_tolerance` is above π/2 or
+    /// not finite, or `n_bins` is 0.
     pub fn detect<P: Pixel>(
         &mut self,
         img: impl AsImageView<Pixel = P>,
         cfg: &LsdConfig,
     ) -> Result<Vec<LineSegment2f>, Error> {
         let img = img.as_view();
-        let gates = [
-            cfg.angle_tolerance,
-            cfg.log_eps,
-            cfg.density_th,
-            cfg.min_length,
-        ];
-        if gates.iter().any(|v| v.is_nan()) {
+        if [cfg.log_eps, cfg.density_th, cfg.min_length]
+            .iter()
+            .any(|v| v.is_nan())
+        {
             return Err(Error::InvalidConfig("an LSD setting is NaN"));
+        }
+        if !(cfg.angle_tolerance.is_finite() && cfg.angle_tolerance <= MAX_ANGLE) {
+            return Err(Error::InvalidConfig(
+                "LSD angle_tolerance must be finite and at most pi/2 radians, not in degrees",
+            ));
         }
         if cfg.n_bins == 0 {
             return Err(Error::InvalidConfig("LSD n_bins must be at least 1"));

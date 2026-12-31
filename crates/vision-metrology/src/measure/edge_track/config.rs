@@ -309,7 +309,7 @@ pub(super) fn validate(cfg: &EdgeTrackConfig) -> Result<(), Error> {
         "edge max_offset must be finite and positive",
     )?;
     positive(
-        cfg.saturation.value(),
+        cfg.saturation.checked_value()?,
         "edge saturation must be finite and positive",
     )?;
     validate_caliper(&cfg.caliper)?;
@@ -336,7 +336,7 @@ pub(super) fn validate(cfg: &EdgeTrackConfig) -> Result<(), Error> {
     if let EdgeSelection::Coupled(c) = &cfg.selection {
         for (v, what) in [
             (
-                c.absent_level.value(),
+                c.absent_level.checked_value()?,
                 "edge coupling absent_level must be finite and non-negative",
             ),
             (
@@ -371,7 +371,7 @@ fn validate_caliper(c: &EdgeCaliper) -> Result<(), Error> {
         "edge half_width must be finite and non-negative",
     )?;
     non_negative(
-        c.threshold.value(),
+        c.threshold.checked_value()?,
         "edge threshold must be finite and non-negative",
     )?;
     if !(c.max_obliquity > 0.0 && c.max_obliquity <= PI) {
