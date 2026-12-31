@@ -1,0 +1,22 @@
+{
+ "schema": "vm.review.case.v1",
+ "id": "contours-crack",
+ "operator": "contour_graph",
+ "title": "Crack on rough concrete",
+ "image": "docs/assets/sources/dam_crack.png",
+ "sha256": "277c9072cd4c8e4c359b6880d5c3294f5c09c5e0eeb4d89e33f6804d1ed54f37",
+ "settings": {},
+ "show": [
+  "chain",
+  "chain-end"
+ ],
+ "licence": "CC-BY-4.0",
+ "source": "docs/assets/ATTRIBUTION.md",
+ "area": [
+  180,
+  200,
+  280,
+  240
+ ],
+ "question": "Can you follow the two edges of the crack along one or a few chains?"
+}

@@ -1,0 +1,60 @@
+{
+ "schema": "vm.review.case.v1",
+ "id": "ribbon-vessel",
+ "operator": "ribbon",
+ "title": "Blood vessel with branches and a bright middle",
+ "image": "data/hrf/extracted/images/04_h.jpg",
+ "sha256": "54de5735bc08c610d528e6aa8d7dfdce5d093ab69704d51a20a99e73ca9f5d81",
+ "settings": {
+  "min_width": 10.0,
+  "max_width": 40.0,
+  "threshold": 1.0,
+  "search": 20.0
+ },
+ "inputs": {
+  "prior": [
+   [
+    1350,
+    495
+   ],
+   [
+    1560,
+    465
+   ],
+   [
+    1785,
+    459
+   ],
+   [
+    1920,
+    366
+   ],
+   [
+    2070,
+    324
+   ],
+   [
+    2220,
+    339
+   ],
+   [
+    2340,
+    435
+   ]
+  ]
+ },
+ "show": [
+  "first",
+  "second",
+  "lost"
+ ],
+ "licence": "CC-BY-4.0",
+ "source": "https://www5.cs.fau.de/research/data/fundus-images/",
+ "area": [
+  1880,
+  290,
+  480,
+  170
+ ],
+ "question": "Do the two edge lines stay on the edges of the same vessel all the way?"
+}

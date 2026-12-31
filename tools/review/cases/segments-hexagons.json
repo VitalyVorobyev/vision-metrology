@@ -1,0 +1,18 @@
+{
+ "schema": "vm.review.case.v1",
+ "id": "segments-hexagons",
+ "operator": "line_segments",
+ "title": "Hexagonal pieces on a table",
+ "image": "docs/assets/sources/hpatches_objects_1.png",
+ "sha256": "5446aff41316af43438a5745a812d3dd3c7293c98c177abe67891275d61d4f0a",
+ "settings": {},
+ "licence": "MIT",
+ "source": "docs/assets/ATTRIBUTION.md",
+ "area": [
+  160,
+  470,
+  200,
+  160
+ ],
+ "question": "Is there one segment for each side of the hexagons?"
+}

@@ -1,0 +1,30 @@
+{
+ "schema": "vm.review.case.v1",
+ "id": "blobs-pad-holes",
+ "operator": "blobs",
+ "title": "Round holes in bright pads",
+ "image": "docs/assets/sources/pico2_pcb.png",
+ "sha256": "8d7441e7fec36b52f110d55c3b160277a26f59a36fa9f984801b01068e798170",
+ "settings": {
+  "foreground": "dark",
+  "method": "fixed",
+  "level": 150,
+  "min_area": 60,
+  "max_area": 400,
+  "min_circularity": 0.6
+ },
+ "show": [
+  "blob",
+  "centre",
+  "ellipse"
+ ],
+ "licence": "CC0-1.0",
+ "source": "docs/assets/ATTRIBUTION.md",
+ "area": [
+  160,
+  215,
+  300,
+  80
+ ],
+ "question": "Does the ellipse fit each dark hole, and is every hole found?"
+}

@@ -1,0 +1,25 @@
+{
+ "schema": "vm.review.case.v1",
+ "id": "blobs-touching",
+ "operator": "blobs",
+ "title": "Solder joint cut from its trace",
+ "image": "docs/assets/sources/pcb_traces.png",
+ "sha256": "e7a56bb3c6ec4c65f13a4154fee3c0544c838db43fa659b83691a21825d10ace",
+ "settings": {
+  "min_area": 60,
+  "split_touching": 3
+ },
+ "show": [
+  "blob",
+  "centre"
+ ],
+ "licence": "CC-BY-2.0",
+ "source": "docs/assets/ATTRIBUTION.md",
+ "area": [
+  60,
+  440,
+  150,
+  130
+ ],
+ "question": "Is the joint cut from the trace that runs into it, and is the trace left whole?"
+}
