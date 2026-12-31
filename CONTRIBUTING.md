@@ -215,6 +215,8 @@ node tools/smoke-npm.mjs
   ground truth, in CI, deterministic. *Public real*: a registered dataset with a frozen
   split, reported with bootstrap intervals. *Private*: application sequences under opaque
   labels, aggregates only. Tracked files never name private data beyond those labels.
+- **Review by a person.** [`tools/review`](tools/review/README.md) shows results on real images
+  and keeps the remarks. A remark becomes a failing test before the fix.
 - **Private datasets** are not distributed, and no test needs one:
   - the can-end frames, which the examples `inspect_canend`, `pose_audit` and `pose_truth` read;
   - the glue-rig sequence in `data/glue-rig`, which the example `align_crops` reads.

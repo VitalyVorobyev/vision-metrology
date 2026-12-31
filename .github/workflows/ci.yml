@@ -507,6 +507,10 @@ jobs:
           pip install scipy opencv-python-headless
           pytest tools/surface_eval -q
 
+      # Its server, its files and its summary, on a drawn image.
+      - name: Test the review tool
+        run: pytest tools/review -q
+
       # The same: drawn parts of known size.
       - name: Test the repeatability tool
         run: pytest tools/repeatability -q
@@ -638,6 +642,14 @@ jobs:
       - name: Build
         working-directory: lab/frontend
         run: bun run build
+
+      - name: Check the page of the review tool
+        working-directory: tools/review/app
+        run: |
+          bun install --frozen-lockfile
+          bun run lint
+          bun run test
+          bun run build
 
       # The desktop shell is a standalone cargo workspace (see its Cargo.toml),
       # so `--workspace` in the jobs above never reaches it. Its GUI dependencies

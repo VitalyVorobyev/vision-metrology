@@ -33,8 +33,9 @@ labelled as such. A quality gate counts only if a deliberately bad prediction fa
 
 **What stays downstream:** acquisition, recipes, the limits of a part and what a verdict means
 for it, tool and dispenser models, view selection for a laid curve ([#75], closed as not planned), pairing with blank
-runs by external stamps, reviewer interfaces and label stores. The lab may hold recipes and
-tolerances; the library reports measured values, their residuals and their σ, and compares one
+runs by external stamps, and labels of production parts. The lab may hold recipes and
+tolerances, and [`tools/review`](../../tools/review/README.md) holds a person's remarks on this
+library's own results; the library reports measured values, their residuals and their σ, and compares one
 value with given limits. Calibration solvers and target detection belong in the calibration crates ([ADR-0003](adr/0003-metric-calibration-bridge.md)).
 
 The motion models are not expanded further. Registration must not depend on the tracked

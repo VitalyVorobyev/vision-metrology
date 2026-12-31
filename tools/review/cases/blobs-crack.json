@@ -1,0 +1,27 @@
+{
+ "schema": "vm.review.case.v1",
+ "id": "blobs-crack",
+ "operator": "blobs",
+ "title": "Crack picked out by local contrast",
+ "image": "docs/assets/sources/dam_crack.png",
+ "sha256": "277c9072cd4c8e4c359b6880d5c3294f5c09c5e0eeb4d89e33f6804d1ed54f37",
+ "settings": {
+  "method": "local_contrast",
+  "foreground": "dark",
+  "radius": 15,
+  "deviations": 0.8,
+  "min_area": 60
+ },
+ "show": [
+  "blob"
+ ],
+ "licence": "CC-BY-4.0",
+ "source": "docs/assets/ATTRIBUTION.md",
+ "area": [
+  180,
+  200,
+  280,
+  240
+ ],
+ "question": "Is the crack one region, and is the rest of the concrete left out?"
+}

@@ -1,0 +1,18 @@
+{
+ "schema": "vm.review.case.v1",
+ "id": "segments-chip",
+ "operator": "line_segments",
+ "title": "Chip and crystal on a board",
+ "image": "docs/assets/sources/arduino_uno.png",
+ "sha256": "2846de8330a1b14f72191a7b34a1dd50d928c09912fbf64979bffed5b2aee7f4",
+ "settings": {},
+ "licence": "CC0-1.0",
+ "source": "docs/assets/ATTRIBUTION.md",
+ "area": [
+  430,
+  180,
+  300,
+  230
+ ],
+ "question": "Are the outlines of the chip and the crystal there?"
+}

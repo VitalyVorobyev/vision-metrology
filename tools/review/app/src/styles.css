@@ -1,0 +1,31 @@
+@import "tailwindcss";
+@import "@vitavision/ui/fonts.css";
+@import "@vitavision/ui/styles.css";
+@import "@vitavision/stage2d/styles.css";
+@import "@vitavision/workbench/styles.css";
+
+@layer base {
+  /* A fixed frame, not a document: only the panels scroll. */
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+  }
+}
+
+/* Marks on a grey picture, the same in both themes. */
+:root {
+  --mark-orange: #ff9f1c;
+  --mark-blue: #4aa8ff;
+  --mark-green: #2ee6a6;
+  --mark-pink: #ff6ac1;
+  --mark-yellow: #ffe14d;
+  --mark-violet: #a78bfa;
+  --mark-cyan: #22d3ee;
+  --mark-magenta: #e879f9;
+  --mark-white: #ffffff;
+  --mark-grey: #c7ced6;
+  --mark-red: #ff4d4d;
+  --mark-lime: #b6ff00;
+}
