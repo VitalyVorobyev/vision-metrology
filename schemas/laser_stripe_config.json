@@ -10,16 +10,16 @@
     "min_score": {
       "type": "number",
       "format": "float",
-      "description": "Lowest detection score of a valid sample, in grey levels. The score is the\nstrength of the weaker edge, doubled, reduced by 2% per pixel between the stripe\nand where the last scans lead to expect it.",
+      "description": "Lowest detection score of a valid sample, in grey levels. The score is the\nstrength of the weaker edge, doubled.",
       "default": 0.0
     },
-    "min_lead": {
-      "type": "number",
-      "format": "float",
-      "description": "How many times as strong as the other pairs of edges on its scan a stripe must be,\n`[0, 1000]`; a few stronger ones do no harm. 0 accepts noise as well; 3 keeps scans\nwithout a stripe empty.",
-      "minimum": 0.0,
-      "maximum": 1000.0,
-      "default": 0.0
+    "min_lines": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 1,
+      "description": "The shortest piece of stripe that counts, scans, `[1, 100000]`. A piece follows a smooth\ncourse; one among many edges as strong, as on a lit target, needs up to 4 times as many.",
+      "maximum": 100000,
+      "default": 12
     },
     "min_width": {
       "type": "number",
@@ -43,13 +43,6 @@
       "maximum": 20.0,
       "default": 1.2
     },
-    "max_jump_px": {
-      "type": "number",
-      "format": "float",
-      "description": "Largest distance of the centre from where the last scans lead to expect it,\npixels.",
-      "minimum": 0.0,
-      "default": 8.0
-    },
     "median_half_window": {
       "type": [
         "integer",
@@ -58,16 +51,6 @@
       "format": "uint",
       "minimum": 0,
       "description": "Half-window of a running median over the centres, scans, `[0, 100]`;\n`null` reports the centres as detected.",
-      "default": null
-    },
-    "search_half_width": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "format": "uint",
-      "minimum": 0,
-      "description": "Largest distance of the stripe from the brightest spot of its scan, pixels, for\nimages with a lit target in view; 8 suits a stripe up to 10 px wide. `null` searches\nthe whole scan, and takes the edges of such a target for a stripe.",
       "default": null
     }
   },

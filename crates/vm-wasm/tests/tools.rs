@@ -206,12 +206,25 @@ fn laser_stripe_centres_rows_and_columns() {
             assert!((s.right.unwrap() - (truth + 3.0)).abs() < 0.15);
         }
         assert!((out.mean_width.unwrap() - 6.0).abs() < 0.1);
-        let nowhere = LaserStripeConfig {
-            search_half_width: Some(0),
-            ..cfg
-        };
-        let out = laser_stripe::run(image_view(&pixels, 96, 96).unwrap(), &nowhere).unwrap();
-        assert!(out.valid_count < 96);
+        // The stripe is on 20 of the 96 scans, so a longer piece is not found.
+        let mut part = vec![0; pixels.len()];
+        for scan in 40..60 {
+            for along in 0..96 {
+                let at = match axis {
+                    LaserAxis::Rows => scan * 96 + along,
+                    LaserAxis::Columns => along * 96 + scan,
+                };
+                part[at] = pixels[at];
+            }
+        }
+        for (min_lines, found) in [(12, 20), (30, 0)] {
+            let cfg = LaserStripeConfig {
+                min_lines,
+                ..cfg.clone()
+            };
+            let out = laser_stripe::run(image_view(&part, 96, 96).unwrap(), &cfg).unwrap();
+            assert_eq!(out.valid_count, found);
+        }
     }
 }
 
@@ -297,6 +310,7 @@ fn bad_input_is_an_error_with_a_reason() {
         (laser(64, 64, ""), "invalid config"),
         (laser(64, 64, r#"{"sigmas":1}"#), "sigmas"),
         (laser(64, 64, r#"{"sigma":0}"#), "sigma"),
+        (laser(64, 64, r#"{"min_lines":0}"#), "min_lines"),
         (laser(64, 64, r#"{"sigma":1e39}"#), "sigma"),
         (shape([f32::NAN, 0.0, 10.0, 10.0], "{}"), "region"),
         (shape([0.0, 0.0, 65.0, 10.0], "{}"), "region"),

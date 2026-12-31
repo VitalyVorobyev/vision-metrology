@@ -216,11 +216,9 @@ def test_the_repr_of_every_config_builds_the_same_config():
         seen.add(name)
         wrong += [] if evaluates(config) else [f"{name}: {config!r}"]
         config, stuck = changed(config)
-        # These have no setters, and `sequence` belongs to one value of `select`, as
-        # `search_half_width` does to one of `coarse`.
+        # These have no setters, and `sequence` belongs to one value of `select`.
         fixed = name in ("CropSpec", "Locate", "Refine")
-        bound = [("MeasureConfig", "sequence"), ("LaserExtractConfig", "search_half_width")]
-        stuck = [f for f in stuck if not fixed and (name, f) not in bound]
+        stuck = [f for f in stuck if not fixed and (name, f) != ("MeasureConfig", "sequence")]
         wrong += [f"{name}.{f}: {config!r}" for f in stuck]
         for field in fields(config):
             try:
@@ -232,7 +230,6 @@ def test_the_repr_of_every_config_builds_the_same_config():
             "SimilarityConfig", "LaserExtractConfig"} <= seen
     assert not wrong, "\n".join(wrong)
     assert evaluates(vm.MeasureConfig(select="in_order", sequence=["rising", "either"]))
-    assert evaluates(vm.LaserExtractConfig(search_half_width=8))
 
 
 def test_a_repr_keeps_every_value():
@@ -351,8 +348,8 @@ UNCHECKED = """RibbonCaliper.border_constant RibbonCaliper.kernel_radius_px Ribb
     Edge1DConfig.border_value Edge1DConfig.centroid_radius EdgeCaliper.border_constant
     EdgeCaliper.kernel_radius_px FitConfig.inlier_tol FitConfig.loss_scale FitConfig.max_iters
     FitConfig.min_inliers FitConfig.ransac_iters FitConfig.seed InspectConfig.bright
-    InspectConfig.dark LaserExtractConfig.max_gap_scans LaserExtractConfig.roi_half_width
-    LaserExtractConfig.search_half_width LaserExtractConfig.smoothing_half_window
+    InspectConfig.dark LaserExtractConfig.max_gap_lines LaserExtractConfig.min_lines
+    LaserExtractConfig.smoothing_half_window
     LsdConfig.downscale_levels
     MeasureConfig.border_constant MeasureConfig.kernel_radius_px MeasureConfig.locate
     MeasureConfig.sequence MomentScaleConfig.min_area PieceConfig.min_points RigPoseConfig.anchor
