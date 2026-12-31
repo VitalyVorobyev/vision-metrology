@@ -83,9 +83,6 @@ def requests_that_work(client: TestClient) -> dict[str, tuple[str, dict]]:
         "adaptive": ("/api/features/segment", {
             "image_id": shapes, "mode": "adaptive", "radius": 5, "offset": 5.0, "min_area": 50,
         }),
-        "region_grow": ("/api/features/segment", {
-            "image_id": shapes, "mode": "region_grow", "max_gap": 2.0, "min_area": 50,
-        }),
         "laser": ("/api/features/laser", {
             "image_id": ids["sample_laser_stripe.png"], "sigma": 1.5, "min_score": 5.0,
             "min_width": 1.5, "max_width": 25.0,
@@ -111,7 +108,7 @@ def _numbers(value, path=()) -> Iterator[tuple[tuple, float]]:
 
 ROUTES = [
     "teach", "crop", "find", "scale", "logpolar", "measure", "rectify", "displacement", "masked",
-    "edges", "lsd", "adaptive", "region_grow", "laser", "ribbon",
+    "edges", "lsd", "adaptive", "laser", "ribbon",
 ]
 
 

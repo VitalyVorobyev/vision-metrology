@@ -105,6 +105,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The `stage_timing` example, and the development tools `tools/contrast_eval` and `tools/filter_bench`. Their
   results stay in `docs/evidence`, with links to the tools as of 0.5.0.
+- **`segment::grow_regions`** and `RegionGrowConfig`, also in Python and the lab. `watershed` with markers separates regions along
+  edges. The feature `segment` no longer turns on `contour`.
 
 ### Migration
 
@@ -122,6 +124,8 @@ Rows in bold run without an error and give other results.
 | **`Histogram::percentile` and `stretch_contrast` could take a neighbouring value for a percentage such as 99.9, too high or too low** | **The value at the exact rank. Percentages that `f32` holds exactly, such as 1, 50 and 99, give the same as before** | **nothing** |
 | **`Edge2DDetector` left gaps in edges near 45°, so `min_component_size`, `min_length` or a score cutoff may be set for the pieces** | **Longer edges, up to 5% more edgels and more junctions in texture. Check cutoffs that were only just enough** | **nothing** |
 | **A shape model with more edges than `max_points` scored low, and `min_score` may allow for that** | **The same model, taught again, scores up to 1.0. Raise `min_score` if it was lowered for this. Saved models score as before** | **nothing** |
+| `segment::grow_regions`, `RegionGrowConfig`; in Python also `Segmenter.grow_regions`; in the lab the mode `region_grow` | `watershed` on the gradient magnitude, with one marker for each region | the compiler; `AttributeError` in Python; 422 from the lab |
+| The feature `segment` turned on `contour` | Name `contour` too, if you build without the default features | the compiler |
 
 ## [0.5.0] – 2026-12-24
 

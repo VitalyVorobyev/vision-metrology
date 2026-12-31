@@ -12,19 +12,17 @@
 //!    compression; C4 and C8 connectivity.
 //! 3. **Watershed** — marker-based priority-queue flood-fill on a relief, such as a
 //!    gradient magnitude.
-//! 4. **Edgel region growing** — chamfer-distance driven region fill using a
-//!    `ContourGraph` as the boundary source.
-//! 5. **Region boundaries** — `boundaries` traces each labelled region's outer loop and
+//! 4. **Region boundaries** — `boundaries` traces each labelled region's outer loop and
 //!    holes along pixel-cell boundaries, with exact half-pixel vertices and exact area.
-//! 6. **Iso-contours** — `iso_contours` runs marching squares on a scalar image.
-//! 7. **Masks** — set operations (`combine_masks`, `invert_mask`) and hole filling
+//! 5. **Iso-contours** — `iso_contours` runs marching squares on a scalar image.
+//! 6. **Masks** — set operations (`combine_masks`, `invert_mask`) and hole filling
 //!    (`fill_holes`).
-//! 8. **Selection** — `keep_regions` keeps the regions that a measurement chose and numbers
+//! 7. **Selection** — `keep_regions` keeps the regions that a measurement chose and numbers
 //!    them without gaps; `remove_border_regions` drops those that the image cuts off.
-//! 9. **Measurement** — `component_stats` and `blob_features` from the shape of a region,
+//! 8. **Measurement** — `component_stats` and `blob_features` from the shape of a region,
 //!    `gray_features` from an image under it, `inscribed_circles` for its thickest place.
 //!
-//! Labelling, the watershed and region growing return a [`LabelMap`], and everything that
+//! Labelling and the watershed return a [`LabelMap`], and everything that
 //! measures regions takes one, so their results can be passed on as they are.
 //!
 //! Boundaries and iso-contours of a mask are priors for placing a measurement on the
@@ -47,7 +45,6 @@ mod label_map;
 mod levels;
 mod local_contrast;
 mod mask;
-mod region;
 mod select;
 mod threshold;
 mod watershed;
@@ -63,7 +60,6 @@ pub use label_map::LabelMap;
 pub use levels::{threshold_band, threshold_hysteresis};
 pub use local_contrast::{Foreground, LocalContrastConfig, threshold_local_contrast};
 pub use mask::{MaskOp, combine_masks, fill_holes, invert_mask};
-pub use region::{RegionGrowConfig, grow_regions};
 pub use select::{keep_regions, remove_border_regions};
 pub use threshold::{AdaptiveThreshConfig, adaptive_threshold, otsu_threshold, threshold_binary};
 pub use watershed::watershed;

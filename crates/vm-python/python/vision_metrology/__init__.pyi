@@ -2770,13 +2770,6 @@ class Segmenter:
         self, relief: npt.NDArray[np.float32], markers: List[Tuple[int, int]]
     ) -> Tuple[npt.NDArray[np.int32], int]:
         """Same as the function `watershed`."""
-    def grow_regions(
-        self,
-        graph: ContourGraph,
-        max_gap: float = 2.0,
-        min_area: int = 50,
-    ) -> Tuple[npt.NDArray[np.int32], int]:
-        """Same as the function `grow_regions`."""
 
 @final
 class Edge1DConfig:
@@ -4623,13 +4616,13 @@ def component_stats(
     label_img: npt.NDArray[np.int32], n_labels: int, min_area: int = 1
 ) -> List[ComponentStats]:
     """Size and position of each component with at least `min_area` pixels. `label_img` and
-    `n_labels` are what `label_components`, `watershed` or `grow_regions` returned: 0 is
+    `n_labels` are what `label_components` or `watershed` returned: 0 is
     background and the regions are 1 to `n_labels`. Raises `ValueError` for a label outside that range."""
 def blob_features(
     label_img: npt.NDArray[np.int32], n_labels: int, min_area: int = 1
 ) -> List[BlobFeatures]:
     """Shape measurements of each component with at least `min_area` pixels. `label_img` and
-    `n_labels` are what `label_components`, `watershed` or `grow_regions` returned: 0 is
+    `n_labels` are what `label_components` or `watershed` returned: 0 is
     background and the regions are 1 to `n_labels`. Raises `ValueError` for a label outside that range."""
 def gray_features(
     label_img: npt.NDArray[np.int32],
@@ -4691,12 +4684,6 @@ def watershed(
     `(labels, n)` as `label_components` does: the region of `markers[i]` is `i + 1`, and the
     ridge between two regions is 0. Raises `ConfigError` for a marker outside the image or
     two on the same pixel."""
-def grow_regions(
-    graph: ContourGraph, max_gap: float = 2.0, min_area: int = 50
-) -> Tuple[npt.NDArray[np.int32], int]:
-    """Label the areas between the contours of `graph`. Returns `(labels, n)` as
-    `label_components` does. Pixels within `max_gap` of a contour and areas under `min_area`
-    pixels are 0. Raises `ConfigError` for a `max_gap` that is NaN or negative."""
 def build_contour_graph(
     img: ImageAny,
     edge_config: Optional[Edge2DConfig] = None,

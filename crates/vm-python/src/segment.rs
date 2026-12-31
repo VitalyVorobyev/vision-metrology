@@ -7,8 +7,8 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyList;
 use vision_metrology::segment::{
-    AdaptiveThreshConfig, LabelMap, RegionGrowConfig, adaptive_threshold, blob_features,
-    component_stats, grow_regions, label_components, otsu_threshold, threshold_binary, watershed,
+    AdaptiveThreshConfig, LabelMap, adaptive_threshold, blob_features, component_stats,
+    label_components, otsu_threshold, threshold_binary, watershed,
 };
 use vm_primitives::{Connectivity, Error, Image};
 
@@ -318,17 +318,6 @@ pub(crate) fn watershed_impl<'py>(
     labels_to_py(py, move || watershed(&image, &markers))
 }
 
-pub(crate) fn grow_regions_impl<'py>(
-    py: Python<'py>,
-    graph: &ContourGraph,
-    max_gap: f32,
-    min_area: u32,
-) -> PyResult<LabelsAndCount<'py>> {
-    let cfg = RegionGrowConfig { max_gap, min_area };
-    let graph = graph.native();
-    labels_to_py(py, || grow_regions(graph, &cfg))
-}
-
 /// Python-facing segmentation helper.
 #[pyclass]
 pub struct Segmenter {}
@@ -414,17 +403,5 @@ impl Segmenter {
         markers: Vec<(usize, usize)>,
     ) -> PyResult<LabelsAndCount<'py>> {
         watershed_impl(py, relief, markers)
-    }
-
-    /// Grow interior regions separated by contour edgels in `graph`.
-    #[pyo3(signature = (graph, max_gap=2.0, min_area=50))]
-    pub fn grow_regions<'py>(
-        &self,
-        py: Python<'py>,
-        graph: &ContourGraph,
-        max_gap: f32,
-        min_area: u32,
-    ) -> PyResult<LabelsAndCount<'py>> {
-        grow_regions_impl(py, graph, max_gap, min_area)
     }
 }

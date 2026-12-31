@@ -349,13 +349,6 @@ def watershed(name):
     return dict(call=lambda: function(relief, [(10, 10), (100, 60)]), arrays=[relief])
 
 
-@gil("grow_regions", "Segmenter.grow_regions")
-def grow_regions(name):
-    graph = vm.build_contour_graph(big(bracket(), (2, 2)))
-    function = vm.grow_regions if name == "grow_regions" else vm.Segmenter().grow_regions
-    return dict(call=lambda: function(graph))
-
-
 def long_signal():
     step = np.concatenate([np.full(12, 10.0), [40, 90, 150], np.full(20, 180.0),
                            [120, 50], np.full(9, 20.0)])

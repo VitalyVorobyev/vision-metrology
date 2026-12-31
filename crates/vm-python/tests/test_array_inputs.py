@@ -1052,10 +1052,8 @@ def test_a_label_outside_the_range_is_refused_with_its_place():
 def test_every_labelling_feeds_every_measurement():
     relief = np.zeros((20, 24), np.float32)
     relief[:, 10] = 10.0
-    image = np.zeros((40, 60), np.uint8)
-    image[:, 30:] = 200
     for labels_, n in (vm.watershed(relief, [(2, 2), (17, 17)]),
-                       vm.grow_regions(vm.build_contour_graph(image, connectivity=4))):
+                       vm.label_components((relief == 0.0).astype(np.uint8), connectivity=4)):
         assert (labels_.dtype, labels_.min(), labels_.max(), n) == (np.int32, 0, 2, 2)
         for function in (vm.component_stats, vm.blob_features, vm.boundaries):
             assert [found.label for found in function(labels_, n)] == [1, 2]

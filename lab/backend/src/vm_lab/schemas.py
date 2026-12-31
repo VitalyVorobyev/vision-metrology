@@ -681,12 +681,11 @@ class LsdResponse(BaseModel):
 
 class SegmentRequest(BaseModel):
     image_id: str
-    mode: Literal["otsu", "fixed", "adaptive", "region_grow"] = "otsu"
+    mode: Literal["otsu", "fixed", "adaptive"] = "otsu"
     threshold: int = Field(default=128, ge=0, le=255)
     invert: bool = False
     radius: int = Field(default=15, ge=1, le=128)
     offset: float = 5.0
-    max_gap: float = Field(default=2.0, gt=0.0)
     connectivity: Literal[4, 8] = 8
     min_area: int = Field(default=25, ge=1)
     morph_op: Literal["none", "open", "close", "erode", "dilate"] = "none"

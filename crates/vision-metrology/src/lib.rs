@@ -125,10 +125,10 @@ pub mod prelude {
     pub use crate::segment::{
         AdaptiveThreshConfig, BlobFeatures, BoundaryLoop, ComponentStats, Foreground,
         GrayFeatureConfig, GrayFeatures, InscribedCircle, IsoContour, LabelMap,
-        LocalContrastConfig, LoopKind, MaskOp, MinAreaRect, RegionGrowConfig, adaptive_threshold,
-        blob_features, boundaries, boundaries_of_mask, combine_masks, component_stats, fill_holes,
-        gray_features, grow_regions, inscribed_circles, invert_mask, iso_contours, keep_regions,
-        label_components, otsu_threshold, remove_border_regions, threshold_band, threshold_binary,
+        LocalContrastConfig, LoopKind, MaskOp, MinAreaRect, adaptive_threshold, blob_features,
+        boundaries, boundaries_of_mask, combine_masks, component_stats, fill_holes, gray_features,
+        inscribed_circles, invert_mask, iso_contours, keep_regions, label_components,
+        otsu_threshold, remove_border_regions, threshold_band, threshold_binary,
         threshold_hysteresis, threshold_local_contrast, watershed,
     };
     #[cfg(feature = "surface")]

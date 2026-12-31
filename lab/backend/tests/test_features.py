@@ -44,7 +44,6 @@ def test_features(client, ids):
     blobs = features("segment", mode="otsu", min_area=50)
     assert blobs["blob_count"] >= 4 and blobs["threshold_used"] is not None
     assert client.get(blobs["mask_url"]).headers["content-type"] == "image/png"
-    assert features("segment", mode="region_grow", min_area=50)["blob_count"] >= 4
     laser = features("laser", "sample_laser_stripe.png", axis="cols", sigma=1.5, min_score=5.0)
     assert laser["sample_count"] > 150 and laser["coverage"] > 0.6
     assert laser["mean_width"] is not None and len(laser["overlay"]) > 50

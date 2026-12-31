@@ -20,7 +20,7 @@ For binary masks (`u8`, non-zero treated as foreground), `StructuringElement::Sq
 - `euclidean_distance(&view)` is the exact distance of each pixel to the nearest foreground pixel, and infinite
   in a mask without one.
 - `chamfer_distance(&view)` computes a dense 2-D Euclidean-approximate distance map (to foreground
-  edges or seeds), powering region growing and proximity queries. Values are exact along rows and
+  edges or seeds), for splitting touching parts and proximity queries. Values are exact along rows and
   columns, and otherwise between 5.7 % below and 5.4 % above the true distance.
 
 The time of erosion, dilation, opening and closing does not depend on the radius. A closing works on an

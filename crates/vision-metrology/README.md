@@ -35,7 +35,7 @@ vision-metrology = "0.5"
 | `relate` | Dimensions between fits, each with its standard deviation: distances, `gap`, angles and corners, `concentricity`, `parallelism` and `perpendicularity`; `Measured::with_allowance` for what the deviation does not hold; `Tolerance::check` for pass, fail or uncertain |
 | `profile` | Laser profiles in millimetres, experimental: `Profile::line` and `circle` for pieces, `step`, `seam` (gap and flush), `corner`, crown and area; `HeightMap` from many profiles, with `plane`, `flatness`, `volume` and `plane_step` |
 | `scale` | Scale estimation for `matching` (moments / log-polar) and `find_scale_invariant`: estimate once, resample the model, verify in a narrow band |
-| `segment` | Global binary (`threshold_binary`), Otsu, adaptive, band, hysteresis and local-contrast thresholding; mask operations and hole filling; connected-component labeling with per-component stats and extended blob shape descriptors (moments, convex hull, minimum-area rectangle, circularity, solidity, rectangularity); grey-value features and inscribed circles; selection of regions by any measurement (`keep_regions`, `remove_border_regions`); watershed; edgel region growing; one `LabelMap` for the results of all three labellings; ordered region boundaries (`boundaries`: outer loops and holes on pixel-cell boundaries, exact area) and marching-squares `iso_contours`, both priors for a measurement |
+| `segment` | Global binary (`threshold_binary`), Otsu, adaptive, band, hysteresis and local-contrast thresholding; mask operations and hole filling; connected-component labeling with per-component stats and extended blob shape descriptors (moments, convex hull, minimum-area rectangle, circularity, solidity, rectangularity); grey-value features and inscribed circles; selection of regions by any measurement (`keep_regions`, `remove_border_regions`); watershed; one `LabelMap` for the results of both labellings; ordered region boundaries (`boundaries`: outer loops and holes on pixel-cell boundaries, exact area) and marching-squares `iso_contours`, both priors for a measurement |
 | `surface` | `ReferenceModel`: mean and spread of every pixel, learned from images of good parts one at a time, with masks, merging and save/load; `SurfaceInspector`: masks and a signed map of what differs by more than an absolute and a relative limit, with an optional shift tolerance |
 | `warp` | `Map`: a precomputed `dst → src` coordinate table (affine / projective / polar / log-polar / `from_fn`) with `apply` / `apply_with_mask` and a validity mask |
 
@@ -63,7 +63,7 @@ vision-metrology = { version = "0.5", default-features = false, features = ["mat
 | `relate` | `relate` | `fit` |
 | `profile` | `profile`; `Profile::from_laser` with `laser` and `metric` | `relate` |
 | `scale` | `scale` | `corr`, `matching`, `segment`, `warp` |
-| `segment` | `segment` | `contour` (region growing consumes a `ContourGraph`) |
+| `segment` | `segment` | — |
 | `surface` | `surface` | — |
 | `warp` | `warp` | — |
 | `rayon` | `ShapeMatcher::with_threads` (when `matching` is also enabled): one shape search on several threads, with the same result; off by default, and without that call it changes nothing | — |
