@@ -228,14 +228,18 @@ interpolation.
 
 The bias in the [backlog](backlog.md) grows with blur and nearly vanishes without noise, so it is the second
 kind. A throwaway simulation agrees. It fits the shift, gain and offset by plain least squares, in a 96 px window with a
-contrast of 20 grey levels. The errors are the largest of six phases, each the mean of 6 images:
+contrast of 20 grey levels. Each number is the largest mean error along the rows, over 12 images per phase, at the phases
+0.05, 0.1, ¼, 0.4 and ½ along the rows and 0, 0.05, ¼ and ½ across them:
 
 | Texture blur, noise | Forward, bilinear | Inverse, bilinear | Inverse, 4-point |
 |---|---|---|---|
 | 1 px, none | 0.001 px | 0.020 | 0.007 |
-| 1 px, 3 grey levels | 0.021 | 0.020 | 0.007 |
-| 1.5 px, 3 grey levels | 0.042 | 0.010 | 0.002 |
-| 3 px, 3 grey levels | 0.123 | 0.006 | 0.007 |
+| 1 px, 3 grey levels | 0.034 | 0.021 | 0.008 |
+| 1.5 px, 3 grey levels | 0.066 | 0.012 | 0.004 |
+| 3 px, 3 grey levels | 0.162 | 0.007 | 0.006 |
+
+With noise, the forward scheme is worst at 0.05, the phase nearest to a whole pixel, and still grows from there: 0.037,
+0.072 and 0.178 px at 0.01. The bias of the inverse schemes at a blur of 1 px is worst at ¼.
 
 **Take**
 
@@ -258,8 +262,8 @@ contrast of 20 grey levels. The errors are the largest of six phases, each the m
 
 **Watch**
 
-- **Simulate the whole fit.** Without gain and offset, the forward scheme shows an error of 0.025 px in the first row of the
-  table, which the library does not have.
+- **Simulate the whole fit.** Without gain and offset, the forward scheme shows an error in the first row of the table that
+  the library does not have: 0.01 px at whole rows, 0.03 at half rows.
 - **No gain in speed.** Robust weights change with each step, so the normal matrix is rebuilt, in Briand too.
 - **Gain and offset** are not in Briand's model. `corr/subpixel.rs` has the version with both.
 
