@@ -61,7 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     With the two images exchanged 593 are accepted, and were 528. Forward and backward shifts
     agree within 0.10 px in 95% of them, 0.19 before.
   - **The covariance is honest where the images hold only noise in one direction.** It was small there, and is now large.
-  - **With 15% or more scattered dead pixels small images are refused** as `InsufficientSupport`: a slope needs a valid 3×3 block.
+  - **With 15% or more scattered dead pixels small images can be refused** as `InsufficientSupport`: a slope needs a valid 3×3 block.
     At 20%, 0 to 13 of 100 pairs of 96 px are accepted, and 83 to 91 of 160 px, where all were.
     [Fill single dead pixels, or lower `min_support`](docs/registration.md#search-and-refinement).
   - The outer pixels hold less evidence, one more ring of the current image, and `support` is smaller. With 10% of the pixels masked
@@ -137,8 +137,8 @@ Rows in bold run without an error and give other results.
 | Lab: the sample image `sample_bead_ribbon.png` | `sample_ribbon.png`. Loading the samples again adds it beside the old one | the list of images |
 | `corr::SimilarityEstimator` and the feature `corr-experimental`, `vision_metrology.experimental` in Python | `TranslationEstimator`, or `ShapeMatcher` for a part that turns | the compiler, in Python the import |
 | **`TranslationEstimator`: shifts up to 0.15 px towards half pixels under noise, and small covariances where only noise fixes the shift** | **No pull, and large covariances there. A limit on `covariance` may refuse more** | **nothing** |
-| `TranslationEstimator` accepted pairs with 15 to 30% of scattered dead pixels | `InsufficientSupport` on small images. Fill single dead pixels from their neighbours and leave them out of the mask, or set `min_support` to 100, which helps up to 20% | the status |
-| `TranslationEstimator` accepted pairs whose quadrants move differently, because the pull towards half pixels hid it | `ModelMismatch`, and another set of pairs is accepted when the images are exchanged. If such pairs have to pass, raise `RegionCheck::bias_floor_px` to the disagreement that you allow | the status |
+| `TranslationEstimator` accepted pairs with 15 to 30% of scattered dead pixels | `InsufficientSupport` on small images. Fill single dead pixels from their neighbours and leave them out of the mask, or set `min_support` to 100, which helps up to 20% but still refuses some | the status |
+| `TranslationEstimator` accepted pairs whose quadrants move differently, because the pull towards half pixels hid it | `ModelMismatch`, and another set of pairs is accepted when the images are exchanged. If such pairs have to pass, raise `RegionCheck::bias_floor_px` to the disagreement that you allow, divided by 5.3: the default of 0.1 allows 0.53 px | the status |
 | **`InspectConfig::min_images` was 3 by default** | **10. Pixels learned from 3 to 9 images are no longer judged, and `judged` is smaller. Add good images, or set `min_images: 3`** | **nothing** |
 | `SurfaceInspector::new` accepted a reference of 3 to 9 images with the default settings | `InsufficientData`, in Python `ValueError`. Add good images, or set `min_images` | the error, at run time |
 | **`Histogram::percentile` and `stretch_contrast` could take a neighbouring value for a percentage such as 99.9, too high or too low** | **The value at the exact rank. Percentages that `f32` holds exactly, such as 1, 50 and 99, give the same as before** | **nothing** |

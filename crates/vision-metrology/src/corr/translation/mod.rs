@@ -193,7 +193,7 @@ impl TranslationEstimator {
     /// Invalid configuration, mask dimensions, images smaller than 4×4,
     /// non-finite prediction, or non-finite valid f32 pixels.
     ///
-    /// An image that is 4 pixels wide or high is no error, but its status is never `Accepted`: the
+    /// A `current` image that is 4 pixels wide or high is no error, but its status is never `Accepted`: the
     /// slopes and the interpolation need more than 4 pixels each way.
     pub fn estimate<P: Pixel>(
         &mut self,

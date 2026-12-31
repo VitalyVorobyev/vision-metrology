@@ -55,7 +55,8 @@ numbers of a cell. Errors are distances in px, of the accepted pairs.
 - **The loss is new.** A pixel now needs a valid 3×3 block in the previous image for its slope, and at 20% only 13% have one. The
   status is `InsufficientSupport`, not a wrong shift.
 - **Filling is better than masking, already at 5%.** Each dead pixel gets the mean of the valid pixels in its 3×3 block, in both images. At σ 1
-  and 3 px and 128 px the median error is 0.007 to 0.010 px at 5 to 30%, and 0.011 to 0.049 px with the mask at 5 to 20%. Not tested on photographs.
+  and 3 px and 128 px the median error is 0.007 to 0.010 px at 5 to 30%, and 0.011 to 0.049 px with the mask at 5 to 20%. On fine
+  texture the errors of filled images are up to 2.4 times the stated deviation. Not tested on photographs.
 - **`min_support` below 100 changes nothing at 20%.** At 30%, 25 accepts 1 to 96% with errors of up to 0.23 px. A low value
   also admits coarser levels to the search: at 15% and 160 px up to 16% were then refused as `LowScore`.
 

@@ -63,7 +63,7 @@ these pixels, scattered dead pixels would leave little evidence. With 1% of dead
 [error](evidence/reduced-photographs.md#masked-registration-before-and-after) hardly grows, with 10%
 it doubles.
 
-**With 15% or more dead pixels small images return `InsufficientSupport`**, because hardly any pixel has a whole valid
+**With 15% or more dead pixels small images can return `InsufficientSupport`**, because hardly any pixel has a whole valid
 neighbourhood: at 20% nearly all images of 96 px do. The better remedy is to fill each dead pixel with
 the mean of its valid neighbours in the 3×3 block, and to leave it out of the mask. On drawn textures that registered every image with
 up to 30% of dead pixels, to 0.01 px in the median. Where they have to stay excluded, `min_support` of 100 in place of 400 accepts all
@@ -110,8 +110,10 @@ The covariance is that of the noise alone. Two cases make it too small:
 - **Scattered dead pixels:** with 5% of them the errors are 1.1 to 1.7 times the stated deviation, and 3 times on fine texture, because
   the pixels beside them are read with linear interpolation.
 
-**Smooth 8-bit images without noise are off by up to 0.036 px** (blur of σ 3 px, contrast with a standard deviation of 20 grey levels), because
-rounding to whole grey levels removes the detail between them. With 16 bits or `f32` it is 0.0001 px.
+**In 8-bit images with hardly any noise, a shift within 0.1 px of a whole pixel can be reported as that whole pixel**, with the status `Accepted` and a
+stated deviation of 0.001 to 0.004 px. Rounding to whole grey levels makes most pixels of the two images equal. It happens on smooth or faint texture:
+at a contrast with a standard deviation of 10 to 20 grey levels from a blur of σ 1.5 px on, and at 40 from σ 5 px on. The median error stays below
+0.01 px. With 16 bits it does not happen, and noise of half a grey level or more prevents it.
 
 The regional check refines four image quadrants where sufficient two-dimensional
 texture exists; `regions` reports how many succeeded. With at least two, every pair of
