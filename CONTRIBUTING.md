@@ -50,6 +50,11 @@ release, and before merging a change that can move a number.
 `AGENTS.md`, `CLAUDE.md` and this file runs only the invariant check and the book
 (`tools/changed-code.sh`). On `main` the run before must have passed, or everything runs.
 
+**`main` is protected.** A GitHub ruleset takes changes through a pull request only, squashed, with no
+exception for anybody. It requires the jobs above that report under one name on every pull request. The
+release-profile tests change their name when they are skipped, so the ruleset cannot require them: look at them
+before merging. Whoever renames a required job also renames it in the ruleset, or no pull request can merge.
+
 The lab's test commands are in
 [`lab/ARCHITECTURE.md`](lab/ARCHITECTURE.md#tests), and its run instructions in [`lab/README.md`](lab/README.md#run-it).
 

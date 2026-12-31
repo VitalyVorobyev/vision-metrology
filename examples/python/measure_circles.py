@@ -12,7 +12,7 @@ CIRCLES = [
 
 
 def generate_image(width: int, height: int) -> np.ndarray:
-    img = np.zeros((height, width), dtype=np.float32)
+    img: np.ndarray = np.zeros((height, width), dtype=np.float32)
     ys, xs = np.mgrid[0:height, 0:width]
     for cx, cy, r in CIRCLES:
         dist = np.sqrt((xs - cx) ** 2 + (ys - cy) ** 2)
