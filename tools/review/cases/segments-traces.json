@@ -1,0 +1,18 @@
+{
+ "schema": "vm.review.case.v1",
+ "id": "segments-traces",
+ "operator": "line_segments",
+ "title": "Traces with bends",
+ "image": "docs/assets/sources/pcb_traces.png",
+ "sha256": "e7a56bb3c6ec4c65f13a4154fee3c0544c838db43fa659b83691a21825d10ace",
+ "settings": {},
+ "licence": "CC-BY-2.0",
+ "source": "docs/assets/ATTRIBUTION.md",
+ "area": [
+  520,
+  380,
+  240,
+  200
+ ],
+ "question": "Is each straight side of a trace one segment, from bend to bend?"
+}

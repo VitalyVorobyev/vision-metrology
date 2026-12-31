@@ -1,0 +1,18 @@
+{
+ "schema": "vm.review.case.v1",
+ "id": "contours-square-marks",
+ "operator": "contour_graph",
+ "title": "Square marks on a checkerboard",
+ "image": "docs/assets/sources/checker_high.png",
+ "sha256": "b9839fffc73983f9403f756381c7440133c3c0120f61c2b4362b4da5b77f6474",
+ "settings": {},
+ "licence": "MIT OR Apache-2.0",
+ "source": "docs/assets/ATTRIBUTION.md",
+ "area": [
+  120,
+  120,
+  200,
+  200
+ ],
+ "question": "Do the pieces keep the square corners, and stay straight along the sides?"
+}

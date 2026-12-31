@@ -1,0 +1,18 @@
+{
+ "schema": "vm.review.case.v1",
+ "id": "contours-board-holes",
+ "operator": "contour_graph",
+ "title": "Mounting holes and a printed mark",
+ "image": "docs/assets/sources/pico2_pcb.png",
+ "sha256": "8d7441e7fec36b52f110d55c3b160277a26f59a36fa9f984801b01068e798170",
+ "settings": {},
+ "licence": "CC0-1.0",
+ "source": "docs/assets/ATTRIBUTION.md",
+ "area": [
+  650,
+  215,
+  150,
+  250
+ ],
+ "question": "Are both rings of each hole, and the triangle, complete?"
+}

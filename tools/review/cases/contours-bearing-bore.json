@@ -1,0 +1,18 @@
+{
+ "schema": "vm.review.case.v1",
+ "id": "contours-bearing-bore",
+ "operator": "contour_graph",
+ "title": "Bore and inner ring of a bearing",
+ "image": "docs/assets/sources/bearing.png",
+ "sha256": "72392e3d484a8448a8aeb9bfef7e746c1988ea3369531ae1e3f1567cad03ea51",
+ "settings": {},
+ "licence": "CC-BY-4.0",
+ "source": "docs/assets/ATTRIBUTION.md",
+ "area": [
+  330,
+  340,
+  270,
+  270
+ ],
+ "question": "Does each round edge come out as one arc, with no gap?"
+}

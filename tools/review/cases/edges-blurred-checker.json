@@ -1,0 +1,18 @@
+{
+ "schema": "vm.review.case.v1",
+ "id": "edges-blurred-checker",
+ "operator": "edge_points",
+ "title": "Slightly blurred checkerboard",
+ "image": "docs/assets/sources/checker_low.png",
+ "sha256": "99cc52b34e6731ae160304298e2842ebe988c5c42be328e23a0f73bed73b4b50",
+ "settings": {},
+ "licence": "MIT OR Apache-2.0",
+ "source": "docs/assets/ATTRIBUTION.md",
+ "area": [
+  180,
+  120,
+  110,
+  90
+ ],
+ "question": "Do the points reach the corners where squares meet, and stay on the edge?"
+}
