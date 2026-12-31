@@ -35,6 +35,8 @@ GITHUB = "https://github.com/VitalyVorobyev/vision-metrology/blob/"
         ("docs/a.md", f"[now]({GITHUB}main/docs/{OLD}.md)", 1),
         ("Cargo.lock", f'checksum = "{"0" * 30}{OLD}{"1" * 30}"', 0),
         ("bun.lock", f'"sha512-{"x/+" * 20}{OLD.title()}{"y" * 20}=="', 0),
+        # Too short for a digest: SHA-256 is 43 characters without its padding.
+        ("docs/a.md", f"sha256-{OLD}-tracker", 1),
     ],
 )
 def test_the_old_word_is_refused_outside_the_allowed_places(rel, text, found):
