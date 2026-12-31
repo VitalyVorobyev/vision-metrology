@@ -2,7 +2,7 @@
 
 The architecture of `vision-metrology` as it is: layering, invariants, and the index of
 design decisions. With [`roadmap.md`](roadmap.md) (what is next) and
-[`backlog.md`](backlog.md) (known debt), and the rules in [`team.md`](team.md), it is the starting context for any work session.
+[`backlog.md`](backlog.md) (known debt), [`literature.md`](literature.md) (what is published), and the rules in [`team.md`](team.md), it is the starting context for any work session.
 
 ## Layering
 

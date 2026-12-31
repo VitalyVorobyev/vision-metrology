@@ -24,14 +24,15 @@ labelled as such. A quality gate counts only if a deliberately bad prediction fa
 **An operator's lifecycle.**
 1. An issue with the use case and a synthetic acceptance case.
 2. A Python prototype in `tools/` when the algorithm is uncertain, with a decision gate.
-3. An ADR.
+3. An ADR. For a new algorithm it cites the row in the [literature page](literature.md#by-topic),
+   updated with what was found.
 4. Rust, Python parity (invariant 15), accuracy and invariance rows, a bench and a public
    report.
 5. Evidence on real images, or adoption by a consumer whose own gate gets no worse. Until
    then, a new operator is marked experimental.
 
 **What stays downstream:** acquisition, recipes, the limits of a part and what a verdict means
-for it, tool and dispenser models, view selection for a laid curve ([#75]), pairing with blank
+for it, tool and dispenser models, view selection for a laid curve ([#75], closed as not planned), pairing with blank
 runs by external stamps, reviewer interfaces and label stores. The lab may hold recipes and
 tolerances; the library reports measured values, their residuals and their σ, and compares one
 value with given limits. Calibration solvers and target detection belong in the calibration crates ([ADR-0003](adr/0003-metric-calibration-bridge.md)).
@@ -97,7 +98,8 @@ breaking change. The names, results and defaults of 0.5 are the ones to keep.
 ## Conditional
 
 Each waits for its trigger. What stays outside the library is in
-[ADR-0016](adr/0016-scope-what-we-do-not-build.md).
+[ADR-0016](adr/0016-scope-what-we-do-not-build.md). [#91], [#92], [#158] and [#159] are closed as not
+planned, and the trigger listed here reopens them.
 
 ### Waiting for a consumer
 

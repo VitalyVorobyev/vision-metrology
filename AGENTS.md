@@ -10,9 +10,11 @@ a lab app) for high-precision industrial metrology.
 2. [`docs/dev/roadmap.md`](docs/dev/roadmap.md): the planned releases and their
    acceptance criteria.
 3. [`docs/dev/backlog.md`](docs/dev/backlog.md): known debt.
-4. [`docs/dev/team.md`](docs/dev/team.md): the roles, how work is delegated, reviewed and
+4. [`docs/dev/literature.md`](docs/dev/literature.md): what is published on each operator, before
+   you change an algorithm or add one.
+5. [`docs/dev/team.md`](docs/dev/team.md): the roles, how work is delegated, reviewed and
    merged, and what goes to the maintainer.
-5. [`CONTRIBUTING.md`](CONTRIBUTING.md): the gates, tests, benchmarks, Python workflow and
+6. [`CONTRIBUTING.md`](CONTRIBUTING.md): the gates, tests, benchmarks, Python workflow and
    documentation rules.
 
 Trust these over reconstructing state from git history.
