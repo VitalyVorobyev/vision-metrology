@@ -257,8 +257,9 @@ Points 1 px apart on rectangles of 80 × 50 px, or larger where the corner needs
 
 **A slow form error within the limits cuts nothing.** An arc of 60 px radius over 90° with two periods of 0.5 px is one arc in each of 20 trials, as in
 0.5.0. At noise of 0.1 px the pieces of 200 rounded rectangles are the same from any first point, and
-no radius moves by more than 0.05 px when the points are reversed, turned by 90° or mirrored. That holds at 0.2 px too. At 0.3 px it is 1 of 200 at
-most, and 9 of the 600 results have other pieces.
+no radius moves by more than 0.05 px when the points are reversed, turned by 90° or mirrored. That holds at 0.2 px too. **It is rare, not
+impossible.** On 200 smaller and more varied ones, with sides of 30 to 140 px and radii from 4 px, one of these moves a radius by more in 1 or 2 at 0.1 px, by up to
+0.83 px, and in 1 by 2.3 px at 0.2. At 0.3 px up to 9 of 200 have other pieces.
 
 ### Small shapes
 
@@ -320,8 +321,24 @@ image decoding, Python conversion and overlay rendering.
 | Fit primitives on graph edges | 16.4 ms | 16.3–16.4 ms |
 | Detect, build and fit together | 26.5 ms | 26.5–26.5 ms |
 
-**The last two rows are from 0.5.0's fits.** The new choice of pieces has not been timed on a quiet machine. Counted in processor instructions it
-takes 1.9 times as many on the edges of this photo, 1.3 times on rounded rectangles and 3.7 times on squares of about 190 points.
+**The last two rows are from 0.5.0's fits.** The new choice of pieces has not been timed on a quiet machine. It takes more
+processor instructions, in millions. Each count is the difference between runs with more and with fewer passes over the same contours, so
+start-up and loading are not in it:
+
+| Contours | 0.5.0 | Now | Ratio |
+|---|---:|---:|---:|
+| Edges of this photo, limits of 0.75 px | 253 | 737 | 2.9 |
+| Chains of the Arduino board | 136 | 553 | 4.1 |
+| Chains of the bearing | 84 | 169 | 2.0 |
+| 12 rounded rectangles of 80 × 50 px | 28 | 41 | 1.5 |
+| 50 squares of 48 px, noise of 0.05 px | 9.6 | 56 | 5.8 |
+| Thread flanks 3 px high, one thread per 40 px, 10,000 points | 89 | 964 | 11 |
+| The same, 30,000 points | 799 | 5594 | 7 |
+| Closed rough outline, 30,000 points | 126 | 2153 | 17 |
+| Closed random walk, 10,000 points | 27 | 1728 | 63 |
+
+At best the 30,000 points of the thread took 0.44 s, the rough outline 0.13 s and the walk 0.11 s, on a busy machine. The work grows with the square of
+the number of flanks.
 
 The fits took 10.8 ms and the three together 23.4 ms before the edge detector closed gaps
 [near 45°](edges-and-calipers.md#edges-near-45-in-noise): the edges are longer now. Detection took 4.67 ms. That change explains only

@@ -141,7 +141,7 @@ both stay within the limits, the piece is a line unless its points show a curve.
   place is within the limits of both pieces, and each keeps its own end. A smooth join of a line and an arc is found, but
   the two need not be exactly tangent.
 - **A closed contour has no first point.** Beginning elsewhere on it gives the same pieces, and so does going round the other way, but for rare
-  cases in strong noise.
+  cases in noise.
 
 Five results can surprise:
 

@@ -82,6 +82,8 @@ and 2 at a radius of 8 px.
 - **Small shapes and shallow roundings are lost at the default limits of 1 px:** squares with sides under 12 px, hexagons with sides under 20 px, and
   corners of 5 px at 60° ([evidence](../../evidence/pcb.md#small-shapes)). A limit that shrinks with the piece was tried and left out: a share of its extent small
   enough to help hexagons breaks small roundings in noise.
-- **Moving all breaks together costs time:** 3.7 times the instructions of 0.5.0 on squares of 190 points, and 56 times on a random walk of 30,000
-  points, which has no shape to find.
+- **It costs time:** without start-up 2.9 times the instructions of 0.5.0 on the edges of the board photo, 5.8 times on squares of 190 points, 7 times on thread flanks
+  of 30,000 points and 63 times on a closed random walk of 10,000, which has no shape to find ([counts](../../evidence/pcb.md#pcb-stage-timings)). A
+  test counts the points and cells that are looked at. After a refused piece only what it can have changed is worked out again, which gives the same answer.
+- **The direction can still matter in noise, rarely:** in 1 or 2 of 200 rounded rectangles at 0.1 px, when the points are reversed, turned or mirrored.
 - On the board photo the pieces miss about as many points as those of 0.5.0 ([evidence](../../evidence/pcb.md#outlines-and-widths-of-traces)).

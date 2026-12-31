@@ -50,6 +50,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   27 were, with 75 pieces right where 67 were. **Shapes with sides under about 12 px, or 20 px in a hexagon, need lower limits**
   ([evidence](docs/evidence/pcb.md#small-shapes)). `smooth_sigma` and `corner_angle_rad` are gone, and
   `min_segment_points` is 8 by default, up from 5.
+  It takes more time: 2.9 times the instructions on the edges of a board photo, and 7 to 17 times on thread flanks and rough outlines
+  of 30,000 points ([counts](docs/evidence/pcb.md#pcb-stage-timings)).
   Also in Python, the npm package and the lab.
 - **The tracker of long, narrow shapes says "ribbon" everywhere**: `measure::RibbonTracker` and all types beside
   it, in Rust, Python, the lab and the tools. A ribbon is any shape with a centreline and a width. Results are the same
