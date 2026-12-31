@@ -263,13 +263,16 @@ image decoding, Python conversion and overlay rendering.
 | Fit primitives on graph edges | 16.4 ms | 16.3–16.4 ms |
 | Detect, build and fit together | 26.5 ms | 26.5–26.5 ms |
 
+**The last two rows are from 0.5.0's fits.** All pieces of a contour are chosen together since then, which has not been timed on a quiet
+machine.
+
 The fits took 10.8 ms and the three together 23.4 ms before the edge detector closed gaps
 [near 45°](edges-and-calipers.md#edges-near-45-in-noise): the edges are longer now. Detection took 4.67 ms. That change explains only
 a small part of its gain, 0.93 of the processor cycles; the rest was not looked into. Against the detector before the change, in cycles,
 the three together take 1.01 and 1.03 of the time on the photos of the Arduino and the bearing, and the searches 1.02.
 Detection with `Hysteresis::Manual` takes 0.95 to 1.08 on seven photos, and up to 1.10 with both thresholds at 0.
 
-Before that change, a full detect, build and fit made 40,874 allocation requests, nearly all in the fits.
+At that time a full detect, build and fit made 40,874 allocation requests, nearly all in the fits.
 The total includes output containers and counts every reallocation.
 
 ### Reusing search and stripe buffers

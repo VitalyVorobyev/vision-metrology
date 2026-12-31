@@ -49,7 +49,7 @@ On photographs. All but the 2-D edges are the times of the
 |---|---|---:|
 | Shape matching, full 360° | 43 pads on a circuit board, 960×720, score 0.65 | 36.9 ms |
 | 2-D edges | Traces on a circuit board, 960×699 | 2.8 ms |
-| Contours | The same photo: edges, graph, lines and arcs | 28.1 ms |
+| Contours | The same photo: edges, graph, lines and arcs, in 0.5.0 | 28.1 ms |
 | Line segments | Arduino board, 960×720, full resolution, 1124 segments | 28.5 ms |
 | Calipers and circle fit | 48 calipers on the far rim of a bearing's bore | 0.33 ms |
 | Ribbon tracking | A crack in concrete, 197 stations | 1.0 ms |
