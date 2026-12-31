@@ -165,7 +165,7 @@
             "gray_levels"
           ],
           "additionalProperties": false,
-          "description": "Grey levels of an 8-bit image. Not negative."
+          "description": "Grey levels, of 255: the images here have 8 bits. Not negative."
         },
         {
           "type": "object",

@@ -276,7 +276,7 @@ async def features_lsd(req: LsdRequest) -> LsdResponse:
         cfg = vm.LsdConfig(
             downscale_levels=req.downscale_levels,
             pre_smooth=req.pre_smooth,
-            ang_th=req.ang_th,
+            angle_tolerance=math.radians(req.angle_tolerance_deg),
             density_th=req.density_th,
             min_length=req.min_length,
         )

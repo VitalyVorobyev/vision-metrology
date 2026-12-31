@@ -52,7 +52,7 @@ impl Default for RibbonCapConfig {
     fn default() -> Self {
         Self {
             sigma: 1.0,
-            saturation: Contrast::GrayLevels(10.0),
+            saturation: Contrast::gray_levels(10.0),
             reach: 2.0,
             min_evidence: 0.3,
             min_coverage: 0.5,

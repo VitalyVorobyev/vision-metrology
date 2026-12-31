@@ -11,6 +11,7 @@ use vm_primitives::{
 
 use crate::contrast::ImageScale;
 
+use super::below::BelowThreshold;
 use super::config::{
     Derivative, EdgeSelect, Locate, MeasureConfig, OffImage, PolaritySelect, RejectReason,
 };
@@ -88,6 +89,8 @@ pub struct Caliper {
     pairs: Vec<MeasurePair>,
     /// Whether the last call computed a derivative response for its profile.
     fresh: bool,
+    /// The largest `x` and `y` of the last call's image, when its profile holds border fill.
+    overhangs: Option<(f32, f32)>,
 }
 
 impl Caliper {
@@ -166,6 +169,7 @@ impl Caliper {
             edges: Vec::new(),
             pairs: Vec::new(),
             fresh: false,
+            overhangs: None,
         }
     }
 
@@ -278,6 +282,29 @@ impl Caliper {
         self.threshold
     }
 
+    /// Whether no edge could pass the threshold in what the last call read, after a call that
+    /// found nothing: see [`BelowThreshold`]. `None` after one with an edge, for
+    /// [`Locate::MidpointCrossing`], which has no threshold, and when nothing was read.
+    pub fn below_threshold(&self) -> Option<BelowThreshold> {
+        let used = !matches!(self.cfg.locate, Locate::MidpointCrossing { .. });
+        if !(used && self.edges.is_empty()) || self.profile.len() < 3 {
+            return None;
+        }
+        if self.continuous() {
+            let read = self.profile.iter().zip(self.cont.valid());
+            return BelowThreshold::of(
+                read.filter(|&(_, &ok)| ok).map(|(&v, _)| v),
+                self.threshold,
+            );
+        }
+        BelowThreshold::of(self.profile.iter().copied(), self.threshold)
+    }
+
+    /// Whether the last call read any value.
+    pub(super) fn read_any(&self) -> bool {
+        !self.continuous() || self.cont.valid().contains(&true)
+    }
+
     /// Number of lines averaged across the scan.
     pub(crate) fn across(&self) -> usize {
         self.placement.across_count()
@@ -361,7 +388,11 @@ impl Caliper {
             self.clear_results();
             return Err(RejectReason::OffImage);
         }
-        match self.extract(input, !inside) {
+        self.overhangs = (!inside).then(|| {
+            let last = |n: usize| n.saturating_sub(1) as f32;
+            (last(input.image.width()), last(input.image.height()))
+        });
+        match self.extract(input) {
             Some(reason) => Err(reason),
             None => Ok(&self.edges),
         }
@@ -470,7 +501,7 @@ impl Caliper {
     }
 
     /// Locate edges on the profile, gate and select them, and fill `edges`.
-    fn extract<P: Pixel>(&mut self, input: Input<'_, P>, off_image: bool) -> Option<RejectReason> {
+    fn extract<P: Pixel>(&mut self, input: Input<'_, P>) -> Option<RejectReason> {
         self.clear_results();
         let n = self.profile.len();
         if n < 3 {
@@ -520,7 +551,7 @@ impl Caliper {
             }
             // A profile partly made of border fill that held nothing reports that.
             Err(RejectReason::NoEdge | RejectReason::LowContrast | RejectReason::NoCrossing)
-                if off_image =>
+                if self.overhangs.is_some() =>
             {
                 Some(RejectReason::OffImage)
             }
@@ -567,9 +598,12 @@ impl Caliper {
         self.fresh = true;
         let mut any_peak = false;
         for pk in peaks.iter().filter(|pk| pk.strength >= threshold) {
+            let (p, t) = placement.point_at(pk.x, denom);
+            if in_fill(p, self.overhangs) {
+                continue;
+            }
             any_peak = true;
             if want.admits(pk.polarity) {
-                let (p, t) = placement.point_at(pk.x, denom);
                 self.cands.push(Candidate {
                     x: pk.x,
                     edge: MeasureEdge {
@@ -647,6 +681,9 @@ impl Caliper {
             },
         });
         self.levels.push(LevelEdge::new(x, before, after, level, 1));
+        if in_fill(p, self.overhangs) {
+            return Err(RejectReason::OffImage);
+        }
         Ok(())
     }
 
@@ -691,6 +728,9 @@ impl Caliper {
                 Err(_) => unreachable!("checked when the config was set"),
             };
             let (p, t) = placement.point_at(level.x, denom);
+            if in_fill(p, self.overhangs) {
+                return Err(RejectReason::OffImage);
+            }
             c.x = level.x;
             c.edge.p = p;
             c.edge.t = t;
@@ -776,6 +816,15 @@ fn check(placement: &Placement, cfg: &MeasureConfig) -> Result<(), Error> {
 /// `strip`.
 pub(super) fn check_strip(strip: PlacedStrip, cfg: &MeasureConfig) -> Result<(), Error> {
     check(&Placement::Strip(strip), cfg)
+}
+
+/// Whether an edge at `p` lies outside the image, whose largest coordinates are `last`: border
+/// fill made it. A point on the outermost pixel centres may round to just outside.
+fn in_fill(p: Point2f, last: Option<(f32, f32)>) -> bool {
+    const ROUNDING: f32 = 1e-3;
+    last.is_some_and(|(x, y)| {
+        !(p.x >= -ROUNDING && p.y >= -ROUNDING && p.x <= x + ROUNDING && p.y <= y + ROUNDING)
+    })
 }
 
 /// `(n − 1)` as the divisor that maps a profile index to its fraction of the scan, at

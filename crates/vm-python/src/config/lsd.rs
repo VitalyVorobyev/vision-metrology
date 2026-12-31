@@ -11,7 +11,7 @@ use super::{parse_pre_smooth, pre_smooth_to_str};
 pub struct LsdConfig {
     pub downscale_levels: u32,
     pub pre_smooth: String,
-    pub ang_th: f32,
+    pub angle_tolerance: f32,
     pub log_eps: f32,
     pub density_th: f32,
     pub n_bins: usize,
@@ -24,7 +24,7 @@ impl LsdConfig {
     #[pyo3(signature = (
         downscale_levels=None,
         pre_smooth=None,
-        ang_th=None,
+        angle_tolerance=None,
         log_eps=None,
         density_th=None,
         n_bins=None,
@@ -33,7 +33,7 @@ impl LsdConfig {
     pub fn new(
         downscale_levels: Option<u32>,
         pre_smooth: Option<String>,
-        ang_th: Option<f32>,
+        angle_tolerance: Option<f32>,
         log_eps: Option<f32>,
         density_th: Option<f32>,
         n_bins: Option<usize>,
@@ -43,7 +43,7 @@ impl LsdConfig {
         Self {
             downscale_levels: downscale_levels.unwrap_or(default.downscale_levels),
             pre_smooth: pre_smooth.unwrap_or(default.pre_smooth),
-            ang_th: ang_th.unwrap_or(default.ang_th),
+            angle_tolerance: angle_tolerance.unwrap_or(default.angle_tolerance),
             log_eps: log_eps.unwrap_or(default.log_eps),
             density_th: density_th.unwrap_or(default.density_th),
             n_bins: n_bins.unwrap_or(default.n_bins),
@@ -59,7 +59,7 @@ impl LsdConfig {
 class_repr!(LsdConfig(
     downscale_levels,
     pre_smooth,
-    ang_th,
+    angle_tolerance,
     log_eps,
     density_th,
     n_bins,
@@ -72,7 +72,7 @@ impl Default for LsdConfig {
         Self {
             downscale_levels: native.downscale_levels,
             pre_smooth: pre_smooth_to_str(native.pre_smooth),
-            ang_th: native.ang_th,
+            angle_tolerance: native.angle_tolerance,
             log_eps: native.log_eps,
             density_th: native.density_th,
             n_bins: native.n_bins,
@@ -87,7 +87,7 @@ impl LsdConfig {
         Ok(NativeLsdConfig {
             downscale_levels: self.downscale_levels,
             pre_smooth,
-            ang_th: self.ang_th,
+            angle_tolerance: self.angle_tolerance,
             log_eps: self.log_eps,
             density_th: self.density_th,
             n_bins: self.n_bins,

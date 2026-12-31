@@ -90,7 +90,7 @@ def test_caliper_shapes_and_their_moves():
             getattr(moved, f"move_to_{name}")(*place[:-1], -1.0 if name != "strip" else 0)
         assert canon(moved.explain(ring)) == canon(there.explain(ring)), name
     # `t` grows from the start, whichever way an arc runs.
-    ahead, back = (vm.Caliper.arc((50.0, 60.0), 40.0, *a, 1.0).measure_pairs(bar().T.copy())
+    ahead, back = (vm.Caliper.arc((40.0, 60.0), 40.0, *a, 1.0).measure_pairs(bar().T.copy())
                    for a in ((-1.0, 1.0), (0.0, -1.0)))
     assert ahead[0].width == pytest.approx(back[0].width, abs=0.01)
     assert 0 < back[0].first.t < back[0].second.t < 40
@@ -145,6 +145,15 @@ def test_a_config_selects_the_edges():
                 dict(select="in_order", sequence=["rising", "falling", "rising"])):
         with pytest.raises(vm.ConfigError):
             vm.MeasureConfig(**bad)
+
+
+
+def test_a_result_compares_as_a_list():
+    caliper = across()
+    for found, flat in ((caliper.measure(bar()), caliper.measure(0 * bar())),
+                        (caliper.measure_pairs(bar()), caliper.measure_pairs(0 * bar()))):
+        assert flat == [] and [] == flat and found != [] and flat != ()
+        assert found == list(found) and found != list(found)[:-1] and found != flat
 
 
 def test_where_a_caliper_locates_the_edge():
@@ -228,6 +237,10 @@ def test_a_fit_of_a_few_calipers_says_so():
         (r,) = model_of((bore, settings)).apply(img, 0.0, 0.0)
         assert r.n_used < 16 and r.n_placed == 32
         assert (r.status, r.circle.status) == (status, status)
+        size = vm.diameter(r.circle)
+        verdict = vm.Tolerance(70, 90).check(size.with_allowance(0.1), k=0)
+        assert (size.status, verdict) == (status, "pass" if status == "converged" else "uncertain")
+        assert vm.Tolerance(upper=70).check(size, k=0) == "fail"
 
 
 def test_a_model_on_a_moved_part():
@@ -291,6 +304,17 @@ def test_a_match_is_a_place():
     (traced,) = model.explain(scene, match)
     assert canon(traced.result) == canon(bore)
     assert canon(model.layout(match)[0]) == canon([c.placement for c in traced.calipers])
+
+    # The hole is where the image it was drawn in says, whatever the frame of the model.
+    c, s = np.cos(0.4), np.sin(0.4)
+    hole = (262.3 + 18 * c + 6 * s, 171.6 + 18 * s - 6 * c)
+    turned = vm.ShapeModel(part(100, 90, 0.0), (44, 48, 112, 84), vm.ShapeModelConfig(reference_angle=1.0))
+    for other in (shapes, turned, turned.resample_at(1.0)):
+        (found,) = vm.ShapeMatcher().find(scene, other)
+        placed = np.array(found.reference_matrix()) @ (118.0, 84.0, 1.0)
+        assert tuple(placed) == pytest.approx(hole, abs=0.1)
+        (bore,) = model.apply(scene, found)
+        assert (bore.status, bore.circle.cx, bore.circle.cy) == ("converged", *(pytest.approx(v, abs=0.03) for v in hole))
 
     pose = (match.x, match.y, match.angle, match.scale)
     (same,) = model.apply(scene, *pose, origin=shapes.origin)
@@ -499,13 +523,33 @@ def test_the_ends_of_a_ribbon():
         capper.measure(image, walls, heading, polarity="grey")
 
 
-def test_the_default_threshold_fits_every_pixel_type():
-    """5 grey levels of an 8-bit image, in each of them; a plain number has no unit."""
+def test_a_threshold_takes_the_full_scale():
+    """5 grey levels of an 8-bit image, in each of them; a plain number has no unit. One that
+    nothing can pass says so."""
     img = bar(np.uint8)
     rect = ((44.5, 40.0), 0.0, 30.0, 6.0)
     want = [e.x for e in vm.Caliper.rect(*rect).measure(img)]
-    for other in (img.astype(np.uint16) * 257, img.astype(np.float32) / 255):
-        assert [e.x for e in vm.Caliper.rect(*rect).measure(other)] == pytest.approx(want, abs=1e-3)
+    small = img.astype(np.float32) / 255
+    for other, full_scale in ((img.astype(np.uint16) * 257, 65535), (small, 1)):
+        config = vm.MeasureConfig(threshold=vm.Contrast.gray_levels(5, full_scale=full_scale))
+        assert [e.x for e in vm.Caliper.rect(*rect, config).measure(other)] == pytest.approx(want, abs=1e-3)
+    assert repr(config.threshold) == "Contrast.gray_levels(5.0, full_scale=1.0)"
+    with pytest.raises(vm.ConfigError):
+        vm.Caliper.rect(*rect, vm.MeasureConfig(threshold=vm.Contrast.gray_levels(5, full_scale=0)))
+
+    lost = vm.Caliper.rect(*rect).measure(small)
+    trace = vm.Caliper.rect(*rect).explain(small)
+    model = model_of((vm.MetrologyShape.circle((44.0, 40.0), 15.0), {}))
+    (failed,), (traced,) = model.apply(small, 0.0, 0.0), model.explain(small, 0.0, 0.0)
+    prior = np.array([[31, 20], [31, 70]], np.float32)
+    edge = vm.EdgeTracker(vm.EdgeTrackConfig("any")).track(small, prior)
+    ribbon = vm.RibbonTracker().track(small, prior)
+    assert lost.reject == "no_edge" and "full_scale" in repr(lost)
+    for hint in (lost.hint, trace.hint, failed.message, traced.result.message, edge.hint, ribbon.hint):
+        assert "full_scale" in hint
+    with pytest.raises(IndexError, match="full_scale"):
+        lost[0]
+    assert vm.Caliper.rect(*rect).measure(img).hint is None
     with pytest.raises(TypeError, match="threshold"):
         vm.MeasureConfig(threshold=5.0)
 

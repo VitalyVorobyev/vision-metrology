@@ -1,9 +1,10 @@
 //! The multi-level shape model produced by [`ShapeModelBuilder`](super::ShapeModelBuilder).
 
-use vm_primitives::{Point2f, PreSmooth, Rect2f, SmoothKind, Vec2f};
+use vm_primitives::{Point2f, PreSmooth, Rect2f, Similarity2f, SmoothKind, Vec2f};
 
 use super::config::Polarity;
 use super::constraint::{PoseConstraint, Searched};
+use super::matcher::pose_from;
 
 /// One oriented model point.
 ///
@@ -110,6 +111,9 @@ pub struct ShapeModel {
     /// (the default, and what a format-4 document deserializes to) means the
     /// two frames coincide. See [`reference_angle`](Self::reference_angle).
     reference_angle: f32,
+    /// For a model from [`resample_at`](Self::resample_at), whose own origin is `(0, 0)` and
+    /// whose scale is 1: the origin and the scale in the reference image.
+    resampled: Option<(Point2f, f32)>,
 }
 
 impl ShapeModel {
@@ -135,17 +139,38 @@ impl ShapeModel {
             pre_smooth,
             teach_points,
             reference_angle,
+            resampled: None,
         }
     }
 
-    /// Stamp the canonical orientation onto an already-assembled model.
+    /// Stamp the canonical orientation of `taught`, and its place in the reference image, onto
+    /// this model of its points at `scale`.
     ///
     /// Only [`resample_at`](Self::resample_at) needs this: it rebuilds levels
     /// from `teach_points`, which are **already** in the rotated model frame,
     /// so its own assembly must not rotate a second time — it assembles with
     /// `reference_angle: 0.0` and restores the original value here.
-    pub(super) fn set_reference_angle(&mut self, angle: f32) {
-        self.reference_angle = angle;
+    pub(super) fn set_reference(&mut self, taught: &Self, scale: f32) {
+        self.reference_angle = taught.reference_angle;
+        let (origin, before) = taught.reference_place();
+        self.resampled = Some((origin, before * scale));
+    }
+
+    /// The reference point in the reference image, and the scale of the model over that image.
+    fn reference_place(&self) -> (Point2f, f32) {
+        self.resampled.unwrap_or((self.origin, 1.0))
+    }
+
+    /// [`ShapeMatch::reference_pose`](super::ShapeMatch::reference_pose) of this model found at
+    /// `position`.
+    pub(super) fn reference_pose(&self, position: Point2f, angle: f32, scale: f32) -> Similarity2f {
+        let (origin, taught) = self.reference_place();
+        pose_from(
+            position,
+            angle - self.reference_angle,
+            scale * taught,
+            origin,
+        )
     }
 
     /// The level-0 edge points recorded before grid decimation, or `None`

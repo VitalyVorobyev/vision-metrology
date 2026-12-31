@@ -14,6 +14,7 @@ use vm_primitives::{AsImageView, Error, LevelEdge, Pixel, Similarity2f};
 
 use crate::contrast::ImageScale;
 
+use super::below::AllBelow;
 pub use super::edge_track::{EdgeStationTrace, EdgeTrace, explain_edge};
 use super::layout::caliper_placements;
 pub use super::model::CaliperShape;
@@ -21,7 +22,7 @@ use super::model::{measure_placed, on_image};
 pub use super::ribbon::{
     RibbonCapTrace, RibbonPassTrace, RibbonStationTrace, RibbonTrace, explain_ribbon,
 };
-use super::{Caliper, MeasureEdge, MetrologyModel, MetrologyResult, RejectReason};
+use super::{BelowThreshold, Caliper, MeasureEdge, MetrologyModel, MetrologyResult, RejectReason};
 
 /// Everything one caliper measurement computed, from the sampled profile to the result.
 ///
@@ -58,6 +59,8 @@ pub struct CaliperTrace {
     pub edges: Vec<MeasureEdge>,
     /// Why [`Caliper::measure`] rejected, if it did.
     pub reject: Option<RejectReason>,
+    /// [`Caliper::below_threshold`]: no edge could pass `threshold` in what was read.
+    pub below_threshold: Option<BelowThreshold>,
 }
 
 /// Measure with `cal` and keep every intermediate: the profile, its smoothed version and
@@ -109,6 +112,7 @@ pub(super) fn explain_input<P: Pixel>(
         Ok(edges) => (edges.to_vec(), None),
         Err(reason) => (Vec::new(), Some(reason)),
     };
+    let below_threshold = cal.below_threshold();
     let (smoothed, response) = cal.smoothed_and_response();
     CaliperTrace {
         spacing: cal.spacing(),
@@ -122,6 +126,7 @@ pub(super) fn explain_input<P: Pixel>(
         levels: cal.levels().to_vec(),
         edges,
         reject,
+        below_threshold,
     }
 }
 
@@ -139,6 +144,8 @@ pub struct ObjectTrace {
     /// the object cannot be measured on any image: fewer than 2 calipers, a shape or a
     /// caliper without a length, or settings that [`Caliper::set_config`] refuses.
     pub calipers: Vec<CaliperDiagnostics>,
+    /// [`MetrologyModel::below_threshold`] of this object.
+    pub below_threshold: Option<BelowThreshold>,
 }
 
 /// One caliper of an [`ObjectTrace`]: its placement and its trace.
@@ -209,12 +216,14 @@ pub fn explain_model<P: Pixel>(
                     return ObjectTrace {
                         result: Err(e),
                         calipers: Vec::new(),
+                        below_threshold: None,
                     };
                 }
             };
             let cal = cal.get_or_insert_with(Caliper::idle);
             let mut traces = Vec::with_capacity(placements.len());
-            let result = measure_placed(cal, obj, &placements, &mut points, |cal| {
+            let mut below = AllBelow::default();
+            let result = measure_placed(cal, obj, &placements, &mut points, &mut below, |cal| {
                 let trace = explain(cal, img);
                 let hit = trace.edges.first().copied();
                 traces.push(trace);
@@ -225,7 +234,11 @@ pub fn explain_model<P: Pixel>(
                 .zip(traces)
                 .map(|(placement, trace)| CaliperDiagnostics { placement, trace })
                 .collect();
-            ObjectTrace { result, calipers }
+            ObjectTrace {
+                result,
+                calipers,
+                below_threshold: below.get(),
+            }
         })
         .collect()
 }
@@ -247,7 +260,7 @@ pub struct CaliperPlacement {
 
 /// Every caliper placement for `model`'s objects, mapped through `fixture`.
 ///
-/// `fixture` is normally `ShapeMatch::pose` — the same value
+/// `fixture` is normally `ShapeMatch::reference_pose` — the same value
 /// [`MetrologyModel::apply`] takes. There is one entry per object, in the order of
 /// [`MetrologyModel::objects`], with its placements in caliper order.
 /// `layout(..).into_iter().flatten().flatten()` runs over the calipers of all objects that

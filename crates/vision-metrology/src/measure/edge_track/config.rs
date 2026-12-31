@@ -135,7 +135,7 @@ pub struct EdgeCoupling {
 impl Default for EdgeCoupling {
     fn default() -> Self {
         Self {
-            absent_level: Contrast::GrayLevels(4.0),
+            absent_level: Contrast::gray_levels(4.0),
             stiffness: 0.2,
             max_slope: 1.0,
             switch_cost: 2.0,
@@ -264,7 +264,7 @@ impl EdgeTrackConfig {
             spacing: 4.0,
             max_offset: 10.0,
             caliper: EdgeCaliper::default(),
-            saturation: Contrast::GrayLevels(10.0),
+            saturation: Contrast::gray_levels(10.0),
             expected: Some(EdgeExpectation::default()),
             selection: EdgeSelection::default(),
             tuning: EdgeTrackTuning::default(),

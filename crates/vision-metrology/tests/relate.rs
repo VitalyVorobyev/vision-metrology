@@ -3,7 +3,7 @@
 #![cfg(feature = "relate")]
 
 use nalgebra::{Matrix2, Matrix3};
-use vision_metrology::fit::Fit;
+use vision_metrology::fit::{Fit, FitStatus};
 use vision_metrology::relate::*;
 use vision_metrology::{Circle2f, Error, Line2f, Point2f, Vec2f};
 
@@ -197,6 +197,7 @@ fn a_verdict_keeps_clear_of_the_limits() {
     let at = |value, sigma| Measured {
         value,
         sigma: Some(sigma),
+        status: FitStatus::Converged,
     };
     for (value, k0, k2) in [
         (8.7, Fail, Fail),
@@ -232,6 +233,7 @@ fn an_allowance_widens_the_deviation() {
     let measured = Measured {
         value: 10.2,
         sigma: Some(0.3),
+        status: FitStatus::Converged,
     };
     assert_eq!(limits.check(measured, 2.0), Ok(Verdict::Pass));
     let wider = measured.with_allowance(0.4).expect("a deviation");
@@ -271,6 +273,7 @@ fn an_impossible_covariance_gives_no_sigma_of_zero() {
             x: 0.0,
             y: 0.0,
             covariance: Some(covariance),
+            status: FitStatus::Converged,
         };
         for d in [
             point_point_distance(point, &circle(6.0, -8.0, 2.0)),
@@ -293,6 +296,7 @@ fn an_impossible_covariance_gives_no_sigma_of_zero() {
             x: 0.0,
             y: 0.0,
             covariance: Some(covariance),
+            status: FitStatus::Converged,
         };
         near(point_line_distance(point, &line).sigma.unwrap(), expected);
     }
@@ -304,7 +308,11 @@ fn nothing_passes_by_omission() {
         lower: Some(9.0),
         upper: Some(11.0),
     };
-    let m = |value, sigma| Measured { value, sigma };
+    let m = |value, sigma| Measured {
+        value,
+        sigma,
+        status: FitStatus::Converged,
+    };
     assert_eq!(limits.check(m(10.0, None), 0.0), Ok(Verdict::Pass));
     for (bad, k) in [
         (m(10.0, None), 1.0),
@@ -334,4 +342,57 @@ fn nothing_passes_by_omission() {
         let got = Tolerance { lower, upper }.check(good, 2.0);
         assert!(matches!(got, Err(Error::InvalidConfig(_))));
     }
+}
+
+/// Whatever is measured from a fit that is not converged says so, and may fail but not pass.
+#[test]
+fn a_fit_that_is_not_converged_never_passes() {
+    let bad = |mut line: Fit<Line2f>| {
+        line.status = FitStatus::NotConverged;
+        line
+    };
+    let short = |mut circle: Fit<Circle2f>| {
+        circle.status = FitStatus::LowCoverage;
+        circle
+    };
+    let (l, m) = (edge(0.0, 0.0, 50.0, 0.0), edge(0.0, 10.0, 50.0, 10.0));
+    let up = edge(0.0, 0.0, 0.0, 50.0);
+    let (a, b) = (circle(20.0, 30.0, 5.0), circle(50.0, 30.0, 5.0));
+    let (bad_l, bad_a) = (bad(l.clone()), short(a.clone()));
+    let corner = line_line_intersection(&bad_l, &up).expect("a corner");
+    let sides = |a, b| gap(a, b, GapReference::Mean, 0.1).unwrap().width.unwrap();
+    let square = perpendicularity(&up, &bad_l, 50.0).unwrap();
+    let round = concentricity(&bad_a, &b);
+    let all = [
+        (diameter(&bad_a), FitStatus::LowCoverage),
+        (point_point_distance(&a, &bad_a), FitStatus::LowCoverage),
+        (point_point_distance(corner, &a), FitStatus::NotConverged),
+        (point_line_distance(&bad_a, &l), FitStatus::LowCoverage),
+        (point_line_distance(&a, &bad_l), FitStatus::NotConverged),
+        (line_line_angle(&l, &bad_l), FitStatus::NotConverged),
+        (
+            line_circle_distance(&bad_l, &bad_a),
+            FitStatus::NotConverged,
+        ),
+        (circle_circle_distance(&b, &bad_a), FitStatus::LowCoverage),
+        (round.distance, FitStatus::LowCoverage),
+        (round.zone_diameter, FitStatus::LowCoverage),
+        (sides(&m, &bad_l).middle, FitStatus::NotConverged),
+        (square.zone, FitStatus::NotConverged),
+        (square.angle, FitStatus::NotConverged),
+    ];
+    let wide = Tolerance {
+        lower: Some(-1e3),
+        upper: Some(1e3),
+    };
+    let none = Tolerance {
+        lower: Some(1e3),
+        upper: None,
+    };
+    for (k, (value, status)) in all.into_iter().enumerate() {
+        assert_eq!(value.status, status, "dimension {k}");
+        assert_eq!(wide.check(value, 0.0), Ok(Verdict::Uncertain));
+        assert_eq!(none.check(value, 0.0), Ok(Verdict::Fail));
+    }
+    assert_eq!(wide.check(diameter(&a), 0.0), Ok(Verdict::Pass));
 }

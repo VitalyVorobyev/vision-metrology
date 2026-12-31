@@ -483,6 +483,7 @@ impl ShapeMatcher {
             let position = Point2f::new(up * pose.x + shift, up * pose.y + shift);
             refined.push(ShapeMatch {
                 pose: pose_from(position, pose.angle, pose.scale, model.origin()),
+                reference_pose: model.reference_pose(position, pose.angle, pose.scale),
                 position,
                 score,
                 support,

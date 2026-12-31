@@ -178,9 +178,12 @@ available, and it separates less.
 `m = cfg.measure; m.sigma = 2; cfg.measure = m`. A new `RibbonCaliper()` has the tracking defaults, also
 when you use it for `measure`.
 
-**The intensity settings fit every pixel type.** Both thresholds, `saturation` and
-`absent_level` of [`RibbonCoupling`], and `saturation` of [`RibbonCapConfig`] are grey levels of an
-8-bit image by default, `Contrast::GrayLevels`.
+**The intensity settings are for an image of 0 to 255.** Both thresholds, `saturation` and
+`absent_level` of [`RibbonCoupling`], and `saturation` of [`RibbonCapConfig`] are
+`Contrast::GrayLevels`. For any other image state the full scale in each of them: 1023 for 10 bits,
+4095 for 12, 65535 for 16 and 1 for 0 to 1
+([how](measure.md#measureconfig)). When no station could have had an edge,
+`summary.below_threshold` says so, in Python `hint`.
 
 ### Rough or faint walls
 
@@ -343,8 +346,8 @@ for end in (ends.start, ends.end):
 ## From frame to frame
 
 The refined centreline is the next frame's prior: `Curve::open(ribbon.centerline.clone())` in Rust,
-`ribbon.centerline` in Python. When the part moves, move the prior with it. A `ShapeMatch::pose`, or
-any other `Similarity2f` or `Affine2f`, maps each point: `pose * p`.
+`ribbon.centerline` in Python. When the part moves, move the prior with it. A `ShapeMatch::reference_pose`, or
+any other `Similarity2f` or `Affine2f`, maps each point: `reference_pose * p`.
 
 `corr::displacement` measures a pure shift between two frames:
 

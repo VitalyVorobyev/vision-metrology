@@ -70,12 +70,14 @@ fn orientation(
     let turn = turn - PI * (turn / PI).round();
     let variance = edge.variance(1.0, 0.0).zip(datum.variance(1.0, 0.0));
     let variance = variance.map(|(a, b)| a + b);
+    let status = edge.status.and(datum.status);
     let lever = length * turn.cos();
     Ok(Orientation {
         zone: Measured::new(
             length * turn.sin().abs(),
             variance.map(|v| lever * lever * v),
+            status,
         ),
-        angle: Measured::new(turn, variance),
+        angle: Measured::new(turn, variance, status),
     })
 }

@@ -227,6 +227,7 @@ fn degrees(m: Measured) -> Measured {
     Measured {
         value: m.value.to_degrees(),
         sigma: m.sigma.map(f64::to_degrees),
+        ..m
     }
 }
 

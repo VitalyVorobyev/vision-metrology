@@ -449,33 +449,66 @@ fn the_table_holds() {
     image_table(TABLE);
 }
 
-/// The default thresholds are grey levels of an 8-bit image: the same scene in 16 bits and in
-/// 0 to 1 has the same edges.
+/// With its full scale stated, the same scene has the same edges in every depth, and a hot pixel
+/// far away moves no bit of them. At the default full scale a scene of 0 to 1 has none, and each
+/// result says why.
 #[test]
-fn the_default_thresholds_fit_every_pixel_type() {
-    fn read<P: Pixel>(part: &Image<P>, ribbon: &Image<P>) -> [Vec<Point2f>; 5] {
+fn a_threshold_follows_the_stated_full_scale_and_nothing_else() {
+    fn read<P: Pixel>(part: &Image<P>, ribbon: &Image<P>, full_scale: f32) -> [Vec<Point2f>; 5] {
         let f = &STILL;
-        let mut caliper = Caliper::rect(rect(f), MeasureConfig::default()).expect("valid");
+        let gray = |levels| Contrast::GrayLevels { levels, full_scale };
+        let threshold = gray(5.0);
+        let cfg = MeasureConfig {
+            threshold,
+            ..Default::default()
+        };
+        let mut caliper = Caliper::rect(rect(f), cfg).expect("valid");
         let (taught, pose) = model(f);
         let mut model = MetrologyModel::new();
         for o in taught.objects() {
-            let measure = MetrologyObject::new(o.shape).measure;
+            let measure = MeasureConfig {
+                threshold,
+                ..MetrologyObject::new(o.shape).measure
+            };
             model
                 .add(MetrologyObject { measure, ..*o })
                 .expect("an object that can be measured");
         }
-        let selection = EdgeSelection::Coupled(EdgeCoupling::default());
+        let selection = EdgeSelection::Coupled(EdgeCoupling {
+            absent_level: gray(4.0),
+            ..Default::default()
+        });
         let mut edge = EdgeTracker::new(EdgeTrackConfig {
             selection,
+            saturation: gray(10.0),
+            caliper: EdgeCaliper {
+                threshold,
+                ..Default::default()
+            },
             ..EdgeTrackConfig::new(PolaritySelect::Any)
         })
         .expect("valid");
+        let d = RibbonConfig::default();
         let mut coupled = RibbonTracker::new(RibbonConfig {
             min_width: 8.0,
             max_width: 22.0,
-            pairing: RibbonPairing::Coupled(RibbonCoupling::default()),
-            ends: Some(RibbonCapConfig::default()),
-            ..Default::default()
+            track: RibbonCaliper {
+                threshold,
+                ..d.track
+            },
+            measure: RibbonCaliper {
+                threshold,
+                ..d.measure
+            },
+            pairing: RibbonPairing::Coupled(RibbonCoupling {
+                absent_level: gray(4.0),
+                ..Default::default()
+            }),
+            ends: Some(RibbonCapConfig {
+                saturation: gray(10.0),
+                ..Default::default()
+            }),
+            ..d
         })
         .expect("valid");
         let stripe = coupled
@@ -503,20 +536,36 @@ fn the_default_thresholds_fit_every_pixel_type() {
             rims.flat_map(|c| c.rim).collect(),
         ]
     }
-    fn at<P: Pixel>(gain: f32) -> [Vec<Point2f>; 5] {
-        let [part, ribbon] = [&PART, &RIBBON].map(|s| {
+    fn scene<P: Pixel>(gain: f32, hot: Option<P>) -> [Image<P>; 2] {
+        [&PART, &RIBBON].map(|s| {
             let levels = s.render(&STILL, s.w, s.h);
-            let pixels = levels.data().iter();
-            let pixels = pixels.map(|v| P::from_f32_sat(v.round() * gain)).collect();
+            let mut pixels: Vec<P> = levels
+                .data()
+                .iter()
+                .map(|v| P::from_f32_sat(v * gain))
+                .collect();
+            if let Some(hot) = hot {
+                pixels[0] = hot;
+            }
             Image::from_vec(s.w, s.h, pixels).expect("valid image")
-        });
-        read(&part, &ribbon)
+        })
     }
-    let base = at::<u8>(1.0);
+    fn at<P: Pixel>(full_scale: f32, gain: f32, hot: P) -> [Vec<Point2f>; 5] {
+        let [clean, hot] = [None, Some(hot)].map(|hot| {
+            let [part, ribbon] = scene(gain, hot);
+            read(&part, &ribbon, full_scale)
+        });
+        assert_eq!(clean, hot, "a hot pixel, full scale {full_scale}");
+        clean
+    }
+    // The gains are whole numbers, so that rounding adds no noise of its own.
+    let base = at::<f32>(1.0, 1.0 / 255.0, 2.01);
     assert!(base.iter().all(|points| points.len() > 1), "{base:?}");
     for (name, got) in [
-        ("u16", at::<u16>(257.0)),
-        ("0 to 1", at::<f32>(1.0 / 255.0)),
+        ("8 bit", at::<u8>(255.0, 1.0, 255)),
+        ("10 bit", at::<u16>(1023.0, 4.0, 1024)),
+        ("12 bit", at::<u16>(4095.0, 16.0, 65_535)),
+        ("16 bit", at::<u16>(65_535.0, 257.0, 65_535)),
     ] {
         for (k, (want, got)) in base.iter().zip(&got).enumerate() {
             assert_eq!(want.len(), got.len(), "{name}, operator {k}");
@@ -527,6 +576,41 @@ fn the_default_thresholds_fit_every_pixel_type() {
                 .fold(0.0, f32::max);
             assert!(off < 1e-3, "{name}, operator {k}: {off} px");
         }
+    }
+
+    let [part, ribbon] = scene::<f32>(1.0 / 255.0, None);
+    let f = &STILL;
+    let mut caliper = Caliper::rect(rect(f), MeasureConfig::default()).expect("valid");
+    assert_eq!(caliper.measure(&part), Err(RejectReason::NoEdge));
+    let (mut model, pose) = model(f);
+    let missed = model.apply(&part, &pose);
+    let edge = EdgeTracker::new(EdgeTrackConfig::new(PolaritySelect::Any)).expect("valid");
+    let edge = { edge }
+        .track(&ribbon, &along(f, 1.0), None)
+        .expect("tracked");
+    let mut config = RibbonConfig::default();
+    config.track.profile.derivative = Derivative::Continuous;
+    config.measure.profile.derivative = Derivative::Continuous;
+    let stripe = RibbonTracker::new(config).expect("valid");
+    // Stations under the mask read nothing, and say nothing about the others.
+    let (w, h) = (ribbon.width(), ribbon.height());
+    let mask = Image::from_fn(w, h, |x, _| u8::from(x < w / 2));
+    let stripe = { stripe }
+        .track(&ribbon, &along(f, 1.0), Some(mask.as_view()))
+        .expect("tracked");
+    let why = [
+        caliper.below_threshold(),
+        edge.summary.below_threshold,
+        stripe.summary.below_threshold,
+    ];
+    let why = why.into_iter().chain((0..missed.len()).map(|i| {
+        assert!(missed[i].is_err());
+        model.below_threshold(i)
+    }));
+    for why in why {
+        let why = why.expect("a diagnosis");
+        assert!(why.range <= 1.0 && why.threshold == 5.0, "{why:?}");
+        assert!(why.to_string().contains("full_scale"));
     }
 }
 

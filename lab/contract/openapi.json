@@ -1934,11 +1934,11 @@
       },
       "LsdRequest": {
         "properties": {
-          "ang_th": {
+          "angle_tolerance_deg": {
             "default": 22.5,
             "exclusiveMinimum": 0.0,
             "maximum": 90.0,
-            "title": "Ang Th",
+            "title": "Angle Tolerance Deg",
             "type": "number"
           },
           "density_th": {

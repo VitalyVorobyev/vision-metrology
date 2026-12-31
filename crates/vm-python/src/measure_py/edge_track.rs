@@ -15,7 +15,7 @@ use vision_metrology::measure::{
 };
 use vm_primitives::Image;
 
-use super::caliper::CaliperTrace;
+use super::caliper::{CaliperTrace, hint};
 use super::ribbon::rows;
 use crate::config::EdgeTrackConfig;
 use crate::shared::Shared;
@@ -38,7 +38,8 @@ use crate::shared::Shared;
 /// curve without an observation), `residual_rms` and `residual_max` (px), `margin` (the
 /// lower quartile of the stations' margins, `None` when no station has one), `rejects`
 /// (counts by reason), and `reject`, `None` or why the run as a whole is not to be
-/// trusted: "too_few_observed" or "gap_too_long".
+/// trusted: "too_few_observed" or "gap_too_long". `hint` is set when no station could have
+/// had an edge: what the strips read differs by less than the threshold.
 #[pyclass(get_all, skip_from_py_object)]
 pub struct TrackedEdge {
     pub curve: Py<PyArray2<f32>>,
@@ -65,6 +66,7 @@ pub struct TrackedEdge {
     pub irls_iters: usize,
     pub rejects: Py<PyDict>,
     pub reject: Option<&'static str>,
+    pub hint: Option<String>,
 }
 
 impl TrackedEdge {
@@ -134,6 +136,7 @@ impl TrackedEdge {
             irls_iters: sum.irls_iters,
             rejects: rejects.unbind(),
             reject: sum.reject.map(|r| r.as_str()),
+            hint: hint(sum.below_threshold),
         })
     }
 }

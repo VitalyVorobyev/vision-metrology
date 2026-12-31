@@ -33,18 +33,19 @@ Three problems recur under it:
   trackers and the ribbon caps:
   - `Raw(v)` is the operator's own response: Scharr in the matcher, the derivative of the
     profile in the others.
-  - `GrayLevels(v)` is grey levels of an 8-bit image, `v · S / 255` for the full scale `S`:
-    255 for `u8`, so an 8-bit image is measured with the number itself; the smallest range
-    of 8, 10, 12, 14 or 16 bits that holds a `u16` image, as a camera of 12 bits delivers
-    `u16` and the type says nothing of it; 1 for an `f32` image without a value above 2,
-    else 255. It is the default of the calipers and trackers, so that they measure the same
-    edges in every pixel type.
+  - `GrayLevels { levels, full_scale }` is grey levels of an 8-bit image, `levels · full_scale
+    / 255`. The caller states the full scale: a camera of 12 bits delivers `u16`, and the
+    type says nothing of it. It is the default of the calipers and trackers, with a full
+    scale of 255 for every pixel type.
   - `FractionOfRange(f)` is `f · (max − min)` of the image.
   - The matcher multiplies the last two by 16, Scharr's response to an ideal unit step.
 
   The model resolves it against the reference ROI and the search against the scene; the
   calipers against the whole image, where the mask is set. A model built from bare edgels
   has no image, so it takes `Raw` only.
+- **A threshold out of reach is diagnosed, not repaired.** Where nothing was found and the
+  values that were read differ by less than the threshold, the result says so
+  (`measure::BelowThreshold`) and names the full scale.
 
 ## Alternatives
 
@@ -53,12 +54,16 @@ Three problems recur under it:
   does not survive a language boundary (`None` is what a Python caller writes), and the
   compiler cannot check it.
 
+- **Reading the full scale from the image**: from the brightest pixel, or from the pixel
+  type. One hot pixel anywhere then changes the threshold, and with it which edges exist.
+
 ## Consequences
 
 - Python mirrors each config as a class with keyword arguments; nested `tuning` structs
   become nested classes.
-- `GrayLevels` steps from one full scale of `u16` to the next with the brightest pixel. A
-  dark 12-bit scene is measured with a lower threshold than a bright one.
+- At the default an image of 0 to 1 has no edges, and one of 12 bits a threshold 16 times too
+  low, until the caller states the full scale.
+- One bright pixel moves `FractionOfRange`.
 - `FractionOfRange`'s 16× gain assumes an ideal step and is optimistic on blurred edges. It
   carries a value between pixel types, not between parts or lights: no value of it
   suits teaching on 90% of images ([evidence](../../evidence/contrast.md)).

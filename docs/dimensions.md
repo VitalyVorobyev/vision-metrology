@@ -256,10 +256,12 @@ assert!(square.zone.value < 0.02);
 |---|---|
 | `Pass` | within the limits, by at least `k` `sigma` |
 | `Fail` | outside a limit, by more than `k` `sigma` |
-| `Uncertain` | too near a limit to tell. Measure again, or better |
+| `Uncertain` | too near a limit to tell, or from a fit that is not converged. Measure again, or better |
 
 - `k = 0` compares the value alone. One limit may be open: a squareness has only an upper one.
 - A value that is not a number, or without `sigma` where `k` needs one, is an error. It never passes.
+- `Measured::status` is that of the fits the value is from. When one is not `Converged`, such as
+  `LowCoverage`, the value may fail but not pass, whatever `k` is: `sigma` does not hold that error.
 
 **`k = 2` lets 1 in 40 parts that lie exactly on a limit pass, and more with few points**, because `sigma`
 is then itself uncertain. What counts is the number of points over the number of parameters: 2 for a

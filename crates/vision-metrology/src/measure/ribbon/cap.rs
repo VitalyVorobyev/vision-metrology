@@ -93,6 +93,8 @@ pub enum RibbonCapReject {
     Unobserved,
     /// The rim's mean evidence was below [`RibbonCapConfig::min_evidence`]: no edge of the
     /// ribbon's polarity bounds it, as on a flat image or a ribbon of the other polarity.
+    /// In an image of 0 to 1 it is the [`saturation`](RibbonCapConfig::saturation), which needs
+    /// its `full_scale`.
     Weak,
     /// The walls are there but no end closes the ribbon within the search: the front points'
     /// mean evidence is below [`RibbonCapConfig::min_evidence`], or the rim in front runs to

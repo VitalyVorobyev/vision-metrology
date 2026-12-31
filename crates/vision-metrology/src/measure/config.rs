@@ -212,7 +212,8 @@ pub struct ProfileConfig {
     pub step: f32,
     /// Border behaviour when the caliper overhangs the image.
     pub border: BorderMode<f32>,
-    /// Whether a placement that overhangs the image is measured or rejected.
+    /// Whether a placement that overhangs the image is measured or rejected. An edge located
+    /// outside the image is made of border fill, and no caliper returns it.
     pub off_image: OffImage,
 }
 
@@ -235,7 +236,9 @@ pub struct MeasureConfig {
     /// [`Locate::MidpointCrossing`] does not use it.
     ///
     /// The response is in pixel values per profile sample. The default is
-    /// [`Contrast::GrayLevels`]`(5.0)`, the same contrast in `u8`, `u16` and `f32` images.
+    /// 5 grey levels of an image of 0 to 255. For any other image state its full scale, 4095 for
+    /// 12 bits and 1 for 0 to 1: [`Contrast::GrayLevels`]. Below that threshold nothing is found,
+    /// and [`Caliper::below_threshold`](super::Caliper::below_threshold) says so.
     pub threshold: Contrast,
     /// Which transitions count.
     pub polarity: PolaritySelect,
@@ -260,7 +263,7 @@ pub struct MeasureConfig {
 impl Default for MeasureConfig {
     fn default() -> Self {
         Self {
-            threshold: Contrast::GrayLevels(5.0),
+            threshold: Contrast::gray_levels(5.0),
             polarity: PolaritySelect::default(),
             select: EdgeSelect::default(),
             locate: Locate::default(),

@@ -10,29 +10,28 @@ use vm_primitives::{AsImageView, ImageView, Pixel};
 ///
 /// The response grows with the pixel values, so a number that suits an 8-bit image is far too
 /// low for the same scene in 16 bits and out of reach in an image of 0 to 1.
-/// [`GrayLevels`](Self::GrayLevels) and [`FractionOfRange`](Self::FractionOfRange) mean the
-/// same contrast in all of them. [`Raw`](Self::Raw) is the plain number.
+/// [`GrayLevels`](Self::GrayLevels) takes the full scale of the image for that.
+/// [`Raw`](Self::Raw) is the plain number, and [`FractionOfRange`](Self::FractionOfRange) is
+/// measured on each image.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub enum Contrast {
     /// A response in the operator's own unit, on the image's pixel values. Nothing is measured
     /// from the image. It has to be chosen again for another pixel type.
     Raw(f32),
-    /// Grey levels of an 8-bit image, 255 of which are the image's full scale. The matcher
+    /// Grey levels of an 8-bit image: `levels · full_scale / 255` in pixel values. The matcher
     /// takes 16 times as much, for the gain of its gradient.
     ///
-    /// The full scale is
-    /// - 255 for `u8`, so the number is used as it is;
-    /// - for `u16` the largest value of 8, 10, 12, 14 or 16 bits, the smallest of them that
-    ///   holds every pixel of the image: 4095 for a 12-bit camera;
-    /// - for `f32` 1 when no finite pixel exceeds 2 in magnitude, else 255.
-    ///
-    /// The step from one full scale to the next follows the brightest pixel. Where that is not
-    /// steady, as in a dark 12-bit image that sometimes stays below 1024, use `Raw`.
-    ///
-    /// Costs a pass over a `u16` or `f32` image per call, which ends early at a pixel that
-    /// decides it.
-    GrayLevels(f32),
+    /// State the full scale that the camera or the conversion delivers, not the brightest pixel
+    /// of an image: 255 for 8 bits, 1023 for 10, 4095 for 12, 65535 for 16, and 1 for an image
+    /// of 0 to 1. The same `levels` are then the same contrast in all of them. Nothing is
+    /// measured from the image. [`gray_levels`](Self::gray_levels) is the form for 255.
+    GrayLevels {
+        /// The contrast, of 255 levels.
+        levels: f32,
+        /// The pixel value of full white: finite and positive.
+        full_scale: f32,
+    },
     /// A fraction of the image's own range, `max − min` over its finite pixels. The matcher
     /// takes 16 times as much, the response of the Scharr operator to a step across the range;
     /// its default binomial pre-smooth lowers the response to three quarters of that, and
@@ -41,6 +40,9 @@ pub enum Contrast {
     /// No value suits every part and light. For a search, 0.0025 is `Raw(10.0)` on full-range
     /// `u8`, and values up to about 0.04 work on most images. For a model, choose it for each
     /// setup by looking at the points it keeps, and check the poses it finds on other images.
+    ///
+    /// One hot or bright pixel anywhere in the image raises it, for the calipers and trackers
+    /// too, and edges are lost far from that pixel.
     ///
     /// Costs a pass over the image per call.
     FractionOfRange(f32),
@@ -58,6 +60,14 @@ impl Default for Contrast {
 const SCHARR_FULL_STEP_GAIN: f32 = 16.0;
 
 impl Contrast {
+    /// [`GrayLevels`](Self::GrayLevels) for a full scale of 255.
+    pub const fn gray_levels(levels: f32) -> Self {
+        Self::GrayLevels {
+            levels,
+            full_scale: 255.0,
+        }
+    }
+
     /// The number the matcher compares its Scharr gradient with, on `img`.
     ///
     /// It previews exactly the points a model build keeps:
@@ -67,30 +77,38 @@ impl Contrast {
     /// A setting of NaN, which no search or model accepts, comes back as NaN.
     #[cfg(feature = "matching")]
     pub fn resolve_for<P: Pixel>(self, img: impl AsImageView<Pixel = P>) -> f32 {
-        let img = img.as_view();
         match self {
             Contrast::Raw(v) => v,
-            Contrast::GrayLevels(v) => v * SCHARR_FULL_STEP_GAIN * gray_level(&img, None),
-            Contrast::FractionOfRange(f) => {
-                fraction_of(f * SCHARR_FULL_STEP_GAIN, dynamic_range(&img, None))
-            }
+            Contrast::GrayLevels { .. } => self.value() * SCHARR_FULL_STEP_GAIN,
+            Contrast::FractionOfRange(f) => fraction_of(
+                f * SCHARR_FULL_STEP_GAIN,
+                dynamic_range(&img.as_view(), None),
+            ),
         }
     }
 
     /// The number a caliper or a tracker compares its profile's derivative with, on `img`: in
     /// pixel values, per sample or per pixel as the setting says.
     ///
-    /// To measure one `u16` or `f32` image with many calls, resolve once and pass
-    /// [`Raw`](Self::Raw) of the result.
+    /// To measure one image with many calls and [`FractionOfRange`](Self::FractionOfRange),
+    /// resolve once and pass [`Raw`](Self::Raw) of the result.
     #[cfg(feature = "measure")]
     pub fn resolve_slope_for<P: Pixel>(self, img: impl AsImageView<Pixel = P>) -> f32 {
         ImageScale::default().slope(self, &img.as_view(), None)
     }
 
-    /// The number, in whichever unit.
+    /// The number: in pixel values, or the fraction. NaN for a full scale that is none, so
+    /// that every check of a threshold refuses it.
     pub(crate) fn value(self) -> f32 {
         match self {
-            Contrast::Raw(v) | Contrast::GrayLevels(v) | Contrast::FractionOfRange(v) => v,
+            Contrast::Raw(v) | Contrast::FractionOfRange(v) => v,
+            Contrast::GrayLevels { levels, full_scale } => {
+                if full_scale.is_finite() && full_scale > 0.0 {
+                    levels * (full_scale / 255.0)
+                } else {
+                    f32::NAN
+                }
+            }
         }
     }
 
@@ -99,17 +117,19 @@ impl Contrast {
     pub(crate) fn scaled(self, factor: f32) -> Self {
         match self {
             Contrast::Raw(v) => Contrast::Raw(v * factor),
-            Contrast::GrayLevels(v) => Contrast::GrayLevels(v * factor),
+            Contrast::GrayLevels { levels, full_scale } => Contrast::GrayLevels {
+                levels: levels * factor,
+                full_scale,
+            },
             Contrast::FractionOfRange(v) => Contrast::FractionOfRange(v * factor),
         }
     }
 }
 
-/// What one image makes of the settings of one call, measured at most once each.
+/// What one image makes of the settings of one call: its range, measured at most once.
 #[cfg(feature = "measure")]
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct ImageScale {
-    gray_level: Option<f32>,
     range: Option<f32>,
 }
 
@@ -123,10 +143,7 @@ impl ImageScale {
         mask: Option<ImageView<'_, u8>>,
     ) -> f32 {
         match setting {
-            Contrast::Raw(v) => v,
-            Contrast::GrayLevels(v) => {
-                v * *self.gray_level.get_or_insert_with(|| gray_level(img, mask))
-            }
+            Contrast::Raw(_) | Contrast::GrayLevels { .. } => setting.value(),
             Contrast::FractionOfRange(f) => fraction_of(
                 f,
                 *self.range.get_or_insert_with(|| dynamic_range(img, mask)),
@@ -157,71 +174,28 @@ fn fraction_of(f: f32, range: f32) -> f32 {
     }
 }
 
-/// Calls `see` with the finite pixels of `img` where `mask` is not 0, a row at a time, until
-/// it returns `false`. A mask of another size than the image hides nothing: the operator that
-/// got it refuses it.
-fn rows_of<P: Pixel>(
-    img: &ImageView<'_, P>,
-    mask: Option<ImageView<'_, u8>>,
-    mut see: impl FnMut(&mut dyn Iterator<Item = f32>) -> bool,
-) {
-    let mask = mask.filter(|m| (m.width(), m.height()) == (img.width(), img.height()));
-    for y in 0..img.height() {
-        // An infinity is no pixel value; `min` and `max` drop a NaN by themselves.
-        let values = img.row(y).iter().map(|v| v.to_f32());
-        let finite = |v: &f32| v.abs() != f32::INFINITY;
-        let more = match mask {
-            None => see(&mut values.filter(finite)),
-            Some(m) => {
-                let kept = values.zip(m.row(y)).filter(|&(_, &m)| m != 0);
-                see(&mut kept.map(|(v, _)| v).filter(finite))
-            }
-        };
-        if !more {
-            return;
-        }
-    }
-}
-
-/// One grey level of an 8-bit image in the values of `img`: see [`Contrast::GrayLevels`].
-fn gray_level<P: Pixel>(img: &ImageView<'_, P>, mask: Option<ImageView<'_, u8>>) -> f32 {
-    use core::any::TypeId;
-    // Each full scale, and the largest value it holds.
-    let scales: &[(f32, f32)] = if TypeId::of::<P>() == TypeId::of::<u8>() {
-        return 1.0;
-    } else if TypeId::of::<P>() == TypeId::of::<u16>() {
-        &[
-            (255.0, 255.0),
-            (1023.0, 1023.0),
-            (4095.0, 4095.0),
-            (16383.0, 16383.0),
-            (65535.0, f32::INFINITY),
-        ]
-    } else {
-        &[(1.0, 2.0), (255.0, f32::INFINITY)]
-    };
-    let last = scales.len() - 1;
-    let (mut top, mut k) = (0.0_f32, 0);
-    rows_of(img, mask, |row| {
-        top = row.fold(top, |top, v| top.max(v.abs()));
-        while k < last && top > scales[k].1 {
-            k += 1;
-        }
-        k < last
-    });
-    scales[k].0 / 255.0
-}
-
-/// `max − min` over the finite pixels, in pixel values.
+/// `max − min` over the finite pixels of `img` where `mask` is not 0, in pixel values. A mask of
+/// another size than the image hides nothing: the operator that got it refuses it.
 fn dynamic_range<P: Pixel>(img: &ImageView<'_, P>, mask: Option<ImageView<'_, u8>>) -> f32 {
+    let mask = mask.filter(|m| (m.width(), m.height()) == (img.width(), img.height()));
     let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
-    rows_of(img, mask, |row| {
-        for v in row {
+    let mut see = |v: f32| {
+        // An infinity is no pixel value; `min` and `max` drop a NaN by themselves.
+        if v.abs() != f32::INFINITY {
             lo = lo.min(v);
             hi = hi.max(v);
         }
-        true
-    });
+    };
+    for y in 0..img.height() {
+        let values = img.row(y).iter().map(|v| v.to_f32());
+        match mask {
+            None => values.for_each(&mut see),
+            Some(m) => {
+                let kept = values.zip(m.row(y)).filter(|&(_, &m)| m != 0);
+                kept.for_each(|(v, _)| see(v));
+            }
+        }
+    }
     if hi > lo { hi - lo } else { 0.0 }
 }
 
@@ -234,30 +208,34 @@ mod tests {
         Image::from_vec(1, values.len(), values.to_vec()).expect("valid image")
     }
 
-    /// What 5 grey levels are, for each pixel type and brightness, and what the matcher makes
-    /// of them.
+    /// 5 grey levels on each full scale, whatever the image holds, and what the matcher makes of
+    /// them. A full scale that is none makes a threshold that every check refuses.
     #[test]
-    fn grey_levels_follow_the_full_scale() {
-        fn check<P: Pixel>(values: &[P], full: f32) {
-            let five = Contrast::GrayLevels(5.0);
-            let want = 5.0 * (full / 255.0);
-            assert_eq!(five.resolve_slope_for(column(values)), want, "{values:?}");
-            assert_eq!(five.resolve_for(column(values)), 16.0 * want, "{values:?}");
-        }
-        check(&[0_u8, 3], 255.0);
-        check::<u8>(&[], 255.0);
-        for (top, full) in [
-            (255_u16, 255.0),
-            (256, 1023.0),
-            (1024, 4095.0),
-            (4096, 16383.0),
+    fn grey_levels_follow_the_stated_full_scale() {
+        let hot = column(&[0_u16, 65_535]);
+        for (full_scale, want) in [
+            (255.0_f32, 5.0_f32),
+            (1023.0, 20.058_823),
+            (4095.0, 80.294_12),
+            (65_535.0, 1285.0),
+            (1.0, 5.0 / 255.0),
         ] {
-            check(&[0, top, 1], full);
+            let five = Contrast::GrayLevels {
+                levels: 5.0,
+                full_scale,
+            };
+            let got = five.resolve_slope_for(&hot);
+            assert!((got / want - 1.0).abs() < 1e-6, "{full_scale}: {got}");
+            assert_eq!(five.resolve_for(&hot), 16.0 * got);
         }
-        check(&[16_384_u16, 0], 65535.0);
-        check(&[0.0_f32, 1.0, -0.2, 1.9], 1.0);
-        check(&[f32::NAN, 0.5, f32::INFINITY], 1.0);
-        check(&[f32::NAN, 0.5, -30.0], 255.0);
+        assert_eq!(Contrast::gray_levels(5.0).resolve_slope_for(&hot), 5.0);
+        for full_scale in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+            let none = Contrast::GrayLevels {
+                levels: 5.0,
+                full_scale,
+            };
+            assert!(none.value().is_nan(), "{full_scale}");
+        }
     }
 
     /// The same fraction is the same contrast in both depths; a flat image has no range.
@@ -292,12 +270,8 @@ mod tests {
         let view = ImageView::from_slice(2, 2, 3, &data).expect("a strided view");
         let mask = [1_u8, 1, 1, 0];
         let mask = ImageView::from_slice(2, 2, 2, &mask).expect("a mask");
-        for (setting, all, seen) in [
-            (Contrast::GrayLevels(255.0), 255.0, 1.0),
-            (Contrast::FractionOfRange(1.0), 699.9, 0.8),
-        ] {
-            let of = |mask| ImageScale::default().slope(setting, &view.as_view(), mask);
-            assert!((of(None) - all).abs() < 1e-3 && (of(Some(mask)) - seen).abs() < 1e-6);
-        }
+        let range = Contrast::FractionOfRange(1.0);
+        let of = |mask| ImageScale::default().slope(range, &view.as_view(), mask);
+        assert!((of(None) - 699.9).abs() < 1e-3 && (of(Some(mask)) - 0.8).abs() < 1e-6);
     }
 }

@@ -81,8 +81,8 @@ pub struct RibbonCoupling {
 impl Default for RibbonCoupling {
     fn default() -> Self {
         Self {
-            saturation: Contrast::GrayLevels(10.0),
-            absent_level: Contrast::GrayLevels(4.0),
+            saturation: Contrast::gray_levels(10.0),
+            absent_level: Contrast::gray_levels(4.0),
             wall_stiffness: 0.2,
             width_stiffness: 0.5,
             max_wall_slope: 1.0,

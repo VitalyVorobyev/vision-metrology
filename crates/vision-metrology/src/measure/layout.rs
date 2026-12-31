@@ -53,8 +53,14 @@ pub(super) fn caliper_placements(
                 "a slot needs at least 12 calipers, 3 per side and end",
             ));
         }
+        MetrologyShape::Circle { .. } if obj.n_calipers < 3 => {
+            return Err(Error::InvalidConfig("a circle needs at least 3 calipers"));
+        }
+        MetrologyShape::Ellipse { .. } if obj.n_calipers < 5 => {
+            return Err(Error::InvalidConfig("an ellipse needs at least 5 calipers"));
+        }
         _ if obj.n_calipers < 2 => {
-            return Err(Error::InvalidConfig("metrology object needs ≥2 calipers"));
+            return Err(Error::InvalidConfig("a line needs at least 2 calipers"));
         }
         _ => {}
     }

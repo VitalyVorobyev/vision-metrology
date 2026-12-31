@@ -88,6 +88,7 @@ pub fn plane_step(datum: &PlaneFit, other: &PlaneFit) -> PlaneStep {
         height: Measured::new(
             (other.height - datum.at(x, y)) * cosine,
             variance(datum).zip(variance(other)).map(|(a, b)| a + b),
+            datum.status.and(other.status),
         ),
         angle: datum.normal().angle(&other.normal()),
     }
@@ -323,7 +324,11 @@ impl HeightMap {
         Ok(Volume {
             above: above * cell,
             below: below * cell,
-            net: Measured::new((above - below) * cell, variance.map(|v| v * cell * cell)),
+            net: Measured::new(
+                (above - below) * cell,
+                variance.map(|v| v * cell * cell),
+                plane.status,
+            ),
             area: n * cell,
             missing_area: missing * cell,
         })

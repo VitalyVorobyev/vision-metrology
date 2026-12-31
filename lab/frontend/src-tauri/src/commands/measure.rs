@@ -82,7 +82,7 @@ fn measure_config_from(m: Option<&crate::types::MeasureConfigIn>) -> NativeMeasu
     NativeMeasureConfig {
         threshold: m
             .and_then(|c| c.threshold)
-            .map_or(base.threshold, Contrast::GrayLevels),
+            .map_or(base.threshold, Contrast::gray_levels),
         polarity: m
             .and_then(|c| c.polarity.as_deref())
             .map(|s| polarity_from(Some(s)))
@@ -468,7 +468,10 @@ pub fn measure(state: &AppState, req: MeasureRequest) -> AppResult<MeasureRespon
                 out_objects.push(MeasureObjectResultOut {
                     kind: "error",
                     label: obj.label.clone(),
-                    message: Some(e.to_string()),
+                    message: Some(match trace.below_threshold {
+                        Some(why) => format!("{e}: {why}"),
+                        None => e.to_string(),
+                    }),
                     circle_cx: None,
                     circle_cy: None,
                     circle_r: None,

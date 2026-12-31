@@ -5,8 +5,8 @@ are*: it turns a found pose into a set of subpixel edge positions and a fit
 you can gate a tolerance on.
 
 ```text
-ShapeMatcher::find  ->  ShapeMatch::pose  ->  MetrologyModel::apply  ->  Fit + residuals
-       where                 fixture              measure + fit            the measurement
+ShapeMatcher::find  ->  ShapeMatch::reference_pose  ->  MetrologyModel::apply  ->  Fit + residuals
+       where                     fixture                    measure + fit         the measurement
 ```
 
 ![Two lengths between like sides of the white squares of a printed board](assets/showcase-calipers.png)
@@ -296,15 +296,26 @@ The fields, with their defaults, are in rustdoc.
 
 - **`threshold`** — the minimum `|derivative response|` to report an edge, a `Contrast`:
   a number with its unit. `MidpointCrossing` does not use it.
-  - `Contrast::GrayLevels(v)`, by default 5: grey levels of an 8-bit image. In a `u16` image
-    they are scaled to the smallest range of 8, 10, 12, 14 or 16 bits that holds all its
-    pixels, in an `f32` image to 0..1 when no pixel exceeds 2.
-  - `Contrast::FractionOfRange(f)`: a fraction of the image's largest value less its smallest.
-  - `Contrast::Raw(v)`: the number itself, in the image's own values.
+  - `Contrast::GrayLevels { levels, full_scale }`: grey levels of an 8-bit image, `levels · full_scale / 255`.
+    `Contrast::gray_levels(5.0)`, the default, has a full scale of 255. State that of your image:
 
-  The first two read the whole image once per call when it is `u16` or `f32`, and the last
-  one never. To run many calipers on one such image, use a `MetrologyModel`, or resolve the
-  threshold once with `Contrast::resolve_slope_for`.
+    | Image | Python |
+    |---|---|
+    | 8 bits | `vm.Contrast.gray_levels(5)` |
+    | 10 bits | `vm.Contrast.gray_levels(5, full_scale=1023)` |
+    | 12 bits | `vm.Contrast.gray_levels(5, full_scale=4095)` |
+    | 16 bits | `vm.Contrast.gray_levels(5, full_scale=65535)` |
+    | 0 to 1 | `vm.Contrast.gray_levels(5, full_scale=1)` |
+
+  - `Contrast::Raw(v)`: the number itself, in the image's own values.
+  - `Contrast::FractionOfRange(f)`: a fraction of the image's largest value less its smallest. **One
+    hot pixel anywhere moves it**, so prefer the others here. It also reads the whole image at every
+    call: for many calipers on one image, use a `MetrologyModel`, or resolve the threshold once with
+    `Contrast::resolve_slope_for`.
+
+  **No edge at all, in a clear image?** Then the threshold is often for another full scale.
+  `Caliper::below_threshold` says so, and in Python the `hint` of the result.
+
   The `min_contrast` of `MidpointCrossing` and `HalfContrast` is a plain number in the image's values.
 - **`polarity`** (`PolaritySelect::{Any, Rising, Falling}`) — which
   transitions count. A caliper that should only ever see a dark-to-bright
@@ -357,7 +368,8 @@ The fields, with their defaults, are in rustdoc.
   settings in pixels are converted to samples with that distance.
 - **`profile.border`** — sampling behaviour when the caliper overhangs the image.
 - **`profile.off_image`** — `OffImage::Fill` (the default) measures a caliper
-  that overhangs the image, sampling the outside with `profile.border`;
+  that overhangs the image, sampling the outside with `profile.border`. An edge
+  located outside the image is never returned, and a model does not count it;
   `OffImage::Reject` rejects it with `RejectReason::OffImage` before looking for
   edges.
 - **`max_obliquity`** — the obliquity gate. A caliper that crosses an edge
@@ -519,9 +531,9 @@ let MetrologyFit::Circle(fit) = &results[0].as_ref().expect("measured").fit else
 println!("r = {:.3}, rms = {:.3}, n_used = {}", fit.model.radius, fit.rms, fit.n_used);
 ```
 
-`fixture` is normally [`ShapeMatch::pose`] from a shape-matching search — that
-is the whole point of the pattern: **teach the model once, in the part's own
-frame, then let the pose carry it to wherever the part actually landed.**
+`fixture` is normally [`ShapeMatch::reference_pose`] from a shape-matching search — that
+is the whole point of the pattern: **draw the objects once, in the image the shape model was
+taught from, then let the pose carry them to wherever the part actually landed.**
 `MetrologyModel::apply` returns one `Result<MetrologyResult, Error>` **per
 object, in `objects()` order** — index `i` is always object `i`, so a failed
 measurement is visible as `Err` at its own slot rather than silently
@@ -533,11 +545,13 @@ way it did (usually one caliper that latched onto the wrong nearby edge).
 less than `MetrologyObject::min_share`, half of them by default, the status is
 `FitStatus::LowCoverage`. With two thirds of a bore covered, 13 of 32 calipers still fit a circle with a
 small RMS, and its diameter was 0.2 px off. Raise `min_share` where the whole outline must be seen, and
-lower it where a part of it is all there is.
+lower it where a part of it is all there is. A dimension from a fit that is not converged never
+passes a [`Tolerance`](dimensions.md).
 
 In Python, `model.apply(img, match)` takes one match from `ShapeMatcher.find` with its whole pose. For a
 pose from elsewhere, write `model.apply(img, x, y, angle, scale, origin=(ox, oy))`, where `origin` is the
-point of the model that lands at `(x, y)`. Without it, a model that was drawn in an image raises
+point of the model that lands at `(x, y)`, and `angle` that of a match less the
+`reference_angle` of its model. Without `origin`, a model that was drawn in an image raises
 `ConfigError`.
 
 A rotating, scaling fixture moves the calipers with the part: `caliper_half_len`
@@ -628,7 +642,7 @@ is the reference for how the pieces fit together:
    tuned with `Tukey` loss since print, dents and the tab itself put other
    edges near the rim.
 3. **Inspect**, per frame: `matcher.find(...)` locates the tab and gives a
-   fresh pose; `metrology.apply(&img, &m.pose)` measures the rim *in that
+   fresh pose; `metrology.apply(&img, &m.reference_pose)` measures the rim *in that
    frame's tab pose*, wherever the tab actually turned up; `fit.max_dev`
    against a tolerance is the pass/fail.
 
@@ -654,7 +668,7 @@ through a camera calibration and fit them there: [dimensions and tolerances](dim
 
 - [Dimensions and tolerances](dimensions.md) — ellipses, rectangles and slots, distances and
   gaps between fitted features with their standard deviation, and a pass or fail.
-- [Shape-based object detection](shape-matching.md) — how `ShapeMatch::pose`,
+- [Shape-based object detection](shape-matching.md) — how `ShapeMatch::reference_pose`,
   the fixture this module applies, is found in the first place.
 - [Tracking a ribbon](ribbon.md) — strip calipers along a prior curve, refined into a
   centreline and measured station by station.
@@ -671,4 +685,4 @@ through a camera calibration and fit them there: [dimensions and tolerances](dim
 [`MeasurePair`]: ../crates/vision-metrology/src/measure/select.rs
 [`CaliperPlacement`]: ../crates/vision-metrology/src/measure/diagnostics.rs
 [`MetrologyModel`]: ../crates/vision-metrology/src/measure/model.rs
-[`ShapeMatch::pose`]: ../crates/vision-metrology/src/matching/matcher.rs
+[`ShapeMatch::reference_pose`]: ../crates/vision-metrology/src/matching/found.rs

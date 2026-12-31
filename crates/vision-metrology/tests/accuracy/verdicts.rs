@@ -116,6 +116,7 @@ fn verdicts_go_wrong_when_a_fit_keeps_an_outlier() {
             Measured {
                 value: f64::from(fit.model.semi_axes.x),
                 sigma: fit.covariance().map(|c| c[(2, 2)].sqrt()),
+                status: FitStatus::Converged,
             }
         });
         assert!(got.iter().zip(bound).all(|(g, b)| *g <= b), "{name}");
@@ -139,6 +140,7 @@ fn few_points_pass_on_the_limit_more_often() {
             Measured {
                 value: f64::from(fit.model.p.y),
                 sigma: fit.covariance().map(|c| c[(1, 1)].sqrt()),
+                status: FitStatus::Converged,
             }
         });
         assert!((got[0] - percent).abs() < 1.5, "{n}: {got:?}");

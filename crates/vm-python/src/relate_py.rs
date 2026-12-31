@@ -3,6 +3,7 @@
 use numpy::PyArray2;
 use pyo3::prelude::*;
 use pyo3::wrap_pyfunction;
+use vision_metrology::fit::FitStatus;
 use vision_metrology::relate as native;
 
 use crate::convert::In2;
@@ -10,29 +11,45 @@ use crate::error::{ConfigError, value_error};
 use crate::fit_py::{Circle, Ellipse, Line, Rectangle, Slot, covariance_from, matrix};
 use crate::repr::{PyRepr, class_repr};
 
-/// A dimension and its standard deviation.
-#[pyclass(get_all, from_py_object)]
+/// A dimension, its standard deviation and the status of the fits it is from.
+#[pyclass(from_py_object)]
 #[derive(Debug, Clone, Copy)]
 pub struct Measured {
-    pub value: f64,
-    pub sigma: Option<f64>,
+    pub(crate) inner: native::Measured,
 }
 
 #[pymethods]
 impl Measured {
     #[new]
-    #[pyo3(signature = (value, sigma=None))]
-    fn new(value: f64, sigma: Option<f64>) -> Self {
-        Self { value, sigma }
+    #[pyo3(signature = (value, sigma=None, status="converged"))]
+    fn new(value: f64, sigma: Option<f64>, status: &str) -> PyResult<Self> {
+        let inner = native::Measured {
+            value,
+            sigma,
+            status: status_from(status)?,
+        };
+        Ok(Self { inner })
+    }
+
+    #[getter]
+    fn value(&self) -> f64 {
+        self.inner.value
+    }
+
+    #[getter]
+    fn sigma(&self) -> Option<f64> {
+        self.inner.sigma
+    }
+
+    #[getter]
+    fn status(&self) -> &'static str {
+        self.inner.status.as_str()
     }
 
     /// The same value with `allowance` added to `sigma` in quadrature.
     fn with_allowance(&self, allowance: f64) -> PyResult<Self> {
-        let m = native::Measured {
-            value: self.value,
-            sigma: self.sigma,
-        };
-        m.with_allowance(allowance)
+        self.inner
+            .with_allowance(allowance)
             .map(Into::into)
             .map_err(value_error)
     }
@@ -42,15 +59,32 @@ impl Measured {
     }
 }
 
-class_repr!(Measured(value, sigma));
+impl PyRepr for Measured {
+    fn py_repr(&self) -> String {
+        let (value, sigma) = (self.value().py_repr(), self.sigma().py_repr());
+        let status = match self.inner.status {
+            FitStatus::Converged => String::new(),
+            other => format!(", status='{}'", other.as_str()),
+        };
+        format!("Measured(value={value}, sigma={sigma}{status})")
+    }
+}
 
 impl From<native::Measured> for Measured {
-    fn from(m: native::Measured) -> Self {
-        Self {
-            value: m.value,
-            sigma: m.sigma,
-        }
+    fn from(inner: native::Measured) -> Self {
+        Self { inner }
     }
+}
+
+/// The status that a fit names `name`.
+fn status_from(name: &str) -> PyResult<FitStatus> {
+    use FitStatus::{AxisLimit, Converged, Incomplete, LowCoverage, NotConverged};
+    let all = [Converged, NotConverged, AxisLimit, Incomplete, LowCoverage];
+    let named = all.into_iter().find(|s| s.as_str() == name);
+    named.ok_or_else(|| {
+        let names = all.map(FitStatus::as_str).join("', '");
+        ConfigError::new_err(format!("unknown status '{name}'; expected '{names}'"))
+    })
 }
 
 /// A point and the covariance of its two coordinates.
@@ -67,7 +101,12 @@ impl MeasuredPoint {
     fn new(x: f64, y: f64, covariance: Option<In2<'_, f64>>) -> PyResult<Self> {
         let covariance = covariance_from(covariance)?;
         Ok(Self {
-            inner: native::MeasuredPoint { x, y, covariance },
+            inner: native::MeasuredPoint {
+                x,
+                y,
+                covariance,
+                status: FitStatus::Converged,
+            },
         })
     }
 
@@ -84,6 +123,11 @@ impl MeasuredPoint {
     #[getter]
     fn covariance(&self, py: Python<'_>) -> Option<Py<PyArray2<f64>>> {
         self.inner.covariance.map(|c| matrix(py, &c))
+    }
+
+    #[getter]
+    fn status(&self) -> &'static str {
+        self.inner.status.as_str()
     }
 
     fn __repr__(&self) -> String {
@@ -133,6 +177,7 @@ impl From<PointArg<'_>> for native::MeasuredPoint {
                 x,
                 y,
                 covariance: None,
+                status: FitStatus::Converged,
             },
         }
     }
@@ -242,12 +287,8 @@ impl Tolerance {
             lower: self.lower,
             upper: self.upper,
         };
-        let measured = native::Measured {
-            value: measured.value,
-            sigma: measured.sigma,
-        };
         limits
-            .check(measured, k)
+            .check(measured.inner, k)
             .map(native::Verdict::as_str)
             .map_err(value_error)
     }

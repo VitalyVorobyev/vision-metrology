@@ -67,7 +67,7 @@ impl LineSegment {
 
 /// One edge found by a `Caliper`.
 #[pyclass(get_all, skip_from_py_object)]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MeasureEdge {
     /// Subpixel x coordinate in image coordinates.
     pub x: f32,
@@ -150,7 +150,7 @@ impl LevelEdge {
 
 /// A pair of opposite-polarity edges, i.e. one bar or gap.
 #[pyclass(get_all, skip_from_py_object)]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MeasurePair {
     pub first: MeasureEdge,
     pub second: MeasureEdge,
@@ -254,6 +254,9 @@ pub struct ShapeMatch {
     /// are how it is read back, so it cannot go stale relative to `x`/`y`/
     /// `angle`/`scale` (all four are derived from this same pose).
     pub(crate) pose: vm_primitives::Similarity2f,
+    /// As `pose`, from the image the model was taught from: `reference_matrix()`, and the
+    /// fixture of `MetrologyModel.apply`.
+    pub(crate) reference_pose: vm_primitives::Similarity2f,
 }
 
 impl From<vision_metrology::matching::ShapeMatch> for ShapeMatch {
@@ -268,6 +271,7 @@ impl From<vision_metrology::matching::ShapeMatch> for ShapeMatch {
             level: m.level,
             constraint: m.constraint.map(Into::into),
             pose: m.pose,
+            reference_pose: m.reference_pose,
         }
     }
 }
@@ -287,7 +291,15 @@ impl ShapeMatch {
 
 #[pymethods]
 impl ShapeMatch {
-    /// The 2x3 similarity `[[a, b, tx], [c, d, ty]]` mapping reference-image
+    /// The 2x3 similarity `[[a, b, tx], [c, d, ty]]` mapping coordinates of the reference
+    /// image to scene coordinates, for any model: what `MetrologyModel.apply` places the
+    /// objects with.
+    pub fn reference_matrix(&self) -> [[f32; 3]; 2] {
+        let m = self.reference_pose.to_homogeneous();
+        [0, 1].map(|row| [0, 1, 2].map(|col| m[(row, col)]))
+    }
+
+    /// The 2x3 similarity `[[a, b, tx], [c, d, ty]]` mapping model-frame
     /// coordinates to scene coordinates, as nested lists.
     ///
     /// Reconstructed from the reported pose parts, so it already includes the

@@ -10,6 +10,7 @@ use crate::fit::{
     fit_slot,
 };
 
+use super::below::{AllBelow, BelowThreshold};
 use super::layout::{PARTS, caliper_placements, part_shares};
 use super::placement::Placement;
 use super::{Caliper, EdgeSelect, MeasureConfig, MeasureEdge, MeasureRadial, MeasureRect};
@@ -109,7 +110,8 @@ pub struct MetrologyResult {
     pub fit: MetrologyFit,
     /// The caliper edges the fit was computed from, in caliper order.
     ///
-    /// Shorter than `n_placed` when some calipers found nothing.
+    /// Shorter than `n_placed` when some calipers found nothing, or only an edge outside the
+    /// image, which border fill makes up.
     pub hits: Vec<MeasureEdge>,
     /// How many calipers were placed: the object's `n_calipers`. [`n_used`](Self::n_used) says
     /// how many of them the fit used.
@@ -144,23 +146,37 @@ impl MetrologyResult {
         self.residuals().n_used
     }
 
-    /// Mark a converged fit that used less than `min_share` of the calipers.
-    fn check_coverage(&mut self, min_share: f32) {
-        // The quotient in `f32`, so that 11 of 20 is a share of 0.55.
-        let share = self.n_used() as f32 / self.n_placed as f32;
-        if share >= min_share || self.status() != FitStatus::Converged {
-            return;
+    /// Mark the converged fits that used less than `min_share` of their calipers, of which a part
+    /// of a rectangle or a slot has its own: as many as `shares` says.
+    fn check_coverage(&mut self, min_share: f32, shares: [usize; PARTS]) {
+        fn mark<M>(fit: &mut Result<Fit<M>, Error>, n: usize, min_share: f32) {
+            if let Ok(f) = fit {
+                f.status = f.status.and(covered(f.n_used, n, min_share));
+            }
         }
-        let status = match &mut self.fit {
-            MetrologyFit::Line(f) => &mut f.status,
-            MetrologyFit::Circle(f) => &mut f.status,
-            MetrologyFit::Ellipse(f) => &mut f.status,
-            MetrologyFit::Rectangle(RectFit { rect: Ok(f), .. }) => &mut f.status,
-            MetrologyFit::Slot(SlotFit { slot: Ok(f), .. }) => &mut f.status,
-            // A part is missing, and the status says so.
-            MetrologyFit::Rectangle(_) | MetrologyFit::Slot(_) => return,
-        };
-        *status = FitStatus::LowCoverage;
+        let n = self.n_placed;
+        let whole = covered(self.n_used(), n, min_share);
+        match &mut self.fit {
+            MetrologyFit::Line(f) => f.status = f.status.and(whole),
+            MetrologyFit::Circle(f) => f.status = f.status.and(whole),
+            MetrologyFit::Ellipse(f) => f.status = f.status.and(whole),
+            MetrologyFit::Rectangle(RectFit { rect, sides }) => {
+                mark(rect, n, min_share);
+                for (side, n) in sides.iter_mut().zip(shares) {
+                    mark(side, n, min_share);
+                }
+            }
+            MetrologyFit::Slot(SlotFit { slot, sides, ends }) => {
+                mark(slot, n, min_share);
+                let (of_sides, of_ends) = shares.split_at(sides.len());
+                for (side, &n) in sides.iter_mut().zip(of_sides) {
+                    mark(side, n, min_share);
+                }
+                for (end, &n) in ends.iter_mut().zip(of_ends) {
+                    mark(end, n, min_share);
+                }
+            }
+        }
     }
 
     fn residuals(&self) -> Residuals {
@@ -177,6 +193,16 @@ impl MetrologyResult {
                 Err(_) => Residuals::of_parts(&f.sides, &f.ends),
             },
         }
+    }
+}
+
+/// The status of a fit to `n_used` of `n` calipers.
+fn covered(n_used: usize, n: usize, min_share: f32) -> FitStatus {
+    // The quotient in `f32`, so that 11 of 20 is a share of 0.55.
+    if n_used as f32 / n as f32 >= min_share {
+        FitStatus::Converged
+    } else {
+        FitStatus::LowCoverage
     }
 }
 
@@ -244,7 +270,8 @@ pub struct MetrologyObject {
     /// up to 1 px. The other shapes have no corners and ignore it.
     pub corner_margin: f32,
     /// The least share of the calipers, in `[0, 1]`, that the fit must use. Below it the status
-    /// is [`FitStatus::LowCoverage`] in place of [`FitStatus::Converged`].
+    /// is [`FitStatus::LowCoverage`] in place of [`FitStatus::Converged`]. A side of a rectangle
+    /// and a side or an end of a slot, fitted alone, is held against its own calipers.
     ///
     /// Where a cover hides a part of the object, the calipers at its border find the cover, and
     /// the fewer good ones there are, the further these pull the fit. 0 accepts any share.
@@ -286,8 +313,8 @@ impl MetrologyObject {
 /// A set of nominal primitives measured together at a fixture pose.
 ///
 /// This is the piece that turns detection into inspection: a `ShapeMatcher` says
-/// *where the part is*, and its `ShapeMatch::pose` is the fixture this model is applied
-/// at. The model itself is taught once, in the part's own frame.
+/// *where the part is*, and its `ShapeMatch::reference_pose` is the fixture this model
+/// is applied at. The objects are drawn once, in the image the part was taught from.
 ///
 /// # Example
 /// ```
@@ -326,6 +353,8 @@ pub struct MetrologyModel {
     objects: Vec<MetrologyObject>,
     caliper: Option<Caliper>,
     points: Vec<Point2f>,
+    /// Of each object at the last `apply`.
+    below: Vec<Option<BelowThreshold>>,
 }
 
 impl MetrologyModel {
@@ -339,18 +368,34 @@ impl MetrologyModel {
     ///
     /// # Errors
     /// [`Error::InvalidConfig`] for an object that no image can be measured with, and the model
-    /// stays as it was: fewer than 2 calipers (8 for a rectangle, 12 for a slot), a nominal
-    /// shape or a caliper without a length, a side or an end that leaves no room between its
+    /// stays as it was: fewer calipers than its fit needs (2 for a line, 3 for a circle, 5 for an
+    /// ellipse, 8 for a rectangle, 12 for a slot), a nominal shape or a caliper without a length, a side or an end that leaves no room between its
     /// corner margins, a `min_share` outside `[0, 1]`, and a caliper or fit setting that
     /// [`Caliper::set_config`] or [`fit_line`](crate::fit::fit_line) refuses.
     pub fn add(&mut self, object: MetrologyObject) -> Result<usize, Error> {
         object.fit.validate()?;
         let cal = self.caliper.get_or_insert_with(Caliper::idle);
-        for placement in caliper_placements(&object, &Similarity2f::identity())? {
+        // The unit of the model is its own, and only the fixture says how many pixels it has. So
+        // the calipers are checked at the scale that leaves them two samples to a side.
+        let short = 2.0 * object.measure.profile.step / object.caliper_half_len;
+        let scale = if short.is_normal() && short > 0.0 {
+            short
+        } else {
+            1.0
+        };
+        let fixture = Similarity2f::new(Vec2f::zeros(), 0.0, scale);
+        for placement in caliper_placements(&object, &fixture)? {
             cal.place(placement.into(), object.measure)?;
         }
         self.objects.push(object);
         Ok(self.objects.len() - 1)
+    }
+
+    /// Why the last [`apply`](Self::apply) found no edge of object `index`, when none of its
+    /// calipers could have found one: see [`BelowThreshold`]. The error in its slot says only
+    /// that there were too few points.
+    pub fn below_threshold(&self, index: usize) -> Option<BelowThreshold> {
+        self.below.get(index).copied().flatten()
     }
 
     /// The objects, in the order they will be measured.
@@ -361,11 +406,12 @@ impl MetrologyModel {
     /// Measure every object, with the model's nominal geometry mapped through
     /// `fixture`.
     ///
-    /// `fixture` is normally `ShapeMatch::pose` from a shape match. One entry per object, in
+    /// `fixture` is normally `ShapeMatch::reference_pose` from a shape match. One entry per object, in
     /// [`objects`](Self::objects) order, so index `i` is always object `i` —
     /// there is no variant that drops the failures and renumbers the rest.
     /// An object that could not be measured names its [`Error`]:
-    /// - [`Error::InsufficientData`] when too few calipers found an edge;
+    /// - [`Error::InsufficientData`] when too few calipers found an edge, and
+    ///   [`below_threshold`](Self::below_threshold) then says whether any could have;
     /// - [`Error::Degenerate`] when the edges found do not determine the shape;
     /// - [`Error::InvalidConfig`] when `fixture` leaves it no place: a scale of 0, or one that
     ///   makes a caliper too long to sample.
@@ -387,8 +433,12 @@ impl MetrologyModel {
         let objects = core::mem::take(&mut self.objects);
         let mut out = Vec::with_capacity(objects.len());
         let mut scale = ImageScale::default();
+        self.below.clear();
         for obj in &objects {
-            out.push(self.measure_one(&img, fixture, &on_image(obj, &img, &mut scale)));
+            let mut below = AllBelow::default();
+            let obj = on_image(obj, &img, &mut scale);
+            out.push(self.measure_one(&img, fixture, &obj, &mut below));
+            self.below.push(below.get());
         }
         self.objects = objects;
         out
@@ -399,15 +449,21 @@ impl MetrologyModel {
         img: &ImageView<'_, P>,
         fixture: &Similarity2f,
         obj: &MetrologyObject,
+        below: &mut AllBelow,
     ) -> Result<MetrologyResult, Error> {
         let placements = caliper_placements(obj, fixture)?;
         let cal = self.caliper.get_or_insert_with(Caliper::idle);
-        measure_placed(cal, obj, &placements, &mut self.points, |cal| {
-            match cal.measure(img) {
+        measure_placed(
+            cal,
+            obj,
+            &placements,
+            &mut self.points,
+            below,
+            |cal| match cal.measure(img) {
                 Ok(&[e, ..]) => Some(e),
                 _ => None,
-            }
-        })
+            },
+        )
     }
 }
 
@@ -433,6 +489,7 @@ pub(crate) fn measure_placed(
     obj: &MetrologyObject,
     placements: &[CaliperShape],
     points: &mut Vec<Point2f>,
+    below: &mut AllBelow,
     mut probe: impl FnMut(&mut Caliper) -> Option<MeasureEdge>,
 ) -> Result<MetrologyResult, Error> {
     let mut hits: Vec<MeasureEdge> = Vec::new();
@@ -448,6 +505,7 @@ pub(crate) fn measure_placed(
                 points.push(e.p);
                 hits.push(e);
             }
+            below.add(cal);
         }
         *end = points.len();
     }
@@ -477,7 +535,7 @@ pub(crate) fn measure_placed(
         hits,
         n_placed: placements.len(),
     };
-    result.check_coverage(obj.min_share);
+    result.check_coverage(obj.min_share, shares);
     Ok(result)
 }
 
@@ -513,8 +571,9 @@ impl From<CaliperShape> for Placement {
 mod tests {
     use super::{MetrologyFit, MetrologyModel, MetrologyObject, MetrologyShape};
     use crate::fit::{FitConfig, FitStatus};
-    use crate::measure::MeasureConfig;
     use crate::measure::diagnostics::layout;
+    use crate::measure::{Derivative, Locate, MeasureConfig, ProfileConfig};
+    use std::num::NonZeroUsize;
     use vm_primitives::{Error, Image, Point2f, Similarity2f, Vec2f, Vec2fExt};
 
     /// Taught once, measured wherever the part lands, at any scale: a disc of radius 20 at the
@@ -621,14 +680,95 @@ mod tests {
                 "{degrees}: {got:?}"
             );
         }
+        // A side has calipers of its own: here 2 of 8 see the first one.
+        let image = Image::from_fn(160, 160, |x, y| {
+            let hidden = y < 40 && x > 62;
+            let on = (40..120).contains(&x) && (40..120).contains(&y) && !hidden;
+            if on || hidden { 200_u8 } else { 20 }
+        });
+        let mut model = MetrologyModel::new();
+        let shape = MetrologyShape::Rectangle {
+            center: Point2f::new(79.5, 79.5),
+            half_size: Vec2f::new(40.0, 40.0),
+            angle: 0.0,
+        };
+        model.add(MetrologyObject::new(shape)).expect("an object");
+        let got = model.apply(&image, &Similarity2f::identity()).remove(0);
+        let Ok(MetrologyFit::Rectangle(fit)) = got.map(|r| r.fit) else {
+            panic!("a rectangle")
+        };
+        let of_sides = fit.sides.map(|s| s.expect("a side").status);
+        let low = |s: &&FitStatus| **s == FitStatus::LowCoverage;
+        assert_eq!(fit.rect.expect("a rectangle").status, FitStatus::Converged);
+        assert_eq!(of_sides.iter().filter(low).count(), 1, "{of_sides:?}");
         for bad in [f32::NAN, -0.1, 1.1] {
             let got = MetrologyModel::new().add(object(bad));
             assert!(matches!(got, Err(Error::InvalidConfig(_))), "{bad}");
         }
     }
 
+    /// A disc half outside the image. The clamped border has an edge where a caliper leaves the
+    /// disc along it, which no fit may use, whichever way the edge is located.
+    #[test]
+    fn an_edge_outside_the_image_is_not_measured() {
+        let center = Point2f::new(-20.0, 60.0);
+        let image = Image::from_fn(100, 120, |x, y| {
+            let r = (Point2f::new(x as f32, y as f32) - center).norm();
+            (20.0 + 180.0 * (40.5 - r).clamp(0.0, 1.0)).round() as u8
+        });
+        let turned = |image: &Image<u8>| Image::from_fn(120, 100, |x, y| image.as_view().row(x)[y]);
+        for (image, center) in [
+            (turned(&image), Point2f::new(center.y, center.x)),
+            (image, center),
+        ] {
+            for (locate, derivative) in [
+                (Locate::default(), Derivative::default()),
+                (Locate::default(), Derivative::Continuous),
+                (
+                    Locate::HalfContrast {
+                        flank_near_px: 2.0,
+                        flank_far_px: 5.0,
+                        tol_px: 0.01,
+                        max_iter: NonZeroUsize::new(5).unwrap(),
+                        min_contrast: 20.0,
+                    },
+                    Derivative::default(),
+                ),
+                (
+                    Locate::MidpointCrossing {
+                        endpoint_samples: NonZeroUsize::new(3).unwrap(),
+                        min_contrast: 20.0,
+                    },
+                    Derivative::default(),
+                ),
+            ] {
+                let measure = MeasureConfig {
+                    locate,
+                    profile: ProfileConfig {
+                        derivative,
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                };
+                let mut model = MetrologyModel::new();
+                let object = MetrologyObject::new(MetrologyShape::Circle {
+                    center,
+                    radius: 40.0,
+                    arc: None,
+                });
+                model.add(MetrologyObject { measure, ..object }).unwrap();
+                let got = model.apply(&image, &Similarity2f::identity()).remove(0);
+                let got = got.expect("a circle");
+                let inside = |p: Point2f| p.x > -0.01 && p.y > -0.01;
+                assert!(got.hits.iter().all(|e| inside(e.p)), "{locate:?}: {got:?}");
+                assert_eq!((got.n_placed, got.status()), (32, FitStatus::LowCoverage));
+                assert!(got.n_used() < 16);
+            }
+        }
+    }
+
     /// An object that no image can be measured with is refused when it is added, and leaves the
-    /// others alone. One that a fixture leaves no place says so; it does not read as a missing
+    /// others alone; the unit of the model is no reason. One that a fixture leaves no place says so; it does not read as a missing
     /// part.
     #[test]
     fn an_object_without_a_place_is_a_config_error() {
@@ -677,6 +817,15 @@ mod tests {
                 ..circle(20.0, None)
             },
             counted(5),
+            counted(2),
+            MetrologyObject {
+                n_calipers: 4,
+                ..MetrologyObject::new(MetrologyShape::Ellipse {
+                    center,
+                    semi_axes: Vec2f::new(20.0, 12.0),
+                    angle: 0.0,
+                })
+            },
         ];
         let mut model = MetrologyModel::new();
         for (i, obj) in objects.into_iter().enumerate() {
@@ -685,6 +834,12 @@ mod tests {
                 (13, Ok(at)) => assert_eq!(at, 1),
                 (_, got) => assert!(matches!(got, Err(Error::InvalidConfig(_))), "object {i}"),
             }
+        }
+        for unit in [1e-9_f32, 1.0, 1e6] {
+            let mut object = circle(20.0 / unit, None);
+            object.caliper_half_len /= unit;
+            object.caliper_half_width /= unit;
+            assert_eq!(MetrologyModel::new().add(object), Ok(0), "{unit}");
         }
         let img = Image::<u8>::new_fill(64, 64, 0);
         for (scale, room) in [(0.5, true), (1.0, true), (2.0, true), (1e9, false)] {

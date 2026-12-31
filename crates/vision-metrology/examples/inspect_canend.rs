@@ -148,7 +148,7 @@ fn main() -> Result<()> {
             continue;
         };
 
-        let results = metrology.apply(&img, &m.pose);
+        let results = metrology.apply(&img, &m.reference_pose);
         let Some(Ok(MetrologyResult {
             fit: MetrologyFit::Circle(fit),
             ..

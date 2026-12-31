@@ -22,10 +22,14 @@ impl Contrast {
         Self(Native::Raw(value))
     }
 
-    /// Grey levels of an 8-bit image, 255 of which are the image's full scale.
+    /// Grey levels of an 8-bit image: `value * full_scale / 255` in pixel values.
     #[staticmethod]
-    pub fn gray_levels(value: f32) -> Self {
-        Self(Native::GrayLevels(value))
+    #[pyo3(signature = (value, full_scale=255.0))]
+    pub fn gray_levels(value: f32, full_scale: f32) -> Self {
+        Self(Native::GrayLevels {
+            levels: value,
+            full_scale,
+        })
     }
 
     /// A fraction of the image's own range, its largest value less its smallest.
@@ -55,8 +59,12 @@ impl Contrast {
 impl PyRepr for Contrast {
     fn py_repr(&self) -> String {
         let (unit, value) = match self.0 {
+            Native::GrayLevels { levels, full_scale } if full_scale != 255.0 => {
+                let (levels, full_scale) = (levels.py_repr(), full_scale.py_repr());
+                return format!("Contrast.gray_levels({levels}, full_scale={full_scale})");
+            }
+            Native::GrayLevels { levels, .. } => ("gray_levels", levels),
             Native::Raw(v) => ("raw", v),
-            Native::GrayLevels(v) => ("gray_levels", v),
             Native::FractionOfRange(v) => ("fraction_of_range", v),
             _ => unreachable!("unhandled Contrast variant"),
         };

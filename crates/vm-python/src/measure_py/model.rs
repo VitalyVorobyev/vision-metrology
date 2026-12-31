@@ -7,8 +7,8 @@ use vision_metrology::measure::diagnostics::{
     explain_model as native_explain_model, layout as native_layout,
 };
 use vision_metrology::measure::{
-    MetrologyFit, MetrologyModel as NativeMetrologyModel, MetrologyObject as NativeMetrologyObject,
-    MetrologyShape as NativeMetrologyShape,
+    BelowThreshold, MetrologyFit, MetrologyModel as NativeMetrologyModel,
+    MetrologyObject as NativeMetrologyObject, MetrologyShape as NativeMetrologyShape,
 };
 use vm_primitives::{Point2f, Vec2f};
 
@@ -346,7 +346,7 @@ impl From<vision_metrology::measure::MetrologyResult> for MetrologyResult {
 }
 
 /// A `MetrologyObject` that could not be measured; carries the native
-/// `Error`'s message.
+/// `Error`'s message, and why no caliper could have found an edge, if none could.
 #[pyclass(get_all, skip_from_py_object)]
 #[derive(Clone)]
 pub struct MetrologyError {
@@ -361,19 +361,22 @@ impl MetrologyError {
 }
 
 /// One object's `apply` outcome as a Python object: a `MetrologyResult`, or a
-/// `MetrologyError` carrying the native error's message.
+/// `MetrologyError` with the message of the native error and that of `below`.
 fn outcome_to_py(
     py: Python<'_>,
     outcome: Result<vision_metrology::measure::MetrologyResult, vm_primitives::Error>,
+    below: Option<BelowThreshold>,
 ) -> PyResult<Py<PyAny>> {
     Ok(match outcome {
         Ok(res) => Py::new(py, MetrologyResult::from(res))?.into(),
-        Err(e) => error_to_py(py, &e)?,
+        Err(e) => {
+            let hint = below.map(|b| format!(": {b}")).unwrap_or_default();
+            error_to_py(py, format!("{e}{hint}"))?
+        }
     })
 }
 
-fn error_to_py(py: Python<'_>, e: &vm_primitives::Error) -> PyResult<Py<PyAny>> {
-    let message = e.to_string();
+fn error_to_py(py: Python<'_>, message: String) -> PyResult<Py<PyAny>> {
     Ok(Py::new(py, MetrologyError { message })?.into())
 }
 
@@ -558,8 +561,10 @@ impl MetrologyModel {
     /// Measure every object where the part is.
     ///
     /// `apply(image, match)` takes one of the matches that `ShapeMatcher.find` returns, with
-    /// its whole pose. `apply(image, x, y, angle, scale, origin=...)` takes a pose from
-    /// elsewhere: a model point `p` lands at `(x, y) + scale·R(angle)·(p − origin)`. Without
+    /// its whole pose, for objects drawn in the image that the model was taught from.
+    /// `apply(image, x, y, angle, scale, origin=...)` takes a pose from elsewhere, and
+    /// `angle` is then the turn of the part: that of a match less the
+    /// `ShapeModel.reference_angle`. a model point `p` lands at `(x, y) + scale·R(angle)·(p − origin)`. Without
     /// an `origin` it is `(0, 0)`, which is refused with `ConfigError` when the objects do not
     /// lie around `(0, 0)`: they were then drawn in an image, and would land beside the part.
     /// At `x = y = angle = 0` and scale 1 the objects are measured where they were drawn.
@@ -586,11 +591,19 @@ impl MetrologyModel {
                 .with(py, |model| surrounds_origin(model.objects()))
         };
         let fixture = fixture_from(x, y, angle, scale, origin, around_origin)?;
-        let outcomes = self.inner.with(
-            py,
-            |model| with_any_image!(any, view => model.apply(view, &fixture)),
-        );
-        outcomes.into_iter().map(|r| outcome_to_py(py, r)).collect()
+        let outcomes = self.inner.with(py, |model| {
+            let outcomes = with_any_image!(any, view => model.apply(view, &fixture));
+            let below = |(i, outcome)| (outcome, model.below_threshold(i));
+            outcomes
+                .into_iter()
+                .enumerate()
+                .map(below)
+                .collect::<Vec<_>>()
+        });
+        outcomes
+            .into_iter()
+            .map(|(outcome, below)| outcome_to_py(py, outcome, below))
+            .collect()
     }
 
     /// Measure every object as `apply` does and keep each caliper's
@@ -635,7 +648,7 @@ impl MetrologyModel {
                     .collect::<PyResult<_>>()?;
                 Ok(ObjectTrace {
                     object_index,
-                    result: outcome_to_py(py, t.result)?,
+                    result: outcome_to_py(py, t.result, t.below_threshold)?,
                     calipers,
                 })
             })
@@ -677,7 +690,7 @@ impl MetrologyModel {
                     .collect::<Vec<_>>();
                 Ok(calipers.into_pyobject(py)?.unbind())
             }
-            Err(e) => error_to_py(py, &e),
+            Err(e) => error_to_py(py, e.to_string()),
         };
         placed.into_iter().map(object).collect()
     }

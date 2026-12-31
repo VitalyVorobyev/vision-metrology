@@ -141,9 +141,7 @@ impl View {
         [(0, 1), (2, 3)].map(|(a, b)| {
             let width = gap(&line(a), &line(b), GapReference::Mean, 0.05);
             let width = width.expect("a gap").width.expect("parallel sides");
-            let Measured { value, sigma, .. } = width.middle;
-            let sigma = Some(sigma.expect("enough points").hypot(0.0008));
-            Measured { value, sigma }
+            width.middle.with_allowance(0.0008).expect("an allowance")
         })
     }
 }

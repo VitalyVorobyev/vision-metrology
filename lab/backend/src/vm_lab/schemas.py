@@ -662,7 +662,7 @@ class LsdRequest(BaseModel):
     image_id: str
     downscale_levels: int = Field(default=0, ge=0, le=4)
     pre_smooth: Literal["none", "binomial121", "binomial5", "binomial7"] = "none"
-    ang_th: float = Field(default=22.5, gt=0.0, le=90.0)
+    angle_tolerance_deg: float = Field(default=22.5, gt=0.0, le=90.0)
     density_th: float = Field(default=0.7, ge=0.0, le=1.0)
     min_length: float = Field(default=10.0, ge=1.0)
 

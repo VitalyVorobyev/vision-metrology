@@ -1435,10 +1435,10 @@ export interface components {
         /** LsdRequest */
         LsdRequest: {
             /**
-             * Ang Th
+             * Angle Tolerance Deg
              * @default 22.5
              */
-            ang_th: number;
+            angle_tolerance_deg: number;
             /**
              * Density Th
              * @default 0.7

@@ -108,7 +108,7 @@ def _measured(d: DimensionIn, a: Feature, b: Feature | None) -> vm.Measured:
     measured = getattr(vm, d.kind)(a, b)
     if d.kind in _ANGLES:
         sigma = None if measured.sigma is None else math.degrees(measured.sigma)
-        return vm.Measured(math.degrees(measured.value), sigma)
+        return vm.Measured(math.degrees(measured.value), sigma, measured.status)
     return measured
 
 

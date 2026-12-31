@@ -7,6 +7,7 @@ is a gap in the result. Coordinates are the library's, with pixel centres at who
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -101,6 +102,12 @@ def contour_graph(img, s, inputs):
 
 
 def line_segments(img, s, inputs):
+    s = dict(s)
+    tolerance = s.pop("angle_tolerance_deg")
+    if hasattr(vm.LsdConfig, "ang_th"):  # in degrees up to release 0.5.0
+        s["ang_th"] = tolerance
+    else:
+        s["angle_tolerance"] = math.radians(tolerance)
     found = vm.detect_line_segments(img, vm.LsdConfig(**s))
     ends = [(p.x1, p.y1, p.x2, p.y2) for p in found]
     layers = [
@@ -331,7 +338,7 @@ OPERATORS: dict[str, Operator] = {
         **EDGE, "min_component_size": 16, "max_gap": 6.0, "min_radius": 16.0,
         "max_line_dev": 0.75, "max_arc_dev": 0.75, "min_segment_points": 8}, contour_graph),
     "line_segments": Operator("Line segments", {
-        "downscale_levels": 1, "pre_smooth": "binomial121", "ang_th": 22.5, "log_eps": 0.0,
+        "downscale_levels": 1, "pre_smooth": "binomial121", "angle_tolerance_deg": 22.5, "log_eps": 0.0,
         "density_th": 0.7, "n_bins": 1024, "min_length": 3.0}, line_segments),
     "laser_line": Operator("Laser stripe", {
         "axis": "cols", "min_score": 0.0, "min_width": 2.0, "max_width": 10.0, "sigma": 1.2,

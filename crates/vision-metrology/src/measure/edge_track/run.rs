@@ -17,6 +17,7 @@ use crate::curve::stations::{V2, perp, station_count};
 use crate::curve::uniform::{
     arc_lengths, chord_tangents, chord_tangents_closed, curvature, curvature_closed, resample,
 };
+use crate::measure::below::AllBelow;
 use crate::measure::stations::{
     Penalty, SolveScratch, longest_run_missing, longest_run_missing_closed, offset_window,
     solve_offsets,
@@ -294,6 +295,7 @@ pub(super) fn run<P: Pixel, R: Probe>(
     s.empty.clear();
     // Holds nothing for the quiet probe, so it does not allocate.
     let mut seen = Vec::with_capacity(n);
+    let mut below = AllBelow::default();
     for i in 0..n {
         let (point, tangent) = (s.pts[i], s.tan[i]);
         let normal = perp(tangent);
@@ -301,6 +303,7 @@ pub(super) fn run<P: Pixel, R: Probe>(
         let strip = spec.place(point, normal);
         cal.set_placed_strip(strip);
         let (measured, sn) = probe.measure(cal, img, &mut s.edges);
+        below.add(cal);
         seen.push(sn);
         let start = s.cands.len();
         let frame = (normal, tangent);
@@ -457,6 +460,7 @@ pub(super) fn run<P: Pixel, R: Probe>(
             irls_iters: solved.map_or(0, |v| v.irls_iters),
             rejects: tally.to_vec(),
             reject,
+            below_threshold: below.get(),
         },
     })
 }

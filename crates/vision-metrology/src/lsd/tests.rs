@@ -132,7 +132,7 @@ fn a_bad_config_is_an_error_and_nothing_to_find_an_empty_list() {
         cfg
     };
     for cfg in [
-        with(|c| c.ang_th = f32::NAN),
+        with(|c| c.angle_tolerance = f32::NAN),
         with(|c| c.log_eps = f32::NAN),
         with(|c| c.density_th = f32::NAN),
         with(|c| c.min_length = f32::NAN),

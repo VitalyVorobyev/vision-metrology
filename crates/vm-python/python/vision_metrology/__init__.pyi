@@ -80,8 +80,8 @@ class LsdConfig:
     """Settings of `LsdDetector` and `detect_line_segments`; `None` means the default.
 
     `downscale_levels` (1) halves the image that many times before detecting; 0 keeps
-    fine detail. `pre_smooth` ("binomial121") filters before each halving. `ang_th`
-    (22.5) is the gradient-angle tolerance in degrees. `log_eps` (0) is the acceptance
+    fine detail. `pre_smooth` ("binomial121") filters before each halving.
+    `angle_tolerance` (pi/8) is that of the gradient, in radians. `log_eps` (0) is the acceptance
     threshold on log10 of the number of false alarms. `density_th` (0.7) is the least
     share of its rectangle a segment's support must fill. `n_bins` (1024) orders the
     pixels by gradient. `min_length` (3) is in pixels of the input image. A NaN setting
@@ -89,7 +89,7 @@ class LsdConfig:
 
     downscale_levels: int
     pre_smooth: str
-    ang_th: float
+    angle_tolerance: float
     log_eps: float
     density_th: float
     n_bins: int
@@ -98,7 +98,7 @@ class LsdConfig:
         cls,
         downscale_levels: Optional[int] = None,
         pre_smooth: Optional[str] = None,
-        ang_th: Optional[float] = None,
+        angle_tolerance: Optional[float] = None,
         log_eps: Optional[float] = None,
         density_th: Optional[float] = None,
         n_bins: Optional[int] = None,
@@ -153,30 +153,28 @@ class Contrast:
 
     The calipers, the trackers and the ribbon caps compare it with the derivative of a
     profile, the matcher with the Scharr gradient, which answers a step of height `h` with
-    `16 * h`. `gray_levels` and `fraction_of_range` mean the same contrast in `uint8`,
-    `uint16` and `float32` images."""
+    `16 * h`."""
 
     @staticmethod
     def raw(value: float) -> Contrast:
         """A response in the operator's own unit, which scales with the pixel values: for the
         matcher the unit of `Edgel.strength`."""
     @staticmethod
-    def gray_levels(value: float) -> Contrast:
-        """Grey levels of an 8-bit image, 255 of which are the image's full scale: 255 for
-        `uint8`; for `uint16` the largest value of 8, 10, 12, 14 or 16 bits, the smallest that
-        holds every pixel; for `float32` 1 when no finite pixel exceeds 2 in magnitude, else
-        255. The full scale of `uint16` follows the brightest pixel: where that is not steady,
-        use `raw`."""
+    def gray_levels(value: float, full_scale: float = 255.0) -> Contrast:
+        """Grey levels of an 8-bit image: `value * full_scale / 255` in pixel values. State
+        the `full_scale` that the camera or the conversion delivers: 1023 for 10 bits, 4095 for
+        12, 65535 for 16, and 1 for an image of 0 to 1. Nothing is measured from the image."""
     @staticmethod
     def fraction_of_range(value: float) -> Contrast:
         """A fraction of the difference between the image's largest and smallest finite value.
         Both are measured from the image, not taken from the dtype; when a `ShapeModel` is
-        taught, the image is its ROI."""
+        taught, the image is its ROI. One hot pixel anywhere raises it, so prefer
+        `gray_levels` for calipers and trackers."""
     def resolve_for(self, img: ImageAny) -> float:
         """The Scharr response this threshold is for the matcher on `img`."""
     def resolve_slope_for(self, img: ImageAny) -> float:
         """The derivative response this threshold is for a caliper or a tracker on `img`, in
-        pixel values. To measure one `uint16` or `float32` image with many calls, pass
+        pixel values. To measure one image with many calls and `fraction_of_range`, pass
         `Contrast.raw` of it."""
 
 @final
@@ -1097,11 +1095,20 @@ class Measured:
 
     First order fails near zero for a value that cannot be negative, such as a distance
     between points: within about two standard deviations of zero it reads too large on
-    average, by up to 1.25 standard deviations."""
+    average, by up to 1.25 standard deviations.
 
-    value: float
-    sigma: Optional[float]
-    def __new__(cls, value: float, sigma: Optional[float] = None) -> Measured: ...
+    `status` is that of the fits the value is from, the first that is not "converged". Such a
+    value is "uncertain" in `Tolerance.check` where it would pass."""
+
+    @property
+    def value(self) -> float: ...
+    @property
+    def sigma(self) -> Optional[float]: ...
+    @property
+    def status(self) -> str: ...
+    def __new__(
+        cls, value: float, sigma: Optional[float] = None, status: str = "converged"
+    ) -> Measured: ...
     def with_allowance(self, allowance: float) -> Measured:
         """The same value with `allowance` added to `sigma` in quadrature.
 
@@ -1113,7 +1120,7 @@ class Measured:
 @final
 class MeasuredPoint:
     """A point and the (2, 2) `covariance` of its coordinates, or `None` when it is not
-    known."""
+    known. `status` is that of the fits it is from, as in `Measured`."""
 
     def __new__(
         cls, x: float, y: float, covariance: Optional[ArrayF64] = None
@@ -1124,6 +1131,8 @@ class MeasuredPoint:
     def y(self) -> float: ...
     @property
     def covariance(self) -> Optional[ArrayF64]: ...
+    @property
+    def status(self) -> str: ...
 
 # A point argument: a shape stands for its centre, and a pair has no covariance.
 PointLike = Union[MeasuredPoint, Circle, Ellipse, Rectangle, Slot, Tuple[float, float]]
@@ -1187,7 +1196,8 @@ class Tolerance:
 
         This is the idea of ISO 14253-1, and not a statement of conformity to it, because
         `sigma` holds random errors only. With `k = 0` it is a plain comparison, and `sigma` is
-        not read.
+        not read. A value whose `status` is not "converged" is "uncertain" where it would pass,
+        at any `k`.
 
         With `k = 2` and many points, about 1 in 40 parts that lie exactly on a limit pass. With
         few it is more: 1 in 7 for one point more than the fit has parameters, 1 in 17 for four
@@ -1274,8 +1284,12 @@ class ShapeMatch:
     constraint: Optional[PoseConstraint]
     def matrix(self, origin: Tuple[float, float]) -> List[List[float]]:
         """The 2x3 matrix `[[a, b, tx], [c, d, ty]]` from the model frame to the scene, as
-        nested lists. `origin` is `ShapeModel.origin`. With a `reference_angle` of 0 the
-        model frame is the reference image."""
+        nested lists. `origin` is `ShapeModel.origin`. The model frame is the reference image,
+        unless the model has a `reference_angle` or comes from `resample_at`."""
+    def reference_matrix(self) -> List[List[float]]:
+        """The 2x3 matrix from the image the model was taught from to the scene, for any
+        model: what `MetrologyModel.apply` places the objects with. A model from `resample_at`
+        that an older release stored does not know that image: resample it again."""
     def model_frame_map(self, spec: CropSpec) -> Map:
         """The map that cuts this instance out of the scene, upright in the model frame.
         Pass it the scene with `Map.apply_with_mask(scene, border_mode="constant")`."""
@@ -1688,7 +1702,7 @@ class MetrologyResult:
 @final
 class MetrologyError:
     """Stands in the results for an object that could not be measured; `message` says
-    why."""
+    why, and names `full_scale` when no edge could pass the threshold."""
 
     message: str
 
@@ -1718,6 +1732,7 @@ class MetrologyModel:
 
     A pose from elsewhere is given as numbers: a model point `p` lands at
     `(x, y) + scale * R(angle) * (p - origin)`, with `angle` 0 and `scale` 1 by default.
+    From a `ShapeModel` with a `reference_angle`, `angle` is that of the match less that one.
     `origin` is the model point that lands at `(x, y)`, by default `(0, 0)`. Leaving it out
     raises `ConfigError` when the shapes do not lie around `(0, 0)`, since they would land beside
     the part. At `(0, 0)` without a turn or a scale, shapes are measured where they were
@@ -1920,12 +1935,16 @@ class CaliperEdges:
     """What `Caliper.measure` found: a sequence of `MeasureEdge`s in scan order, also in
     `edges`. It is empty when nothing was found, and `reject` then says why:
     `"profile_too_short"`, `"no_edge"`, `"wrong_polarity"`, `"too_oblique"`, `"off_image"`,
-    `"incomplete_sequence"`, `"low_contrast"` or `"no_crossing"`."""
+    `"incomplete_sequence"`, `"low_contrast"` or `"no_crossing"`. `hint` is set when no edge
+    could pass the threshold in what was read, as with a threshold for 0 to 255 on an image of
+    0 to 1, and names the `full_scale` to state. `==` compares with a list, item by item."""
 
     @property
     def edges(self) -> List[MeasureEdge]: ...
     @property
     def reject(self) -> Optional[str]: ...
+    @property
+    def hint(self) -> Optional[str]: ...
     def __len__(self) -> int: ...
     def __getitem__(self, key: int, /) -> MeasureEdge: ...
     def __iter__(self) -> Iterator[MeasureEdge]: ...
@@ -1933,20 +1952,22 @@ class CaliperEdges:
 @final
 class CaliperPairs:
     """What `Caliper.measure_pairs` found: a sequence of `MeasurePair`s in scan order, also in
-    `pairs`. `reject` is as in `CaliperEdges`, and `None` for edges of which no two form a
-    pair."""
+    `pairs`. `reject` and `hint` are as in `CaliperEdges`, and `reject` is `None` for edges of
+    which no two form a pair. `==` compares with a list, item by item."""
 
     @property
     def pairs(self) -> List[MeasurePair]: ...
     @property
     def reject(self) -> Optional[str]: ...
+    @property
+    def hint(self) -> Optional[str]: ...
     def __len__(self) -> int: ...
     def __getitem__(self, key: int, /) -> MeasurePair: ...
     def __iter__(self) -> Iterator[MeasurePair]: ...
 
 @final
 class CaliperTrace:
-    """Everything one caliper measurement computed. `edges` and `reject` are
+    """Everything one caliper measurement computed. `edges`, `reject` and `hint` are
     those of `measure`; `spacing` is what `Caliper.spacing()` reports."""
 
     spacing: float
@@ -1960,6 +1981,7 @@ class CaliperTrace:
     levels: List[LevelEdge]
     edges: List[MeasureEdge]
     reject: Optional[str]
+    hint: Optional[str]
 
 @final
 class LevelEdge:
@@ -2002,7 +2024,8 @@ class RibbonEnd:
     station whose walls the rim starts from (`None` without walls, and from
     `RibbonCapper.measure`). `cap` is the measured
     rim, or `None` with `reject` naming why: "no_walls", "geometry", "unobserved",
-    "weak" or "open". The outline at this end is the walls up to `station`, then the
+    "weak" (in an image of 0 to 1 for a `saturation` without its `full_scale`) or "open".
+    The outline at this end is the walls up to `station`, then the
     rim; the stations beyond it, noise pairs past the end included, stay in the arrays."""
 
     station: Optional[int]
@@ -2065,7 +2088,8 @@ class TrackedRibbon:
 
     No value says that the line found is the ribbon. `support` and `passes[0].path_evidence`
     together say how good a line it is: on cracks in concrete, at least 0.55 and 0.4 still
-    accept 32% of the calls that followed another line."""
+    accept 32% of the calls that followed another line. `hint` is set when no station could
+    have had an edge, as in `CaliperEdges`."""
 
     centerline: npt.NDArray[np.float32]
     spacing: float
@@ -2095,6 +2119,7 @@ class TrackedRibbon:
     stop: str
     passes: List[RibbonPass]
     ends: Optional[RibbonEnds]
+    hint: Optional[str]
 
 @final
 class EdgeCaliper:
@@ -2235,7 +2260,8 @@ class TrackedEdge:
     `strength`, `residual` and `weight` are the native observations, NaN where
     `observed` is False; `station_reject` names the reason there. `margins` is
     finite, or NaN where there is no observation or no competing answer. `reject` is `None`, "too_few_observed" or
-    "gap_too_long"."""
+    "gap_too_long". `hint` is set when no station could have had an edge, as in
+    `CaliperEdges`."""
 
     curve: PointsF32
     closed: bool
@@ -2261,6 +2287,7 @@ class TrackedEdge:
     irls_iters: int
     rejects: Dict[str, int]
     reject: Optional[str]
+    hint: Optional[str]
 
 @final
 class EdgeTrace:

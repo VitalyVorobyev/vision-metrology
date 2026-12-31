@@ -123,13 +123,13 @@ pub fn features_ribbon(state: &AppState, req: RibbonRequest) -> AppResult<Ribbon
     let track = RibbonCaliper {
         max_offset: req.max_offset,
         half_width: req.half_width,
-        threshold: Contrast::GrayLevels(req.threshold),
+        threshold: Contrast::gray_levels(req.threshold),
         ..RibbonCaliper::default()
     };
     let measure = RibbonCaliper {
         max_offset: req.max_offset.min(10.0),
         half_width: req.half_width,
-        threshold: Contrast::GrayLevels(req.threshold),
+        threshold: Contrast::gray_levels(req.threshold),
         ..RibbonCaliper::default()
     };
     let tuning = RibbonTuning {

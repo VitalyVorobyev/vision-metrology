@@ -66,7 +66,7 @@ fn format_4_and_3_documents_still_load() {
         assert_eq!(m.polarity(), v5.polarity());
     }
 
-    for bad in [2, 6] {
+    for bad in [2, 7] {
         assert!(
             ShapeModel::from_bytes(&older(bad, &[])).is_err(),
             "format {bad}"

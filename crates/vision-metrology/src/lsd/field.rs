@@ -35,9 +35,9 @@ impl LevelField {
     /// A gradient that is not finite, next to an infinite pixel, has no direction. It counts
     /// as below the floor: as a magnitude it would put every other pixel in one seed bin.
     ///
-    /// The floor is `q / sin(ang_th)`: below it, an error of `q` in the gradient can turn
+    /// The floor is `q / sin(tolerance)`: below it, an error of `q` in the gradient can turn
     /// the level line by more than the tolerance, so its direction says nothing.
-    pub(super) fn compute(&mut self, src: &[f32], w: usize, h: usize, ang_th: f32) -> f32 {
+    pub(super) fn compute(&mut self, src: &[f32], w: usize, h: usize, tolerance: f32) -> f32 {
         let n = w * h;
         self.w = w;
         self.h = h;
@@ -46,7 +46,7 @@ impl LevelField {
         self.mag.clear();
         self.mag.resize(n, 0.0);
 
-        let floor = QUANTISATION * self.intensity_range(src) / ang_th.sin() * SCHARR_RAMP_GAIN;
+        let floor = QUANTISATION * self.intensity_range(src) / tolerance.sin() * SCHARR_RAMP_GAIN;
         let mut max_mag = 0.0f32;
         for y in 0..h {
             let up = &src[y.saturating_sub(1) * w..][..w];

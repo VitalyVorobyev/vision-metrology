@@ -75,7 +75,7 @@ fn fixture_from(
                 "a ShapeMatch holds the whole pose: leave out y, angle, scale and origin",
             ));
         }
-        return Ok(found.borrow().pose);
+        return Ok(found.borrow().reference_pose);
     }
     let (Ok(x), Some(y)) = (x.extract::<f32>(), y) else {
         return Err(PyTypeError::new_err(format!(

@@ -13,7 +13,7 @@ use crate::in_range;
 pub enum ContrastDoc {
     /// Response in the tool's own unit, on the input pixel scale. Not negative.
     Raw(f32),
-    /// Grey levels of an 8-bit image. Not negative.
+    /// Grey levels, of 255: the images here have 8 bits. Not negative.
     GrayLevels(f32),
     /// Fraction of the difference between the image's largest and smallest value,
     /// in `[0, 1]`.
@@ -24,7 +24,9 @@ impl From<Contrast> for ContrastDoc {
     fn from(c: Contrast) -> Self {
         match c {
             Contrast::Raw(v) => Self::Raw(v),
-            Contrast::GrayLevels(v) => Self::GrayLevels(v),
+            Contrast::GrayLevels { levels, full_scale } => {
+                Self::GrayLevels(levels * (full_scale / 255.0))
+            }
             Contrast::FractionOfRange(f) => Self::FractionOfRange(f),
             // `Contrast` is non-exhaustive; the defaults are the variants above.
             _ => Self::Raw(0.0),
@@ -36,7 +38,7 @@ impl From<ContrastDoc> for Contrast {
     fn from(c: ContrastDoc) -> Self {
         match c {
             ContrastDoc::Raw(v) => Self::Raw(v),
-            ContrastDoc::GrayLevels(v) => Self::GrayLevels(v),
+            ContrastDoc::GrayLevels(v) => Self::gray_levels(v),
             ContrastDoc::FractionOfRange(f) => Self::FractionOfRange(f),
         }
     }

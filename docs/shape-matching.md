@@ -92,8 +92,8 @@ The single most effective knob is `ShapeModelConfig::min_contrast`, the gradient
 floor a reference-image edge must clear to enter the model. It is a
 `Contrast`, not a bare `f32`: `Contrast::Raw(v)` is `v` Scharr response units
 on the input pixel scale (the default), while `Contrast::FractionOfRange(f)` resolves to `f · 16 · (max − min)` of the
-image being processed and `Contrast::GrayLevels(v)` to `16 · v` grey levels of an 8-bit image, so the same number
-transfers between `u8`, `u16` and `f32` input. `ShapeSearchConfig::min_contrast`, which gates the *scene*
+image being processed, so the same number transfers between `u8`, `u16` and `f32` input, and
+`Contrast::GrayLevels { levels, full_scale }` to `16 · levels · full_scale / 255`, for the full scale that you state. `ShapeSearchConfig::min_contrast`, which gates the *scene*
 instead of the model, is the same type but needs no such tuning: keep it low. Its
 default, `Raw(10.0)`, found the part at the right pose on 96% of the 342 images of a
 [study](evidence/contrast.md), with models taught at a suitable floor. Use a fraction of
@@ -167,7 +167,9 @@ Three further model knobs:
   found `angle()` reads as that axis's orientation in the scene rather than as
   rotation away from however the part happened to sit at teach time — and a
   `model_frame_map` crop comes out canonically oriented. Nothing about which
-  points enter the model changes.
+  points enter the model changes. A match has two poses then: `pose` places the model frame,
+  and `reference_pose` what you drew in the reference image, such as the objects of a
+  [`MetrologyModel`](measure.md).
 
 **A rectangle is the wrong shape for most parts.** On a round or L-shaped one the
 ROI's corners sit on background, and the edges found there enter the model as
@@ -307,7 +309,7 @@ The encoding is deliberately **not** documented: it is a private channel
 between this crate's writer and its reader, and the only promise it makes is
 that a document it cannot read is an error rather than a mis-read model.
 Models saved by older releases still load (format 3 and later; the current
-format is 5). A format-3 model stores no teach points, so it reports
+format is 6). A format-3 model stores no teach points, so it reports
 `model.teach_point_count() == 0`, and `resample_at`/`estimate_scale_logpolar`
 return an error rather than resampling from already-decimated points.
 
@@ -370,25 +372,28 @@ for a `u16`/`f32` scene: the convenience wrapper is `u8`-only.
 
 ## Pose and coordinates
 
-`ShapeMatch::pose` is a `Similarity2f` that maps **reference-image coordinates
+`ShapeMatch::reference_pose` is a `Similarity2f` that maps **reference-image coordinates
 to scene coordinates**, with the model origin already baked in:
 
 ```text
-pose = Translation(position) ∘ sR ∘ Translation(−model.origin())
+reference_pose = Translation(position) ∘ sR ∘ Translation(−model.origin())
 ```
 
+`ShapeMatch::pose` maps the model frame, that of `ShapeModel::model_geometry`. The two are the same
+unless the model has a `reference_angle` or comes from `resample_at`.
+
 So a fiducial or a measurement-ROI corner measured on the reference image maps
-into the scene with `pose * p`, no offset arithmetic. `position` is separately
+into the scene with `reference_pose * p`, no offset arithmetic. `position` is separately
 available as the place the model's own reference point landed.
 
 **Do not take `pose.isometry` alone**, without the scale. The refinement measures the scale even
 where the search range is fixed at 1, and the scale acts about the image origin. Leaving it out
 moves the part by `(1 − s)` times its distance from the origin of the reference image, about
 0.25 px for a scale of 0.9997 at 800 px. For a rigid transform, build it from `position` and
-`angle()` about the model's origin:
+`angle()`, less the `reference_angle`, about the model's origin:
 
 ```text
-rigid = Translation(position) ∘ Rotation(angle()) ∘ Translation(−model.origin())
+rigid = Translation(position) ∘ Rotation(angle() − reference_angle) ∘ Translation(−model.origin())
 ```
 
 Positions are level-0 pixel centres, as everywhere in this library.
@@ -473,7 +478,7 @@ an industrial dataset, inverted illumination included, are in
 
 ## Next: measuring the located part
 
-A `ShapeMatch::pose` is a fixture. [`measure`](measure.md) applies calipers at
+A `ShapeMatch::reference_pose` is a fixture. [`measure`](measure.md) applies calipers at
 that pose and fits the result — `find → pose → apply → Fit + residuals`.
 
 ## Reference

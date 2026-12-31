@@ -504,6 +504,7 @@ fn a_map_states_its_spread() {
         let height = Measured {
             value: plate.at(4.0, 26.0),
             sigma: plate.sigma_at(4.0, 26.0),
+            status: plate.status,
         };
         let volume = map.volume(&plate, Some(over(&on_dome).as_view())).unwrap();
         [height, plane_step(&plate, &pad).height, volume.net]
