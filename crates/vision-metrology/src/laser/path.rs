@@ -160,10 +160,25 @@ impl Course {
         // Of two flat flanks each moves on its own, so the width needs more room still.
         let room = WIDTH_JITTER * scale * scale.sqrt();
         let width = ((pair.width() - self.width) / room).powi(2);
-        let (a, b) = (pair.strength, self.strength);
-        let strength = (a.max(b) / a.min(b) - 1.0).powi(2).min(STRENGTH_COST);
+        let strength = if self.again && !self.is_same_light(pair) {
+            // Nor would two steps be a cheaper way to other light.
+            self.change_cost(pair)
+        } else {
+            let (a, b) = (pair.strength, self.strength);
+            (a.max(b) / a.min(b) - 1.0).powi(2).min(STRENGTH_COST)
+        };
         let shape = position + width;
         (shape + strength - FREE_COST).max(NOISE_COST * shape.min(1.0))
+    }
+
+    fn is_same_light(&self, pair: &Pair) -> bool {
+        let (a, b) = (pair.strength, self.strength);
+        a.min(b) >= SAME_LIGHT * a.max(b)
+    }
+
+    /// What the change of strength costs where the course begins again at `pair`.
+    fn change_cost(&self, pair: &Pair) -> f32 {
+        CHANGE_COST * (pair.strength / self.strength).ln().abs()
     }
 
     /// The course after it went on to `pair`, `lines` further on: least squares over all points up to
@@ -263,8 +278,7 @@ impl Path {
                     let cost = course.cost(pair, d, lines);
                     let value = value - f64::from(cost);
                     let node = &mut self.nodes[first + i];
-                    let (a, b) = (pair.strength, course.strength);
-                    if d.abs() <= close && cost < 1.0 && a.min(b) >= SAME_LIGHT * a.max(b) {
+                    if d.abs() <= close && cost < 1.0 && course.is_same_light(pair) {
                         goes_on = true;
                         node.seen = node.seen.min(seen);
                     }
@@ -280,8 +294,7 @@ impl Path {
                 let jump_cost = JUMP_COST / tolerance(at.width());
                 let reach = (value - new) as f32 / jump_cost;
                 for (i, pair, d) in near(candidates, at.center, reach) {
-                    let change = (pair.strength / course.strength).ln().abs();
-                    let cost = jump_cost * d.abs() + CHANGE_COST * change;
+                    let cost = jump_cost * d.abs() + course.change_cost(pair);
                     let value = value - f64::from(cost);
                     if value > self.again[i].0 {
                         self.again[i] = (value, j as u32);
@@ -419,10 +432,7 @@ impl Path {
         while node.line > begin {
             let before = &self.nodes[node.before as usize];
             for line in (before.line + 1..node.line).rev() {
-                // Within a jump there is no course to compare with.
-                if !node.course.again
-                    && let Some(pair) = self.between(before, node, line)
-                {
+                if let Some(pair) = self.between(before, node, line) {
                     found(line as usize, pair);
                 }
             }
@@ -432,7 +442,7 @@ impl Path {
     }
 
     /// The pair on `line`, which a piece passes over between two of its nodes, that fits its course
-    /// best.
+    /// best, or is the same as on one of the two: where the course jumps, it lies on neither side.
     fn between(&self, first: &Node, last: &Node, line: u32) -> Option<&Pair> {
         let t = (line - first.line) as f32 / (last.line - first.line) as f32;
         let mix = |a: f32, b: f32| a + t * (b - a);
@@ -443,9 +453,22 @@ impl Path {
         self.nodes[self.nodes_of(line as usize)]
             .iter()
             .map(|n| &n.pair)
-            .filter(|p| (p.center - center).abs() <= FILL_REACH && p.strength >= least)
+            .filter(|p| {
+                (p.center - center).abs() <= FILL_REACH && p.strength >= least
+                    || [a, b].into_iter().any(|end| is_like(end, p))
+            })
             .min_by(|a, b| misfit(a).total_cmp(&misfit(b)))
     }
+}
+
+/// Whether `pair` differs from `end` by no more than noise does.
+fn is_like(end: &Pair, pair: &Pair) -> bool {
+    let course = Course {
+        points: SLOPE_POINTS,
+        ..Course::start(end, false)
+    };
+    // The most that a deviation below `FREE_COST` costs.
+    course.cost(pair, pair.center - end.center, 1.0) <= NOISE_COST * FREE_COST
 }
 
 /// The `candidates` within `reach` of `center`, with their indices and the distances from it.

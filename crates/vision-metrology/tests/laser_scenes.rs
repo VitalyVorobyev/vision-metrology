@@ -28,13 +28,11 @@ const LINES: usize = 200;
 const REFERENCE_LINES: f64 = 10_000.0;
 
 /// Scenes that are worse than with 0.4.4: known failures.
-const LOST: [&str; 6] = [
+const LOST: [&str; 5] = [
     // The step swallows one flank. 0.4.4 is within 1 px on 4 % of the lines, by chance.
     "stripe 20x beside a parallel step 60 at 3",
     // The centre is off by about 1 px, and by more on 97 % of the lines.
     "stripe 20x beside a parallel step -60 at 5",
-    // A brighter band is followed for 60 lines.
-    "stripe of 60 on 40 px, 60 lines with bands of 150",
     // The edge of the soft flank is anywhere along it. 1 to 2 % more centres are off by over
     // 1 px.
     "stripe 12x, 8 px, flanks 1 and 3.5",
