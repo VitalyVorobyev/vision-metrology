@@ -10,9 +10,8 @@ the headline numbers. The full tables, settings and failure analysis are in the
   or drawn by hand, so they test robustness, not subpixel accuracy. Reduced photographs are
   the exception: the shift between two reductions is known exactly.
 - **Timings** use one thread on an Apple M4 Pro in release mode. They depend on the image
-  and the settings, so each row names its scene. They were measured on an
-  otherwise idle machine, except the comparisons with libblur, and shape matching: other work ran beside
-  it, which makes its times about 5% too long.
+  and the settings, so each row names its scene. They were measured with
+  little other work on the machine, except the comparisons with libblur.
 
 ## What is proven
 
@@ -43,31 +42,31 @@ No task is fully proven.
 
 ## Speed
 
-On photographs. All but the 2-D edges and the line segments are the times of the
+On photographs. All but the 2-D edges are the times of the
 [examples](https://vitalyvorobyev.github.io/vision-metrology/performance/), which have the date and the commit of each:
 
 | Operation | Scene | Time |
 |---|---|---:|
-| Shape matching, full 360° | 43 pads on a circuit board, 960×720, score 0.65 | 37.6 ms |
-| 2-D edges | Traces on a circuit board, 960×699 | 4.7 ms |
-| Contours | The same photo: edges, graph, lines and arcs | 23.8 ms |
-| Line segments | Arduino board, 960×720, 1167 segments, with an angle tolerance of 15° and a density of 0.6 | 16.2 ms |
-| Calipers and circle fit | 48 calipers on the far rim of a bearing's bore | 0.32 ms |
-| Ribbon tracking | A crack in concrete, 197 stations | 1.1 ms |
-| Masked translation | A tabletop photo and its shifted copy, 480×320 | 17 ms |
+| Shape matching, full 360° | 43 pads on a circuit board, 960×720, score 0.65 | 36.9 ms |
+| 2-D edges | Traces on a circuit board, 960×699 | 2.8 ms |
+| Contours | The same photo: edges, graph, lines and arcs | 28.1 ms |
+| Line segments | Arduino board, 960×720, full resolution, 1124 segments | 28.5 ms |
+| Calipers and circle fit | 48 calipers on the far rim of a bearing's bore | 0.33 ms |
+| Ribbon tracking | A crack in concrete, 197 stations | 1.0 ms |
+| Masked translation | A tabletop photo and its shifted copy, 480×320 | 5.6 ms |
 
 On synthetic frames of 1280×1024:
 
 | Operation | Scene | Time |
 |---|---|---:|
-| Shape matching, full 360° | 800-point model, clean / heavily cluttered | 1.7 / 2.9 ms |
-| Shape matching, tracked | ±60 px, ±10° around a prior | 0.69 ms |
+| Shape matching, full 360° | 800-point model, clean / heavily cluttered | 1.6 / 2.7 ms |
+| Shape matching, tracked | ±60 px, ±10° around a prior | 0.70 ms |
 | Shape matching over scale | 0.8–1.25×, full 360° | 7.8 ms |
-| 2-D edges | one slanted step | 2.6 ms |
+| 2-D edges | one slanted step | 2.0 ms |
 | Gaussian, σ 2 | an `f32` image | 1.33 ms |
 | Median, 3×3 | a `u8` image | 0.24 ms |
 | Ribbon tracking | 300 stations, 3 passes and the final stage | 2.7 ms |
-| Masked translation | with refinement and the regional check | 112 ms |
+| Masked translation | with refinement and the regional check | 34 ms |
 
 Edge detection costs more on a textured photo than on a clean frame, because its cost grows
 with the number of edges. All operators are in [speed](evidence/speed.md), and the filters are

@@ -84,7 +84,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   neighbours that chose different axes suppressed each other. The two sides of a noisy bar at 45° gave 7 edges in the
   contour graph on average, and now give 2. An edge that fades near 45° is followed to its faint end too
   ([evidence](docs/evidence/edges-and-calipers.md#edges-near-45-in-noise)). **Edgels, contours and models change**: the
-  photograph of circuit traces has 1.8% more edgels, in 880 edges where it had 1023. Weak texture is joined too: five
+  photograph of circuit traces has 1.8% more edgels, in 880 edges where it had 1023. Tracing it takes 13% longer. Weak texture is joined too: five
   other photographs have 3 to 11% more edges and 10 to 40% more junctions. **Small parts are found a little less often**, because their
   models take up weak points. With each of the 43 pads of our example taught in turn, 1230 of 1849 are found at a cutoff of 0.65, where
   1259 were, and 1 to 2% fewer at cutoffs from 0.60 to 0.75. With the pad of the example, 42 are found where 43 were.

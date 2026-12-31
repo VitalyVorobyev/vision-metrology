@@ -126,8 +126,8 @@ def main() -> None:
         f"against the truth: refined curve within {np.abs(d[hit & away]).max():.3f} px, "
         f"widths within {np.abs(ribbon.width[hit & away] - WIDTH).max():.3f} px"
     )
-    for i in np.flatnonzero(~hit)[:3]:
-        print(f"  station {i} at s = {s[i]:.0f} px: {ribbon.reject[i]}")
+    for miss in np.flatnonzero(~hit)[:3]:
+        print(f"  station {miss} at s = {s[miss]:.0f} px: {ribbon.reject[miss]}")
 
     # The same run with every station's evidence: why the first rejected station failed.
     trace = tracker.explain(image, prior())

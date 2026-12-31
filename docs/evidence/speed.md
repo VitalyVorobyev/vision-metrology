@@ -1,8 +1,8 @@
 # Speed
 
 Timings of the benchmarked operators: Criterion estimates, one thread, Apple M4 Pro, idle
-machine, Rust 1.100 release build. Other work ran beside the first six, which makes them about 5% too long.
-Rows marked † are provisional: they were timed beside much other work, and the lowest of a few runs is given.
+machine, Rust 1.100 release build. The first table and the rows marked † are from 2026-12-26 and Rust 1.101. Those runs began at
+a load average below 4 on 12 cores, and it stayed below 5 but for the benchmark's own threads.
 The headline numbers are in the [performance guide](../performance.md).
 
 ## Speed
@@ -11,14 +11,14 @@ Shape matching on a 1280×1024 scene with an 800-point model:
 
 | Operation | Time |
 |---|---|
-| model creation | 0.28 ms |
-| full 360° `find`, clean scene | 1.7 ms |
-| full 360° `find`, heavily cluttered scene | 2.9 ms |
-| tracked `find` (±60 px ROI, ±10° prior) | 0.69 ms |
-| full 360° `find`, `greediness = 0.0` | 2.2 ms |
+| model creation | 0.18 ms |
+| full 360° `find`, clean scene | 1.6 ms |
+| full 360° `find`, heavily cluttered scene | 2.7 ms |
+| tracked `find` (±60 px ROI, ±10° prior) | 0.70 ms |
+| full 360° `find`, `greediness = 0.0` | 2.1 ms |
 | `find` over a 0.8–1.25× scale range | 7.8 ms |
-| full-frame direction field (not computed during `find`) | 1.75 ms |
-| 2-D edge detection, `u8`, full frame, a slanted step | 2.6 ms |
+| full-frame direction field (not computed during `find`) | 1.81 ms |
+| 2-D edge detection, `u8`, full frame, a slanted step | 2.0 ms |
 
 Scale-invariant search (estimate, resample, verify) is about 2.2–2.4× faster than scanning
 the equivalent scale range on the same scene, with the same found-rate and accuracy.
@@ -69,30 +69,30 @@ Other operators:
 | `fit_rigid` / `fit_similarity`, 1000 pairs, RANSAC (200 draws) and Tukey | 163 / 276 µs |
 | `warp::Map::apply`, affine, 640×480, bilinear | 624 µs |
 | `warp::Map::apply`, polar, 640×480, bilinear | 607 µs |
-| `corr::TranslationEstimator`, prepared two-mask 320×97, successful refinement and regions † | 1.03 ms |
-| `corr::TranslationEstimator`, prepared two-mask 1280×1024, successful refinement and regions † | 34.7 ms |
+| `corr::TranslationEstimator`, prepared two-mask 320×97, successful refinement and regions † | 1.00 ms |
+| `corr::TranslationEstimator`, prepared two-mask 1280×1024, successful refinement and regions † | 34.0 ms |
 | `corr::SimilarityEstimator`, prepared two-mask f32 320×97, native refinement and regions | 4.53 ms |
 | `corr::SimilarityEstimator`, prepared two-mask f32 1280×1024, nearby prediction | 182 ms |
-| `corr::find`, a 64×64 template in 640×480, upright / any rotation † | 5.2 / 74 ms |
-| `corr::displacement`, 320×97, quadratic / Lucas–Kanade † | 1.06 / 1.20 ms |
-| `fit_line`, 500 points, least squares / Tukey loss † | 1.25 / 5.3 µs |
-| `fit_circle`, 500 points, least squares / Tukey loss † | 2.6 / 5.6 µs |
-| `fit_ellipse`, 100 points, exact / noisy † | 6.2 / 10.5 µs |
-| `fit_ellipse`, 1000 points, RANSAC † | 254 µs |
-| `laser_line_to_profile`, 1024 points, without / with a pose † | 74.6 / 80.7 µs |
-| `thin_binary`, 1280×1024, a bar 20 / 100 / 400 px thick † | 1.06 / 2.50 / 6.5 ms |
-| `segment::watershed`, 1280×1024, flat with 4 seeds / wavy with 832 seeds † | 19.4 / 43 ms |
+| `corr::find`, a 64×64 template in 640×480, upright / any rotation † | 4.3 / 69 ms |
+| `corr::displacement`, 320×97, quadratic / Lucas–Kanade † | 1.06 / 1.08 ms |
+| `fit_line`, 500 points, least squares / Tukey loss † | 1.25 / 5.7 µs |
+| `fit_circle`, 500 points, least squares / Tukey loss † | 2.4 / 5.5 µs |
+| `fit_ellipse`, 100 points, exact / noisy † | 6.1 / 10.1 µs |
+| `fit_ellipse`, 1000 points, RANSAC † | 244 µs |
+| `laser_line_to_profile`, 1024 points, without / with a pose † | 72.9 / 79.0 µs |
+| `thin_binary`, 1280×1024, a bar 20 / 100 / 400 px thick † | 0.72 / 1.74 / 5.6 ms |
+| `segment::watershed`, 1280×1024, flat with 4 seeds / wavy with 832 seeds † | 14.2 / 43.9 ms |
 | `segment::boundaries`, 1280×1024 label map, 832 washers (1632 loops, 77 k corners) | 1.69 ms |
 | `segment::boundaries_of_mask`, the same mask, labelling included | 4.30 ms |
 | `segment::iso_contours`, the same washers as an `f32` coverage image | 4.42 ms |
 | `metric::rig::RigPoseEstimator::estimate`, 1000 steps × 2 / 3 / 8 views | 1.04 / 1.52 / 2.43 ms |
 | `metric::rig::RigPoseEstimator::estimate`, 10 000 steps × 3 views | 15.0 ms |
-| `metric::rig::RigPoseEstimator::smooth`, 1000 / 10 000 steps † | 109 µs / 1.06 ms |
+| `metric::rig::RigPoseEstimator::smooth`, 1000 / 10 000 steps † | 105 µs / 1.05 ms |
 | `curve::Curve::closed`, 1000 / 10 000 vertices | 2.0 / 20.4 µs |
 | `curve::Curve::resample_count`, 1000 / 10 000 vertices | 4.0 / 41 µs |
 | `curve::Curve::nearest`, one query, 1000 / 10 000 vertices | 4.8 / 48 µs |
 | `curve::Curve::at`, one query, 1000 / 10 000 vertices | 19 / 25 ns |
-| `curve::Curve::frames`, 1000 / 10 000 vertices † | 18.3 / 196 µs |
+| `curve::Curve::frames`, 1000 / 10 000 vertices † | 17.6 / 177 µs |
 | `curve::Curve::offset`, 1000 / 10 000 vertices, 20 px inwards, round joins | 245 µs / 9.6 ms |
 | `curve::Curve::offset`, 1000 / 10 000 vertices, 20 px outwards, round / miter joins | 283 / 276 µs, 12.3 / 8.0 ms |
 | `curve::Curve::offset`, 1000 / 10 000 vertices, 200 px inwards (folds) | 1.70 / 145 ms |
@@ -105,9 +105,11 @@ filtering are excluded. The native allocation gate finds zero allocations after
 preparation even when masks change. Both 320×97 cases fit a 5 ms frame budget; this is
 not a claim that a complete application sustains that rate.
 
-The rows marked † in this table and in that of the smoother come from:
+The first table, and the rows marked † in this table and in that of the smoother, come from:
 
 ```bash
+cargo bench -p vision-metrology --all-features --bench match_shape
+cargo bench -p vm-primitives --bench edge2d
 cargo bench -p vm-primitives --bench morph -- thin_bar
 cargo bench -p vision-metrology --bench segment -- watershed
 cargo bench -p vision-metrology --bench corr -- 'corr_find|corr_displacement|corr_translation'
@@ -125,21 +127,21 @@ levels. The translation has the texture and the mask of the table above.
 
 | Operation | Time † |
 |---|---:|
-| `Edge2DDetector` and `build_graph_from_edgels` | 53 ms |
-| `label_components` | 16 ms |
-| `watershed` of the gradient, 806 seeds | 202 ms |
-| `thin_binary`, a bar 400 px thick | 12 ms |
-| `corr::find`, a 160×160 template, upright | 4.5 ms |
-| `corr::find`, the same, any rotation | 73 ms |
+| `Edge2DDetector` and `build_graph_from_edgels` | 31 ms |
+| `label_components` | 9.3 ms |
+| `watershed` of the gradient, 806 seeds | 199 ms |
+| `thin_binary`, a bar 400 px thick | 10.8 ms |
+| `corr::find`, a 160×160 template, upright | 4.2 ms |
+| `corr::find`, the same, any rotation | 69 ms |
 | `ShapeMatcher::find`, full 360° | 32 ms |
 | `LsdDetector`, full resolution (`downscale_levels: 0`) | 28 ms |
-| `corr::TranslationEstimator`, two masks | 125 ms |
+| `corr::TranslationEstimator`, two masks | 124 ms |
 
 ```bash
 cargo bench -p vision-metrology --bench five_megapixels
 ```
 
-Two harder scenes of that size †: `watershed` of continuous noise takes 281 ms, and the translation with 1% of the
+Two harder scenes of that size, timed beside other work: `watershed` of continuous noise takes 281 ms, and the translation with 1% of the
 pixels masked at random 253 ms.
 
 ### Ribbon tracking
@@ -205,9 +207,9 @@ The smoother of the ribbon and edge trackers, 5 reweighted solves:
 
 | Samples | Open † | Cyclic † |
 |---|---:|---:|
-| 1000 | 92 µs | 119 µs |
-| 10 000 | 1.01 ms | 1.29 ms |
-| 100 000 | 10.2 ms | 12.9 ms |
+| 1000 | 91 µs | 120 µs |
+| 10 000 | 0.93 ms | 1.25 ms |
+| 100 000 | 9.2 ms | 12.4 ms |
 
 - **The smoother is linear in its length,** at the same time per sample from 300 samples to
   10 000. The ribbon tracker's own solves are a few hundred samples long.
