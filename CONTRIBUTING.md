@@ -258,6 +258,8 @@ run, never absolute times across runs.
   checks that every citation resolves, and rejects plan labels outside the roadmap and the
   changelog, links into `docs/dev/` from user-facing files, and one external project name.
   It also enforces the size cap of invariant 14 against the list in `backlog.md`.
+  It refuses the old word for a ribbon; an external name that holds it goes into the script's
+  `RETIRED_WORD_NAMES`.
 - **Private datasets only test the workspace.** Their adapters live in the git-ignored
   `tools/private/` and write a neutral manifest that the tracked tools read
   (`tools/registration_eval/README.md`). Tracked files report private runs only under
