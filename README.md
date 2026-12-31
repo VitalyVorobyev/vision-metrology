@@ -17,7 +17,7 @@ is missing. Green is what the library found, and rose is what it missed or got w
 <tr>
 <td width="33%"><img src="docs/assets/showcase-shape-matching.png" alt="Pads of a Raspberry Pi Pico 2 board, with a cross on the one that was missed"><br><strong>Shape matching:</strong> one pad taught (cyan), 42 of 43 found, none extra, with a score cutoff chosen on this photo; places checked to 2 px</td>
 <td width="33%"><img src="docs/assets/showcase-calipers.png" alt="Two lengths between squares of a printed board"><br><strong>Lengths:</strong> 2.70 mm in the print reads 2.697 to 2.701 mm. The scale comes from the same print</td>
-<td width="33%"><img src="docs/assets/showcase-contours.png" alt="Traces of a circuit board outlined by fitted lines and arcs"><br><strong>Contours:</strong> 99% of the outlines followed within 2 px, 2 false pieces, trace widths to 0.3 px (rms). An AI model read the outlines and widths from the photo</td>
+<td width="33%"><img src="docs/assets/showcase-contours.png" alt="Traces of a circuit board outlined by fitted lines and arcs"><br><strong>Contours:</strong> 99% of the outlines followed within 2 px, 1 false piece, trace widths to 0.4 px (rms). An AI model read the outlines and widths from the photo</td>
 </tr>
 <tr>
 <td width="33%"><img src="docs/assets/showcase-lsd.png" alt="Seven straight edges of an Arduino Uno board, covered by segments except for some gaps"><br><strong>Line segments:</strong> 81% of seven straight edges covered, 0.2 px off on average, checked to 0.5 px</td>

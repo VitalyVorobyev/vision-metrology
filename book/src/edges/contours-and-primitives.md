@@ -7,7 +7,7 @@ polylines into geometric primitives.
 
 <figure>
   <img src="../assets/showcase-contours.png" alt="Traces of a circuit board outlined by fitted lines and arcs" width="640" />
-  <figcaption>Part of a circuit board without solder joints, at four times the photo's size. Fitted lines (green) and arcs (amber) follow 99% of the outlines within 2 px. An AI model, not a person, read the outlines and the widths from the photo. The two false pieces (rose) are a bright spot in a via and a short line at the lower right, the rose dots are points of the outlines that no piece follows, and the violet stretch is neither a line nor an arc. At the 16 cyan stations the width of the trace has an rms error of 0.26 px, where its two readings differ by 0.37 px. Outlines moved by 1 px fail the check.</figcaption>
+  <figcaption>Part of a circuit board without solder joints, at four times the photo's size. Fitted lines (green) and arcs (amber) follow 99% of the outlines within 2 px. An AI model, not a person, read the outlines and the widths from the photo. The false piece (rose) is a bright spot in a via, the rose dots are points of the outlines that no piece follows, and the violet stretch is neither a line nor an arc. At the 16 cyan stations the width of the trace has an rms error of 0.35 px, where its two readings differ by 0.37 px. Outlines moved by 1 px fail the check.</figcaption>
 </figure>
 
 ## Building `ContourGraph`
@@ -126,34 +126,34 @@ assert!(found.unexplained.is_empty());
 # }
 ```
 
-All pieces of a contour are chosen together, so that it costs least as a whole. A point costs the
-square of its distance from its piece, over the variance of the points. A piece has a price: 20 for a
-line and 23 for an arc. So the data decide how many pieces there are, within `max_line_dev`,
-`max_arc_dev` and `min_segment_points`. The variance is measured on the contour, and its square root
-is at least a tenth of the smaller limit.
+The result has **the fewest pieces that each stay within your limits**, `max_line_dev` and `max_arc_dev`. Of
+equally many, it has the ones that fit best. So the limits decide how finely a contour is cut. A part that is
+a little out of round stays one arc, and a lower limit shows where it is not round. Where a line and an arc
+both stay within the limits, the piece is a line unless its points show a curve.
 
+- **The limits allow for noise.** A limit $L$ holds as $\sqrt{L^2 + (3\sigma)^2}$, with the noise $\sigma$ of a point,
+  which is measured on the contour, and as $1.41 L$ at most. Read `max_dev` to see how far the points of a piece are off.
 - **Every point is in one place:** in the `range` of a piece, or in one of the `unexplained`
   stretches. Each of these says why: points that are not finite, too few points, or no line and no arc within
   the limits. A repeated closing point counts once.
 - **Neighbours share their end point.** It is where the two shapes meet, or halfway between them
-  where they only come close. When that is far from the data, the end is at the data, up to the
-  limits off both shapes. A smooth join of a line and an arc is found, but the two need not be exactly tangent.
+  where they only come close. When that is far from the data, the end is at the data. Across a gap before a corner no such
+  place is within the limits of both pieces, and each keeps its own end. A smooth join of a line and an arc is found, but
+  the two need not be exactly tangent.
 - **A closed contour has no first point.** Beginning elsewhere on it gives the same pieces.
 
 Four results can surprise:
 
-- **A corner is an arc when its rounding takes about 0.75 px or more off it and spans about 8 points.** That is a radius of 5 px at 90° and
-  of 8 px at 60°. A shorter rounding belongs to the two lines beside it when they stay within `max_line_dev`, and is otherwise
-  an unexplained stretch with too few points.
-- **The radius of an arc of about 8 points can be far too large** where the corner turns by 60° or less, because points of the sides are
-  among the 8: 10 px in place of 8 at 60°, and 16 px at 45°. The
+- **What fits one piece within the limits is one piece.** A 60 px line and an arc of radius 367 px over 10.5° are one arc at the default
+  limits of 1 px. A square with sides of 10 px is an arc and a line. Set the limits well below the smallest detail that matters.
+- **A rounded corner needs about 8 points to be an arc.** That is a radius of 5 px at 90° and
+  of 12 px at 60°. A shorter rounding belongs to the two lines beside it when they stay within the limits, takes points from them when they do
+  not, and is otherwise an unexplained stretch. The
   [evidence](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/evidence/pcb.md#rounded-corners)
   has the counts over radii, angles and noise.
 - **With `min_segment_points` at 5, small arcs are right, and there are arcs that should not be.** A radius of 3 px at 90° is found.
-  But the edge detector rounds a sharp corner over about 5 points too, and half of sharp squares get an arc.
-- **A gentle arc and its tangent line can come back as lines,** when the arc sweeps less than
-  `min_arc_sweep_rad`, 10° by default. With 5°, a 60 px line and an arc of radius 367 px over
-  10.5° come back as they are.
+  But the edge detector rounds a sharp corner over about 5 points too, and most sharp squares get an arc.
+- **An arc that sweeps less than `min_arc_sweep_rad`, 10° by default, comes back as lines.**
 
 In Python, call `vm.segment_polyline(chain.points, chain.closed)` for one ordered polyline or
 `graph.segment_primitives()` for every edge of a `vm.ContourGraph`. Both give `primitives` and

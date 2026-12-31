@@ -68,21 +68,32 @@ single outline.
 from enlarged crops, before any result of the library was drawn on this part. A second reading differs by 0.72 px (rms) for an
 outline, 1.44 px at worst, and by 0.37 px for a width. An outline is where copper turns into its dark border.
 
-| | Result | The figure fails |
-|---|---:|---:|
-| Outlines followed within 2 px, by a piece within 25° of their direction | 99.4%, 21 points missed | under 99%, or over 25 points |
-| The same with the corners of the outlines rounded to one trace width, 7.4 px | 22 points missed | |
-| Right pieces / false pieces | 120 / 2 | over 2 false |
-| Stations with both edges | 16 of 16 | under 16 |
-| Width: mean error / rms error | −0.15 / 0.26 px | from 0.35 / 0.5 px |
+| | 0.5.0 | Now | The figure fails |
+|---|---:|---:|---:|
+| Outlines followed within 2 px, by a piece within 25° of their direction | 99.2%, 27 points missed | 99.1%, 29 points missed | under 99% |
+| The same with the corners of the outlines rounded to one trace width, 7.4 px | | 24 points missed | |
+| Right pieces / false pieces | 67 / 2 | 72 / 1 | over 2 false |
+| Median length of a right piece | 34 px | 30 px | |
+| Arcs of 20° or more among them | 24 | 29 | |
+| Stations with both edges | 16 of 16 | 16 of 16 | under 16 |
+| Width: mean error / rms error | −0.26 / 0.38 px | −0.20 / 0.35 px | from 0.35 / 0.5 px |
 
-- **The false pieces** are a bright spot in one via, and a line of 9 px at the lower right where a trace bends.
-- **The missed points are mostly not missed by the fits.** 19 of the points on the outlines have no edge point within 2 px and 25°, or 17 with
-  rounded corners. They lie 1.7 to 2.4 px beside the edge, or at sharp corners of the reading where the copper is round. No way of cutting the edges into pieces can follow them.
+Both versions cut the same chains of the same edges here. On the edges of the graph, without chains, 0.5.0 misses 26 points and has 68 right and
+3 false pieces, and now it is 25, 72 and 2. **The new choice of pieces is no better on this photo in what it follows.** What it is better at shows on drawn shapes:
+[noise](#rounded-shapes-in-noise) and [corners](#rounded-corners).
+
+- **The points that are lost** lie where a trace bends beside a via:
+  - 9 at the inner side of the bend near (752, 128). One arc of radius 41 px stays within 0.56 px of what 0.5.0 cut into short pieces. Its direction is off by more than 25°.
+  - 6 at the shoulder of the via near (661, 12), where 0.5.0 lost 5.
+  - 3 at (743, 130), as in 0.5.0, and 11 in ones and twos. Some of these are at corners that are sharp in the reading and round in the copper.
+  - 0.5.0 lost 4 at (704, 116) and 3 at (803, 156), where 2 are lost now.
+- **The false piece** is a bright spot in one via.
+- **Pieces can be farther off than `max_line_dev` and `max_arc_dev`,** because these allow for the noise of the points. In the whole photo 65 of 1719 pieces are beyond
+  the 0.75 px of this recipe, the worst by 0.31 px. Three quarters of them have at most 20 points.
 - **The error of a width is as large as the difference between two readings**, so the labels cannot say which part of it is the library's.
-  Calipers of the library on the same stations agree with the fits to 0.17 px (rms). They are a cross-check, not the truth.
+  Calipers of the library on the same stations agree with the fits to 0.15 px (rms). They are a cross-check, not the truth.
 - **What the numbers do not show:** short straight runs beside a via are sometimes fitted as shallow arcs. The kind of a piece and its ends are
-  not scored. One short stretch in the figure is described by neither a line nor an arc, and is drawn in violet.
+  not scored. Stretches in the figure that neither a line nor an arc describes are drawn in violet.
 - **Without the library:** where the grey value crosses half its height, the same 16 widths differ from the labels by −0.16 px on average and 0.18 px
   rms, and the 40 outlines by 0.76 px rms. A second such check, by another reviewer, cut the widths square to the trace and gave −0.18, 0.32 and 0.73 px. The scripts are not kept.
 - **Wrong results fail:** traces 2 px narrower, every other piece left out, and all pieces moved by 1 px up, down, left or right. An error common
@@ -201,7 +212,7 @@ nothing else. With `min_segment_points` at 5, these are right of 40, at 0, 1, 2 
 | 40 px | 40 | 40 | 40 | 40 |
 
 In brackets is what the rounding takes off the sharp corner. Below about 0.75 px the corner comes back as two lines that meet. Above
-that all 600 answers up to 2 grey levels are right, and 189 of 200 at 5: the 45° corners of radius 12 px are right in 4 of 10.
+that all 600 answers up to 2 grey levels are right, and 188 of 200 at 5: the 45° corners of radius 12 px and the 60° ones of 5 px are right in 4 of 10.
 `cargo test --release -p vision-metrology --all-features --test accuracy rounded -- --ignored --nocapture` prints every cell.
 
 **By default a piece needs 8 points.** A shorter rounding goes to the two lines beside it when they stay within their limits, takes points
@@ -210,17 +221,33 @@ without noise:
 
 | Corner radius | 120° | 90° | 60° | 45° |
 |---|---:|---:|---:|---:|
-| 3 px | 27, 3.2 px | **1**, 3.8 px | 0 | 0 |
-| 5 px | 40, 4.9 px | 36, 5.2 px | **3**, 6.3 px | 0 |
-| 8 px | 40, 7.9 px | 40, 8.0 px | 35, **10.2 px** | 14, **15.9 px** |
-| 12 px | 40, 12.0 px | 39, 12.0 px | 40, 12.0 px | 39, 12.3 px |
+| 3 px | 40, 3.2 px | **0**, 3.8 px | 0 | 0 |
+| 5 px | 40, 4.9 px | 39, 5.1 px | **0** | 0 |
+| 8 px | 40, 7.9 px | 40, 8.0 px | 21, 8.2 px | 0, 8.7 px |
+| 12 px | 40, 12.0 px | 40, 12.0 px | 40, 12.0 px | 18, 12.1 px |
 | 20 and 40 px | 80 | 80 | 80 | 80 |
 
-**An arc of about 8 points at a corner of 60° or less can have a radius that is far too large,** as the bold ones: points of the sides make up the 8. Set
-`min_segment_points` to 5 to measure such a radius.
+The others are two lines that meet, because the corner is within 1 px of them. Lower limits find more. At 45° a side and part of its
+corner can be one arc of a far larger radius: 2 of 320 sides at corners of 8 px, with 1 grey level of noise.
 
-**Sharp corners:** at 60 angles, squares without blur gave 54 closed outlines. By default all 54 are four lines. With 5 points 24 are, and the others
-have an arc at a corner, over which the detector has spread the points.
+**Sharp corners:** at 60 angles, squares without blur gave 54 closed outlines. By default all 54 are four lines. With 5 points 36 are, and the others
+have an arc at a corner, over which the detector has spread the points. With a blur of σ 1 px, none of 88 is right with 5 points, and all are by default.
+
+### Rounded shapes in noise
+
+Points 1 px apart on rectangles of 80 × 50 px, or larger where the corner needs it, with white noise on each coordinate, at the default limits. Right answers of 40, four lines and four arcs:
+
+| Corner radius | 0.5.0, 0.1 px of noise | Now | 0.5.0, 0.3 px | Now |
+|---|---:|---:|---:|---:|
+| 5 px | 29 | 40 | 0 | 19 |
+| 8 px | 40 | 40 | 0 | 34 |
+| 15 px | 40 | 40 | 0 | 40 |
+| 40 px | 40 | 40 | 0 | 40 |
+| 200 px | 38 | 40 | 0 | 40 |
+
+**A slow form error within the limits cuts nothing.** An arc of 60 px radius over 90° with two periods of 0.5 px is one arc in each of 20 trials, as in
+0.5.0. At noise of 0.1 px the pieces of 200 rounded rectangles are the same from any first point. With the points reversed the radius of a
+corner moves by more than 0.05 px in 15 of them.
 
 ### Pose limits
 
@@ -263,8 +290,8 @@ image decoding, Python conversion and overlay rendering.
 | Fit primitives on graph edges | 16.4 ms | 16.3–16.4 ms |
 | Detect, build and fit together | 26.5 ms | 26.5–26.5 ms |
 
-**The last two rows are from 0.5.0's fits.** All pieces of a contour are chosen together since then, which has not been timed on a quiet
-machine.
+**The last two rows are from 0.5.0's fits.** The new choice of pieces has not been timed on a quiet machine. Counted in processor instructions it
+takes 1.2 times as many on the edges of this photo, 1.1 times on rounded rectangles and 2.8 times on squares of about 190 points.
 
 The fits took 10.8 ms and the three together 23.4 ms before the edge detector closed gaps
 [near 45°](edges-and-calipers.md#edges-near-45-in-noise): the edges are longer now. Detection took 4.67 ms. That change explains only

@@ -12,51 +12,70 @@ good early could spoil a better one later.
 
 ## Decision
 
-- **One cost for the whole contour, minimised exactly.** A point costs `d²/σ²`, with `d` its distance from
-  its piece. A line costs 20 more and an arc 23. Dynamic programming over candidate breaks finds the
-  cheapest cover. A piece must stay within `max_line_dev` or `max_arc_dev` and have `min_segment_points`.
-- **The minimum is applied last.** The search may use arcs from 5 points, at 9 more in the cost, so that a small rounding is found as what it is.
-  One below the minimum goes to its two neighbours when both stay within their limits, or takes points from them when it keeps 80% of its
-  sweep, and is otherwise unexplained. With the minimum inside the search, an arc took points of one side only to be long enough: it hooked into
-  the side, with a radius several times too large.
-- **σ is measured on the contour:** the median scatter of 8 neighbours about an arc. It is at least a tenth of
-  the smaller limit, because real edges are never quite straight, and neighbouring points share their noise.
-- **Candidates are where two models beat one,** in windows of 4, 8, 16, … points to each side, by 9 in the
-  cost and by an rms of 0.3 of the smaller limit. Points where a short window turns by 70° or more are candidates
-  too. A stretch between two candidates that nothing describes is split until something does. After the
-  choice, each break slides to its best place, and short pieces that are not worth their price go.
-- **Sums in O(1) per piece.** A window or a stretch holds its moments up to the fourth order about one of its own
-  points, and two neighbours add up. Taubin's circle and the line follow from them. Nothing depends on where the
-  contour lies or begins, and the time is close to linear in the number of points.
-- **A closed contour is solved as a cycle,** from every break within the reach of the shortest gap. A single
-  circle competes with every other answer.
-- **Neighbours share their end:** where the shapes meet or come closest, when that is within the limit of both
-  shapes and within twice the limit of a point. Otherwise it is the middle of the break, projected on both shapes.
+- **The fewest pieces that each stay within the caller's limits, and of equally many the ones with the least squares.** The
+  two parts never trade: neither noise nor a slow form error buys a break. Points that nothing describes count more than
+  any piece. So the limits do what they say, and a part that is not quite round stays one arc within `max_arc_dev`.
+- **Noise beside the limit.** A limit `L` holds as `√(L² + (3σ)²)`, so that a single noisy point does not cut a long piece. σ is the lower quartile of the
+  scatter of 8 neighbours about an arc, so it does not contain a slow form error. The allowance is at most the limit itself: without that bound
+  12 random points in a square of 40 px were one piece.
+- **The choice is among breaks that the points show.** These are where two models beat one, in windows of 4, 8, 16, … points to each side, by 9 in
+  the cost `Σ d²/σ²` and by an rms of 0.3 of the smaller limit, and where a short window turns by 70° or more. A first
+  pass at that cost, with a price of 20 for a line and 23 for an arc and σ at least a tenth of the smaller limit, takes
+  the good ones and slides them to their best places. One too many does no harm, because the choice drops it.
+- **A line, unless the points are an arc:** of a piece that both describe, it is an arc when its squares are lower by 3 σ². Gentle
+  arcs within the limits keep their radius.
+- **Dynamic programming with sums in O(1).** Each stretch holds its moments up to the fourth order, from which the line and Taubin's circle follow.
+  The limits need a look at every point, so they are checked only where a piece would improve the answer.
+- **A closed contour begins at its leftmost point,** so the caller's first point cannot matter. The choice is solved again from the
+  breaks of its own answer, up to 8 times, and the best counts.
+- **Short arcs last.** The search may use arcs from 5 points. One below `min_segment_points` is a sharp corner when two lines stay
+  within 0.85 of the limit without it. Else it goes to its neighbours or takes points from them, whichever has the lower cost, and it must keep 80% of its
+  sweep. What is left goes to the neighbours as far as their limits allow, and the rest is unexplained.
+- **Neighbours share their end** where the shapes meet or come closest, near the points, or in the middle of the break. When every
+  such point is off one of the shapes by more than the limit, as across a gap before a corner, each piece keeps its own end.
   Tangency is not enforced.
 - **What nothing describes is returned** as an `UnexplainedStretch` with its range and a reason. The ranges of
   pieces and stretches cover every point exactly once.
-- **A side of 10 points or more is an arc only if it is one without its two outer points at each end,** which a detector
-  bends towards a sharp corner.
 
 The default of `min_segment_points` rises to 8. `ContourSegmentConfig` loses `smooth_sigma` and `corner_angle_rad`, which set the first split.
 
+## Why not the plain rule
+
+The plain rule chooses among all points, not only among the breaks that show. It loses small roundings: two lines that meet in the middle
+of a rounding each have only half of it to cover. An exact reference that tries every break was run on rounded rectangles of 80 × 50 px at the default
+limits of 1 px:
+
+| Right of 40, at noise of 0 / 0.1 / 0.3 px | Radius 5 px | 8 px | 15 px | 40 px |
+|---|---:|---:|---:|---:|
+| Every break tried | 20 / 1 / 0 | 40 / 40 / 2 | 40 / 40 / 40 | 40 / 40 / 40 |
+| Only the breaks that show | 40 / 40 / 19 | 40 / 40 / 34 | 40 / 40 / 40 | 40 / 40 / 40 |
+| 0.5.0 | 40 / 29 / 0 | 40 / 40 / 0 | 40 / 40 / 0 | 40 / 40 / 0 |
+
+A rounding shows at its two ends and not in its middle, so the lines are not offered the place where they would meet.
+
+**The price: a corner that does not show cannot be found.** On drawn scenes with 2220 known corners (two lines at 4° to 90°, rounded and sharp
+rectangles, noise up to 0.3 px), the reference finds 2016. Of these, 4 are missing here, all in noise of 0.3 px: 2 where two lines turn by 4°,
+and 2 at a radius of 8 px.
+
 ## Alternatives
 
+- **A price per piece against the squares in units of σ².** It was tried and does not work on real parts: σ knows only the fine noise, so a
+  slow form error always pays for a break. An arc of 60 px radius with two periods of 0.5 px came back in 2.6 pieces, with a radius 14 px off,
+  and the arc of a bearing in 16. A larger `max_arc_dev` changed nothing.
 - **Greedy merging under a statistical test** (Wenzel and Förstner 2013). It is simpler, but it is a local choice, and their
   pieces do not meet.
 - **The number of false alarms of the whole contour** (Rajaei and von Gioi 2020). It needs the image gradient, and it tries
   every partition of at most 10 parts.
-- **A break at every point.** Exact, but quadratic in the contour's length.
-- **A lower price.** At 6 to 12 noise adds pieces to rounded polygons.
 - **Tangency at each join.** Parts have real corners of a few degrees, and a wrong tangency bends both fits.
 
 ## Consequences
 
-- A corner whose rounding takes less than about 0.75 px off it is two lines, not an arc.
+- **What fits one piece within the limits is one piece.** A gentle arc and its tangent can be one arc, and a square of 10 px an arc and a line at
+  limits of 1 px. Lower the limits to tell them apart.
+- **`max_dev` of a piece can be beyond the caller's limit** by the allowance for noise, up to 1.41 times it: on the board photo 1.06 px at a limit of 0.75 px.
 - The detector rounds a sharp corner over about 5 points, and nothing in the points tells that from a radius of 2 to 3 px: the radii overlap.
-  So the default of `min_segment_points` is 8, up from 5: sharp corners are far more common. The price is that arcs of about 8 points have too large
-  a radius at corners of 60° or less, and that some corners of 3 to 5 px are unexplained. With 5 both are right, and half of the sharp squares get
-  an arc ([evidence](../../evidence/pcb.md#rounded-corners)).
-- The break candidates are a search, not a proof: a break that no window shows is missed unless a limit is broken.
-- The pieces are as good as the edge points. On the board photo 19 of the points on the read outlines have no edge point
-  within 2 px and 25°, so no cutting of these edges can follow them.
+  So the default of `min_segment_points` is 8, up from 5: sharp corners are far more common. The price is that a corner of 3 px at 90° is two lines. With 5 such corners are arcs, and so are most of
+  the sharp ones ([evidence](../../evidence/pcb.md#rounded-corners)).
+- **In noise the direction of a contour can matter a little:** breaks slide to the nearest best place. At 0.1 px of noise a
+  radius changes by more than 0.05 px in 15 of 200 rounded rectangles when the points are reversed.
+- On the board photo the pieces miss about as many points as those of 0.5.0, no fewer ([evidence](../../evidence/pcb.md#outlines-and-widths-of-traces)).

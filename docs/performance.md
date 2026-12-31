@@ -29,7 +29,7 @@ No task is fully proven.
 | Measure a length in millimetres | **Partly** | 30 images of a printed board | [1.35 mm: 0.03 µm off](evidence/physical.md#table-set-lengths), spread 2.8 µm. A white square reads 7 µm too wide | A certified size: scale and truth are the same print. Edges above the plane |
 | Repeat a dimension on a real part | **Partly** | 35 private pressed parts under three lights | [0.11 to 0.21 px](evidence/repeatability.md) on 8 of 10 lengths, up to 0.77 px on the others | A part of certified size |
 | Trust the stated standard deviation | **Not proven** | The same parts; the printed board | [Too small for 6 of 12](evidence/repeatability.md#is-the-stated-sigma-right) dimensions, by up to 2.8 times, and [about 5 times](evidence/physical.md#table-set-lengths) on the board. It is right for [independent noise](evidence/dimensions.md) | What all calipers read alike: [add an allowance](dimensions.md#what-the-standard-deviation-covers) |
-| Trace outlines as lines and arcs | **Partly** | A part of one photo; an AI model, not a person, read the outlines and widths from it | [99% within 2 px](evidence/pcb.md#outlines-and-widths-of-traces), 120 right pieces and 2 false; widths 0.26 px rms, where two readings differ by 0.37 px | Labels by a person, other photos, solder joints |
+| Trace outlines as lines and arcs | **Partly** | A part of one photo; an AI model, not a person, read the outlines and widths from it | [99% within 2 px](evidence/pcb.md#outlines-and-widths-of-traces), 72 right pieces and 1 false; widths 0.35 px rms, where two readings differ by 0.37 px | Labels by a person, other photos, solder joints |
 | Find straight edges as segments | **Partly** | Seven edges of one photo | [81% covered](evidence/pcb.md#straight-edges), 0.21 px off | Ends, false segments, other photos |
 | Follow a ribbon or a crack | **Partly** | 8680 public cracks with hand-drawn masks | [85% of the calls](evidence/ribbon.md#real-data-ribbon-tracking-on-damsegment-cracks) lock. Of the others 91% still report good support, 0.5 or more | The width, and a real ribbon of adhesive |
 | Follow one edge | **Partly** | Straight and round edges on reduced photographs | [0.012 and 0.003 px](evidence/reduced-photographs.md#reduced-4-times-lens-noise-of-1-grey-level) with the phase | Wrong locks on real images |
@@ -171,7 +171,7 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 | `blob_features` axes and box | px | 0.9666 | 0.4714 | 1.45 / 0.71 |
 | `segment_polyline` fillet radius | px | 0.0113 | 0.0268 | 0.025 / 0.046 |
 | `segment_polyline` on rounded polygons, noise up to 2 LSB | wrong pieces | 0 | 0 | 0.05 / 0.05 |
-| the same, noise of 5 LSB | wrong pieces | 1.2000 | 0.9798 | 1.8 / 1.5 |
+| the same, noise of 5 LSB | wrong pieces | 1.1000 | 0.9434 | 1.8 / 1.5 |
 | `boundaries`, distance to a rasterised circle | px | 0.1065 | 0.3139 | 0.16 / 0.47 |
 | `boundaries`, distance to a rasterised concave polygon | px | 0.2106 | 0.4588 | 0.32 / 0.69 |
 | `boundaries`, topology failures / area minus pixel count | count / px² | 0 | 0 | 0 / 0 (exact) |
@@ -242,7 +242,7 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 |---|---|---|
 | [Shape matching on a circuit board](evidence/pcb.md#pcb-examples) | 42 of 43 pads, no extras | One board. The score cutoff of 0.65 was chosen on it; at 0.70, 38 are found |
 | [Contours on a circuit board](evidence/pcb.md#pcb-examples) | Every probe on traces and bores covered; 50 of 72 on a reflective solder rim. One chain follows 66 to 72 of 72 positions on three mounting holes, and 48 on the fourth | Two photos, probes within 2.5 px |
-| [Outlines and widths of traces](evidence/pcb.md#outlines-and-widths-of-traces) | 99% of the outlines within 2 px, 120 right pieces and 2 false. Widths: rms error 0.26 px, mean −0.15 px | A part of one photo without solder joints; labels read from it by an AI model, not a person, whose two readings of a width differ by 0.37 px |
+| [Outlines and widths of traces](evidence/pcb.md#outlines-and-widths-of-traces) | 99% of the outlines within 2 px, 72 right pieces and 1 false. Widths: rms error 0.35 px, mean −0.20 px | A part of one photo without solder joints; labels read from it by an AI model, not a person, whose two readings of a width differ by 0.37 px |
 | [Straight edges](evidence/pcb.md#straight-edges) | Segments cover 81% of seven edges, 63 to 98% of each, 0.21 px off on average, checked to 0.5 px | One photo, edges read by eye, within 1.5 px |
 | [Template search on reduced photographs](evidence/reduced-photographs.md) | `corr::find` errs by 0.005 px with the subpixel phase, and turned copies by 0.004 px and 0.005°; 0.8% and 1.8% are over 0.5 px off, at another place | 16 held-out public photographs of parts, 96 patches, reduced 4 times, noise of 1 grey level |
 | [Calipers on reduced photographs](evidence/reduced-photographs.md) | 0.005 px with the phase on clean edges, as on synthetic ones | The same photographs of parts, 199 edges |
