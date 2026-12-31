@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use crate::raster::{BorderMode, resolve_index};
 
 /// Convolve a 1-D `f32` signal with a symmetric kernel.
@@ -15,152 +17,82 @@ pub fn convolve_f32(
     border: BorderMode<f32>,
     out: &mut [f32],
 ) {
+    convolve_f32_at(signal, kernel, radius, border, out, 0..signal.len());
+}
+
+/// [`convolve_f32`] for the samples `range` of `out` only. It reads nothing of `signal` further than
+/// `radius` from them, unless `signal` is no longer than the kernel.
+pub(super) fn convolve_f32_at(
+    signal: &[f32],
+    kernel: &[f32],
+    radius: usize,
+    border: BorderMode<f32>,
+    out: &mut [f32],
+    range: Range<usize>,
+) {
     assert_eq!(out.len(), signal.len(), "out must match signal length");
     assert_eq!(
         kernel.len(),
         2 * radius + 1,
         "kernel len must be 2*radius+1"
     );
-
     let n = signal.len();
-    if n == 0 {
+    let inner = radius.clamp(range.start, range.end)
+        ..n.saturating_sub(radius).clamp(range.start, range.end);
+    let at_border = if inner.is_empty() {
+        [range, 0..0]
+    } else {
+        [range.start..inner.start, inner.end..range.end]
+    };
+    for i in at_border.into_iter().flatten() {
+        out[i] = kernel.iter().enumerate().fold(0.0, |acc, (k, &kv)| {
+            let v = match (
+                resolve_index((i + radius) as isize - k as isize, n, &border),
+                border,
+            ) {
+                (Some(j), _) => signal[j],
+                (None, BorderMode::Constant(c)) => c,
+                (None, _) => unreachable!("the other modes resolve in a signal with samples"),
+            };
+            acc + v * kv
+        });
+    }
+    if inner.is_empty() {
         return;
     }
-
+    let (signal, out) = (
+        &signal[inner.start - radius..inner.end + radius],
+        &mut out[inner],
+    );
+    // The order of a sum decides its last bit, and each border mode has always had this one.
+    let terms = kernel.iter().copied().enumerate();
     match border {
-        BorderMode::Clamp => convolve_clamp(signal, kernel, radius, out),
-        BorderMode::Constant(c) => convolve_constant(signal, kernel, radius, c, out),
-        BorderMode::Reflect101 => convolve_reflect101(signal, kernel, radius, out),
+        BorderMode::Clamp => inner_sums(signal, terms.map(|(k, v)| (2 * radius - k, v)).rev(), out),
+        _ => inner_sums(signal, terms.map(|(k, v)| (2 * radius - k, v)), out),
     }
 }
 
-fn convolve_clamp(signal: &[f32], kernel: &[f32], radius: usize, out: &mut [f32]) {
-    let n = signal.len();
-
-    if n > 2 * radius {
-        convolve_clamp_fast(signal, kernel, radius, out);
-        return;
-    }
-
-    convolve_clamp_safe(signal, kernel, radius, out);
-}
-
-fn convolve_clamp_fast(signal: &[f32], kernel: &[f32], radius: usize, out: &mut [f32]) {
-    let n = signal.len();
-    let klen = kernel.len();
-
-    // Left border.
-    for (i, out_i) in out.iter_mut().take(radius.min(n)).enumerate() {
-        let mut acc = 0.0f32;
-        for (k, &kv) in kernel.iter().enumerate() {
-            let idx = resolve_index(
-                i as isize + radius as isize - k as isize,
-                n,
-                &BorderMode::<f32>::Clamp,
-            )
-            .expect("clamp resolves non-empty signal");
-            acc += signal[idx] * kv;
-        }
-        *out_i = acc;
-    }
-
-    // Interior without border checks.
-    let interior_start = radius;
-    let interior_end = n.saturating_sub(radius);
-    if interior_start < interior_end {
-        let s_ptr = signal.as_ptr();
-        let k_ptr = kernel.as_ptr();
-
-        // SAFETY:
-        // - `i` in `[radius, n-radius)` guarantees full kernel footprint in bounds.
-        // - `base = i-radius`, `base + (klen-1) = i+radius <= n-1`.
-        // - Pointers derive from valid slices and are only offset within bounds.
-        unsafe {
-            for (i, out_i) in out
-                .iter_mut()
-                .enumerate()
-                .take(interior_end)
-                .skip(interior_start)
-            {
-                let base = i - radius;
-                let mut acc = 0.0f32;
-                for k in 0..klen {
-                    acc += *s_ptr.add(base + k) * *k_ptr.add(klen - 1 - k);
-                }
-                *out_i = acc;
+/// `out[i]` as the sum of `signal[i + offset] * weight` over `terms`, in their order.
+fn inner_sums(signal: &[f32], terms: impl Iterator<Item = (usize, f32)> + Clone, out: &mut [f32]) {
+    /// Sums that are computed together, so that they vectorise.
+    const LANES: usize = 16;
+    let (blocks, rest) = out.as_chunks_mut::<LANES>();
+    let done = blocks.len() * LANES;
+    for (b, block) in blocks.iter_mut().enumerate() {
+        let mut sums = [0.0f32; LANES];
+        for (offset, weight) in terms.clone() {
+            let values = signal[b * LANES + offset..]
+                .first_chunk::<LANES>()
+                .expect("the kernel lies inside the signal");
+            for (sum, v) in sums.iter_mut().zip(values) {
+                *sum += v * weight;
             }
         }
+        *block = sums;
     }
-
-    // Right border.
-    for (i, out_i) in out
-        .iter_mut()
-        .enumerate()
-        .skip(interior_end)
-        .take(n - interior_end)
-    {
-        let mut acc = 0.0f32;
-        for (k, &kv) in kernel.iter().enumerate() {
-            let idx = resolve_index(
-                i as isize + radius as isize - k as isize,
-                n,
-                &BorderMode::<f32>::Clamp,
-            )
-            .expect("clamp resolves non-empty signal");
-            acc += signal[idx] * kv;
-        }
-        *out_i = acc;
-    }
-}
-
-fn convolve_clamp_safe(signal: &[f32], kernel: &[f32], radius: usize, out: &mut [f32]) {
-    let n = signal.len();
-    for (i, out_i) in out.iter_mut().enumerate() {
-        let mut acc = 0.0f32;
-        for (k, &kv) in kernel.iter().enumerate() {
-            let idx = resolve_index(
-                i as isize + radius as isize - k as isize,
-                n,
-                &BorderMode::<f32>::Clamp,
-            )
-            .expect("clamp resolves non-empty signal");
-            acc += signal[idx] * kv;
-        }
-        *out_i = acc;
-    }
-}
-
-fn convolve_constant(signal: &[f32], kernel: &[f32], radius: usize, c: f32, out: &mut [f32]) {
-    let n = signal.len() as isize;
-    for (i, out_i) in out.iter_mut().enumerate() {
-        let mut acc = 0.0f32;
-        for (k, &kv) in kernel.iter().enumerate() {
-            let idx = i as isize + radius as isize - k as isize;
-            let v = if idx < 0 || idx >= n {
-                c
-            } else {
-                signal[idx as usize]
-            };
-            acc += v * kv;
-        }
-        *out_i = acc;
-    }
-}
-
-fn convolve_reflect101(signal: &[f32], kernel: &[f32], radius: usize, out: &mut [f32]) {
-    let n = signal.len();
-    for (i, out_i) in out.iter_mut().enumerate() {
-        let mut acc = 0.0f32;
-        for (k, &kv) in kernel.iter().enumerate() {
-            let idx = resolve_index(
-                i as isize + radius as isize - k as isize,
-                n,
-                &BorderMode::<f32>::Reflect101,
-            )
-            .expect("reflect101 index must map for non-empty signal");
-            acc += signal[idx] * kv;
-        }
-        *out_i = acc;
+    for (i, o) in (done..).zip(rest) {
+        let add = |acc, (offset, weight): (usize, f32)| acc + signal[i + offset] * weight;
+        *o = terms.clone().fold(0.0, add);
     }
 }
 
@@ -175,14 +107,26 @@ pub(crate) fn convolve_f64(
     border: BorderMode<f32>,
     out: &mut Vec<f64>,
 ) {
+    out.clear();
+    out.resize(signal.len(), 0.0);
+    convolve_f64_at(signal, kernel, radius, border, out, 0..signal.len());
+}
+
+/// [`convolve_f64`] for the samples `range` of `out` only, as [`convolve_f32_at`].
+pub(super) fn convolve_f64_at(
+    signal: &[f32],
+    kernel: &[f64],
+    radius: usize,
+    border: BorderMode<f32>,
+    out: &mut [f64],
+    range: Range<usize>,
+) {
     debug_assert_eq!(
         kernel.len(),
         2 * radius + 1,
         "kernel len must be 2*radius+1"
     );
     let n = signal.len();
-    out.clear();
-    out.resize(n, 0.0);
     let at = |idx: isize| -> f64 {
         match (resolve_index(idx, n, &border), border) {
             (Some(j), _) => f64::from(signal[j]),
@@ -190,8 +134,8 @@ pub(crate) fn convolve_f64(
             (None, _) => 0.0,
         }
     };
-    for (i, out_i) in out.iter_mut().enumerate() {
-        *out_i = if i >= radius && i + radius < n {
+    for i in range {
+        out[i] = if i >= radius && i + radius < n {
             // The whole footprint is inside: no border lookups.
             signal[i - radius..=i + radius]
                 .iter()

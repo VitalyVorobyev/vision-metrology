@@ -1,9 +1,10 @@
 use std::num::NonZeroUsize;
+use std::ops::Range;
 
 use crate::geom::parabolic_peak_offset;
 use crate::raster::{BorderMode, Error, Pixel};
 
-use super::conv1d::{convolve_f32, convolve_f64};
+use super::conv1d::{convolve_f32, convolve_f32_at, convolve_f64, convolve_f64_at};
 use super::kernels1d::DoGKernel1D;
 
 /// Subpixel refinement method applied to raw derivative peak positions.
@@ -198,6 +199,8 @@ pub struct Edge1DDetector {
     /// `SmoothThenCentral`'s smoothed signal before it is rounded to `smooth`.
     smooth64: Vec<f64>,
     resp: Vec<f32>,
+    /// The smallest and the largest value of each [`BLOCK`] of a signal.
+    blocks: Vec<[f32; 2]>,
     peaks: Vec<EdgePeak>,
 }
 
@@ -267,17 +270,97 @@ impl Edge1DDetector {
         cfg: &Edge1DConfig,
     ) -> &'a [EdgePeak] {
         // `f32` needs no widening, and a laser scan calls this once per row.
+        self.peaks.clear();
         if let Some(direct) = P::as_f32_slice(signal) {
             self.respond(direct, cfg);
-            self.find_local_extrema(direct, cfg);
+            self.find_local_extrema(direct, 0..direct.len(), cfg);
         } else {
             let mut tmp = std::mem::take(&mut self.tmp);
             tmp.clear();
             tmp.extend(signal.iter().map(|v| v.to_f32()));
             self.respond(&tmp, cfg);
-            self.find_local_extrema(&tmp, cfg);
+            self.find_local_extrema(&tmp, 0..tmp.len(), cfg);
             self.tmp = tmp;
         }
+        &self.peaks
+    }
+
+    /// The peaks of [`detect_validated`](Self::detect_validated), bit for bit, without the response
+    /// where there can be none, which is much faster on a signal that is even in most places.
+    /// [`response`](Self::response) is undefined after it.
+    #[doc(hidden)]
+    pub fn peaks_validated<'a, P: Pixel>(
+        &'a mut self,
+        signal: &[P],
+        cfg: &Edge1DConfig,
+    ) -> &'a [EdgePeak] {
+        let n = signal.len();
+        self.prepare(cfg);
+        let (reach, swing) = self.reach_and_swing(cfg);
+        // A centroid reads the whole lobe about a peak, however wide.
+        if matches!(cfg.refine, SubpixRefine::Centroid { .. }) || n <= 2 * reach + 2 {
+            return self.detect_validated(signal, cfg);
+        }
+        self.peaks.clear();
+        self.resp.resize(n, 0.0);
+        if cfg.derivative != Derivative1D::DerivativeOfGaussian {
+            self.smooth64.resize(n, 0.0);
+        }
+        let (mut tmp, mut blocks) = (
+            std::mem::take(&mut self.tmp),
+            std::mem::take(&mut self.blocks),
+        );
+        blocks.clear();
+        blocks.extend(
+            signal
+                .chunks(BLOCK)
+                .map(|block| extremes(block).map(P::to_f32)),
+        );
+
+        // The kernel's weights add up to 0, so the response is at most its swing times the difference
+        // between the largest and the smallest value under it, and what rounding adds: less than
+        // half an `EPSILON` for each product and each sum.
+        let steps = (4 * reach + 8) as f32 * f32::EPSILON;
+        let threshold = cfg.pos_thresh.min(cfg.neg_thresh);
+        let around = reach.div_ceil(BLOCK);
+        let even = |b: usize| {
+            let under = &blocks[b.saturating_sub(around)..blocks.len().min(b + around + 1)];
+            let mut span = under.iter().fold(under[0], |a, b| both(a, *b));
+            if let BorderMode::Constant(c) = cfg.border
+                && (b * BLOCK < reach || (b + 1) * BLOCK + reach > n)
+            {
+                span = both(span, [c, c]);
+            }
+            let [lo, hi] = span;
+            // False when a value is not a number.
+            swing * (1.0 + steps) * ((hi - lo) + steps * lo.abs().max(hi.abs())) <= threshold
+        };
+
+        let direct = P::as_f32_slice(signal);
+        if direct.is_none() {
+            tmp.resize(n, 0.0);
+        }
+        let (mut next, mut widened) = (0, 0);
+        while let Some(first) = (next..blocks.len()).find(|&b| !even(b)) {
+            next = (first + 1..blocks.len())
+                .find(|&b| even(b))
+                .unwrap_or(blocks.len());
+            let found = first * BLOCK..n.min(next * BLOCK);
+            // A peak is above its neighbours, so they count too.
+            let needed = found.start.saturating_sub(1)..n.min(found.end + 1);
+            if direct.is_none() {
+                let new =
+                    widened.max(needed.start.saturating_sub(reach))..n.min(needed.end + reach);
+                widened = new.end;
+                for (t, v) in tmp[new.clone()].iter_mut().zip(&signal[new]) {
+                    *t = v.to_f32();
+                }
+            }
+            let values = direct.unwrap_or(&tmp);
+            self.respond_at(values, needed, cfg);
+            self.find_local_extrema(values, found, cfg);
+        }
+        (self.tmp, self.blocks) = (tmp, blocks);
         &self.peaks
     }
 
@@ -366,27 +449,39 @@ impl Edge1DDetector {
         self.g64_key = Some(key);
     }
 
+    /// Build the kernel that `cfg` needs.
+    fn prepare(&mut self, cfg: &Edge1DConfig) {
+        match cfg.derivative {
+            Derivative1D::DerivativeOfGaussian => self.ensure_kernel(cfg.sigma),
+            Derivative1D::SmoothThenCentral { radius } => {
+                self.ensure_gaussian64(cfg.sigma, radius.get());
+            }
+        }
+    }
+
     /// Fill `resp` with the derivative of `signal` under `cfg`.
     fn respond(&mut self, signal: &[f32], cfg: &Edge1DConfig) {
+        self.prepare(cfg);
         self.resp.clear();
         self.resp.resize(signal.len(), 0.0);
-        if signal.is_empty() {
-            return;
+        if cfg.derivative != Derivative1D::DerivativeOfGaussian {
+            self.smooth64.resize(signal.len(), 0.0);
         }
+        self.respond_at(signal, 0..signal.len(), cfg);
+    }
+
+    /// Fill the samples `range` of `resp`, which is as long as `signal`.
+    fn respond_at(&mut self, signal: &[f32], range: Range<usize>, cfg: &Edge1DConfig) {
         match cfg.derivative {
             Derivative1D::DerivativeOfGaussian => {
-                self.ensure_kernel(cfg.sigma);
-                convolve_f32(
-                    signal,
-                    self.kernel.dg(),
-                    self.kernel.radius(),
-                    cfg.border,
-                    &mut self.resp,
-                );
+                let (dg, radius) = (self.kernel.dg(), self.kernel.radius());
+                convolve_f32_at(signal, dg, radius, cfg.border, &mut self.resp, range);
             }
-            Derivative1D::SmoothThenCentral { .. } => {
-                self.smooth_into(signal, cfg);
-                central_difference_f64(&self.smooth64, &mut self.resp);
+            Derivative1D::SmoothThenCentral { radius } => {
+                let smooth = &mut self.smooth64;
+                let about = range.start.saturating_sub(1)..signal.len().min(range.end + 1);
+                convolve_f64_at(signal, &self.g64, radius.get(), cfg.border, smooth, about);
+                central_difference_f64(smooth, &mut self.resp, range);
             }
         }
     }
@@ -405,53 +500,85 @@ impl Edge1DDetector {
         }
     }
 
-    /// Fill `peaks` with the local extrema of `resp`, the response to `signal`.
-    fn find_local_extrema(&mut self, signal: &[f32], cfg: &Edge1DConfig) {
-        self.peaks.clear();
-
-        if self.resp.len() < 3 {
-            return;
-        }
-        for i in 1..(self.resp.len() - 1) {
-            let a = self.resp[i - 1];
-            let b = self.resp[i];
-            let c = self.resp[i + 1];
-
-            if b >= a && b > c && b > cfg.pos_thresh && b.is_finite() {
-                let x = refine_x(&self.resp, i, 1.0, cfg.refine);
-                self.peaks
-                    .push(EdgePeak::new(x, i, b, EdgePolarity::Rising));
-            }
-
-            if b <= a && b < c && -b > cfg.neg_thresh && b.is_finite() {
-                let x = refine_x(&self.resp, i, -1.0, cfg.refine);
-                self.peaks
-                    .push(EdgePeak::new(x, i, b, EdgePolarity::Falling));
-            }
-        }
-        self.drop_rounding(signal, cfg);
-    }
-
-    /// Drop the peaks that rounding explains: those no stronger than the response to a step
+    /// Add the local extrema of `resp`, the response to `signal`, in `range` to `peaks`.
+    ///
+    /// Peaks that rounding explains do not count: those no stronger than the response to a step
     /// of [`ROUNDING_STEP`] of the values under the kernel.
-    fn drop_rounding(&mut self, signal: &[f32], cfg: &Edge1DConfig) {
+    fn find_local_extrema(&mut self, signal: &[f32], range: Range<usize>, cfg: &Edge1DConfig) {
+        let n = signal.len();
         let (reach, swing) = self.reach_and_swing(cfg);
         let outside = match cfg.border {
             BorderMode::Constant(c) => c.abs(),
             _ => 0.0,
         };
-        let floor = |values: &[f32]| ROUNDING_STEP * swing * largest(values).max(outside);
+        let floor = |from: usize, to: usize| {
+            let under = &signal[from.saturating_sub(reach)..n.min(to.saturating_add(reach))];
+            ROUNDING_STEP * swing * largest(under).max(outside)
+        };
         // The largest value of all settles nearly every peak. Where one huge sample raises
         // it, the values under the kernel decide.
-        let clear = floor(signal);
-        self.peaks.retain(|p| {
-            let under = || {
-                let end = signal.len().min(p.idx.saturating_add(reach + 1));
-                &signal[p.idx.saturating_sub(reach)..end]
+        let clear = floor(range.start, range.end);
+
+        let (resp, peaks) = (&self.resp, &mut self.peaks);
+        let (pos, neg) = (cfg.pos_thresh, cfg.neg_thresh);
+        let rising = |a: f32, b: f32, c: f32| (b >= a) & (b > c) & (b > pos) & (b < f32::INFINITY);
+        let falling =
+            |a: f32, b: f32, c: f32| (b <= a) & (b < c) & (-b > neg) & (b > -f32::INFINITY);
+        let mut add = |i: usize| {
+            let b = resp[i];
+            let (sign, polarity) = if rising(resp[i - 1], b, resp[i + 1]) {
+                (1.0, EdgePolarity::Rising)
+            } else if falling(resp[i - 1], b, resp[i + 1]) {
+                (-1.0, EdgePolarity::Falling)
+            } else {
+                return;
             };
-            p.strength > clear || p.strength > floor(under())
-        });
+            if b.abs() > clear || b.abs() > floor(i, i + 1) {
+                peaks.push(EdgePeak::new(
+                    refine_x(resp, i, sign, cfg.refine),
+                    i,
+                    b,
+                    polarity,
+                ));
+            }
+        };
+
+        let mut i = range.start.max(1);
+        let end = range.end.min(n.saturating_sub(1));
+        while i + BLOCK <= end {
+            let at = |i: usize| {
+                resp[i..]
+                    .first_chunk::<BLOCK>()
+                    .expect("a sample follows the range")
+            };
+            let (a, b, c) = (at(i - 1), at(i), at(i + 1));
+            let is_peak: [u8; BLOCK] = std::array::from_fn(|k| {
+                u8::from(rising(a[k], b[k], c[k]) | falling(a[k], b[k], c[k]))
+            });
+            let mut left = u128::from_le_bytes(is_peak);
+            while left != 0 {
+                add(i + left.trailing_zeros() as usize / 8);
+                left &= left - 1;
+            }
+            i += BLOCK;
+        }
+        (i..end).for_each(add);
     }
+}
+
+/// Samples that are looked at together.
+const BLOCK: usize = 16;
+
+/// The smallest and the largest of `values`, or NaN when one is.
+fn extremes<P: Pixel>(values: &[P]) -> [P; 2] {
+    values
+        .iter()
+        .fold([values[0]; 2], |span, &v| both(span, [v, v]))
+}
+
+/// The smallest and the largest value of two spans, or NaN when one is.
+fn both<P: Pixel>([lo, hi]: [P; 2], other: [P; 2]) -> [P; 2] {
+    [lo.smaller(other[0]), hi.larger(other[1])]
 }
 
 /// The largest magnitude in `values`, not counting a NaN; 0 when there is none.
@@ -470,19 +597,16 @@ fn largest(values: &[f32]) -> f32 {
 }
 
 /// `out[i] = ½(s[i+1] − s[i−1])` inside, `s[1] − s[0]` and `s[n−1] − s[n−2]` at the
-/// ends (zero for a single sample), differenced in `f64` and rounded to `f32`.
-fn central_difference_f64(s: &[f64], out: &mut [f32]) {
-    let n = s.len();
-    match n {
-        0 => {}
-        1 => out[0] = 0.0,
-        _ => {
-            out[0] = (s[1] - s[0]) as f32;
-            out[n - 1] = (s[n - 1] - s[n - 2]) as f32;
-            for i in 1..n - 1 {
-                out[i] = (0.5 * (s[i + 1] - s[i - 1])) as f32;
-            }
-        }
+/// ends (zero for a single sample), differenced in `f64` and rounded to `f32`, for `i` in `range`.
+fn central_difference_f64(s: &[f64], out: &mut [f32], range: Range<usize>) {
+    let last = s.len().saturating_sub(1);
+    for i in range {
+        let d = s[last.min(i + 1)] - s[i.saturating_sub(1)];
+        out[i] = match i {
+            _ if last == 0 => 0.0,
+            _ if i == 0 || i == last => d as f32,
+            _ => (0.5 * d) as f32,
+        };
     }
 }
 
@@ -538,7 +662,7 @@ fn refine_x(resp: &[f32], idx: usize, sign: f32, method: SubpixRefine) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use crate::raster::BorderMode;
+    use crate::raster::{BorderMode, Pixel};
 
     use std::num::NonZeroUsize;
 
@@ -721,7 +845,7 @@ mod tests {
     fn central_difference_matches_np_gradient_on_a_ramp() {
         let s: Vec<f64> = (0..6).map(|i| 2.0 * f64::from(i) + 1.0).collect();
         let mut out = vec![0.0f32; 6];
-        central_difference_f64(&s, &mut out);
+        central_difference_f64(&s, &mut out, 0..s.len());
         assert_eq!(
             out,
             vec![2.0; 6],
@@ -730,11 +854,11 @@ mod tests {
 
         let s = [0.0f64, 1.0, 4.0, 9.0];
         let mut out = vec![0.0f32; 4];
-        central_difference_f64(&s, &mut out);
+        central_difference_f64(&s, &mut out, 0..s.len());
         assert_eq!(out, vec![1.0, 2.0, 4.0, 5.0], "np.gradient([0,1,4,9])");
 
         let mut one = vec![7.0f32];
-        central_difference_f64(&[3.0], &mut one);
+        central_difference_f64(&[3.0], &mut one, 0..1);
         assert_eq!(one, vec![0.0]);
     }
 
@@ -856,7 +980,7 @@ mod tests {
             .map(|&v| f64::from(v))
             .collect();
         let mut diff = vec![0.0f32; sig.len()];
-        central_difference_f64(&smooth, &mut diff);
+        central_difference_f64(&smooth, &mut diff, 0..smooth.len());
         let _ = det.detect_ref(&sig, &central).expect("a valid config");
         let response = det.response().to_vec();
         // The detector differences the unrounded smoothing: within an `f32` ulp of it.
@@ -1076,5 +1200,93 @@ mod tests {
                 "{cfg:?}"
             );
         }
+    }
+
+    /// Skipping the blocks without an edge loses no peak and moves none, whatever the pixel type, the
+    /// border, the derivative and the refinement: against the search that computes the whole response.
+    #[test]
+    fn the_quick_search_finds_the_same_peaks() {
+        // Each signal also with thresholds just below its peaks, where a peak is lost first.
+        fn check<P: Pixel>(
+            signal: &[f32],
+            cfg: &Edge1DConfig,
+            quick: &mut Edge1DDetector,
+        ) -> usize {
+            let signal: Vec<P> = signal.iter().map(|&v| P::from_f32_sat(v)).collect();
+            let mut whole = Edge1DDetector::new();
+            let peaks = whole.detect(&signal, cfg).unwrap();
+            let just_below = peaks.iter().take(8).map(|p| p.strength.next_down());
+            for threshold in just_below.chain([cfg.pos_thresh]) {
+                let cfg = Edge1DConfig {
+                    pos_thresh: threshold,
+                    neg_thresh: threshold,
+                    ..cfg.clone()
+                };
+                let want = whole.detect_ref(&signal, &cfg).unwrap();
+                let found = quick.peaks_validated(&signal, &cfg);
+                assert_eq!(peak_bits(found), peak_bits(want), "{cfg:?} {signal:?}");
+            }
+            peaks.len()
+        }
+        let mut state = 5u64;
+        let mut random = move |below: usize| {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (state >> 33) as usize % below
+        };
+        let (mut quick, mut found) = (Edge1DDetector::new(), 0);
+        for case in 0..6000 {
+            let n = [1, 3, 17, 40, 64, 97, 200, 333][random(8)];
+            // Even stretches at any level, steps between them, noise on some, and a few odd values.
+            let mut level = random(256) as f32;
+            let noise = [0, 0, 2, 9][random(4)];
+            let mut signal: Vec<f32> = (0..n)
+                .map(|_| {
+                    if random(40) == 0 {
+                        level = random(256) as f32;
+                    }
+                    level
+                        + if random(60) < 30 {
+                            random(noise + 1) as f32
+                        } else {
+                            0.0
+                        }
+                })
+                .collect();
+            let threshold = [0.0, 0.0, 0.3, 4.0, 40.0][random(5)];
+            let cfg = Edge1DConfig {
+                sigma: [0.5, 1.2, 1.2, 3.0, 9.0][random(5)],
+                derivative: match random(3) {
+                    0 => Derivative1D::SmoothThenCentral {
+                        radius: NonZeroUsize::new([1, 4, 9, 15, 20][random(5)]).unwrap(),
+                    },
+                    _ => Derivative1D::DerivativeOfGaussian,
+                },
+                border: [
+                    BorderMode::Clamp,
+                    BorderMode::Reflect101,
+                    BorderMode::Constant(random(300) as f32),
+                ][random(3)],
+                pos_thresh: threshold,
+                neg_thresh: threshold,
+                refine: [
+                    SubpixRefine::None,
+                    SubpixRefine::Parabolic3,
+                    SubpixRefine::Gaussian3,
+                    SubpixRefine::Centroid { radius: 6 },
+                ][random(4)],
+            };
+            found += check::<u8>(&signal, &cfg, &mut quick);
+            found += check::<u16>(&signal, &cfg, &mut quick);
+            // Values far from 0, whose rounding is larger than some thresholds, and odd ones.
+            let far = [0.0, 1e4, 3e6][random(3)];
+            signal.iter_mut().for_each(|v| *v = *v / 7.0 + far);
+            if case % 4 == 0 {
+                signal[random(n)] = [f32::NAN, f32::INFINITY, 1e30][random(3)];
+            }
+            found += check::<f32>(&signal, &cfg, &mut quick);
+        }
+        assert!(found > 100_000, "{found}");
     }
 }
