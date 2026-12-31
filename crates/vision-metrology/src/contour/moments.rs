@@ -53,6 +53,23 @@ impl Moments {
         self.zz += times * z * z;
     }
 
+    /// The sums of a stretch without the first part of it, about the same origin.
+    pub(super) fn without(&self, part: &Self) -> Self {
+        let (s, o) = (self, part);
+        Self {
+            n: s.n - o.n,
+            x: s.x - o.x,
+            y: s.y - o.y,
+            z: s.z - o.z,
+            xx: s.xx - o.xx,
+            xy: s.xy - o.xy,
+            yy: s.yy - o.yy,
+            xz: s.xz - o.xz,
+            yz: s.yz - o.yz,
+            zz: s.zz - o.zz,
+        }
+    }
+
     /// The sums of both stretches, about the origin of `self`. The origin of `other` lies at `d`
     /// from it.
     pub(super) fn with(&self, other: &Self, [dx, dy]: [f64; 2]) -> Self {

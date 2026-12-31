@@ -3,6 +3,7 @@
 
 use super::breaks::{Kind, Path};
 use super::moments::Moments;
+use super::together::arrange;
 
 /// Points that a break is moved on without a gain before the search for a better place ends.
 const PATIENCE: usize = 6;
@@ -35,9 +36,9 @@ pub(super) fn settle(path: &mut Path<'_>, cuts: &mut Vec<usize>) {
         }
     });
     *cuts = path.fewest(cuts);
+    arrange(path, cuts);
     adjust(path, cuts, |breaks| {
         breaks.normalise();
-        breaks.slide();
         breaks.resolve_short_arcs();
         breaks.fill();
     });

@@ -271,12 +271,13 @@ pub fn segment_contour_edge(
 ///   points. Across a gap where no such place is within the limits of both, each piece keeps its own
 ///   end. A smooth join is found but not enforced.
 /// - **A closed contour has no first point:** beginning elsewhere on it gives the same pieces.
-///   Its place and its unit do not matter either, when the limits change with it. In noise, reversing
-///   the points can move a break between a line and an arc that it touches.
+///   Its place and its unit do not matter either, when the limits change with it. Reversing, turning
+///   or mirroring the points gives the same pieces too, but for rare cases in strong noise.
 /// - **A corner is an arc when its rounding shows,** from about 0.75 px off the sharp corner on. One
 ///   that is less rounded comes back as two lines that meet.
 /// - **What fits one piece is one piece:** a gentle arc and its tangent, or two sides at a few
-///   degrees. Lower the limits to tell them apart.
+///   degrees. Lower the limits to tell them apart. At 1 px, a square with sides under 12 px or a
+///   hexagon with sides under 20 px can come back as arcs or as one circle.
 /// - **A break that the points do not show is not found.** The search looks where two shapes describe
 ///   the points beside a place better than one does.
 ///

@@ -31,6 +31,8 @@ mod primitive;
 #[cfg(feature = "fit")]
 mod settle;
 mod smooth;
+#[cfg(feature = "fit")]
+mod together;
 
 pub use build::{ContourBuildConfig, build_graph_from_detector_output, build_graph_from_edgels};
 pub use chain::{ChainConfig, ChainEdge, ContourChain};

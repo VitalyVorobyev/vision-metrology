@@ -444,22 +444,44 @@ fn no_end_leaves_its_piece_across_a_gap() {
     assert!((10..36).contains(&together), "{together}");
 }
 
-/// The first point does not matter where noise leaves the place of a break open.
+/// Neither the first point nor the direction, a quarter turn or a mirror matters where noise of
+/// σ 0.1 px leaves the place of a break open.
 #[test]
-fn a_noisy_outline_is_the_same_from_any_point() {
+fn a_noisy_outline_is_the_same_from_any_point_and_side() {
+    const OUTLINES: usize = 200;
     let cfg = ContourSegmentConfig::default();
+    let cut = |p: &[Point2f]| segment_polyline(p, true, &cfg).unwrap();
+    let quarter = |p: Point2f| Point2f::new(700.0 - p.y, p.x);
+    let back = |p: Point2f| Point2f::new(p.y, 700.0 - p.x);
+    let mirror = |p: Point2f| Point2f::new(p.y, p.x);
     let mut noise = Noise(9);
-    for k in 0..40 {
-        let round = (5.0 + 1.4 * k as f32, FRAC_PI_2, 0.0);
+    let mut other = [0; 3];
+    for k in 0..OUTLINES {
+        let round = (5.0 + 0.28 * k as f32, FRAC_PI_2, 0.0);
         let parts = [(80.0, 0.0, 0.0), round, (50.0, 0.0, 0.0), round].repeat(2);
         let pts = path(&parts, 0.17, &mut noise);
-        let cut = |p: &[Point2f]| segment_polyline(p, true, &cfg).unwrap();
         let base = cut(&pts);
-        for first in (1..pts.len()).step_by(9) {
-            let mut other = pts.clone();
-            other.rotate_left(first);
-            let d = apart(&base, &cut(&other), |p| p);
+        for first in (1..pts.len()).step_by(9).filter(|_| k % 5 == 0) {
+            let mut later = pts.clone();
+            later.rotate_left(first);
+            let d = apart(&base, &cut(&later), |p| p);
             assert!(d.is_some_and(|d| d < 0.05), "{k}, from {first}: {d:?}");
         }
+        let reversed: Vec<_> = pts.iter().rev().copied().collect();
+        let turned: Vec<_> = pts.iter().map(|&p| quarter(p)).collect();
+        let mirrored: Vec<_> = pts.iter().map(|&p| mirror(p)).collect();
+        let distances = [
+            apart(&base, &cut(&reversed), |p| p),
+            apart(&base, &cut(&turned), back),
+            apart(&base, &cut(&mirrored), mirror),
+        ];
+        for (other, d) in other.iter_mut().zip(distances) {
+            *other += usize::from(d.is_none_or(|d| d > 0.05));
+        }
     }
+    let most = OUTLINES / 100;
+    assert!(
+        other.iter().all(|&n| n <= most),
+        "reversed, turned, mirrored: {other:?}"
+    );
 }
