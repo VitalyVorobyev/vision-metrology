@@ -614,14 +614,12 @@ mod tests {
             let MetrologyFit::Circle(fit) = &got.fit else {
                 panic!("a circle")
             };
-            println!(
-                "{degrees}: {} of {}, {}",
-                got.n_used(),
-                got.n_placed,
-                2.0 * fit.model.radius
-            );
             assert_eq!(got.n_placed, 32);
-            assert_eq!((got.status(), fit.status), (want, want), "{degrees}");
+            assert_eq!(
+                (got.status(), fit.status),
+                (want, want),
+                "{degrees}: {got:?}"
+            );
         }
         for bad in [f32::NAN, -0.1, 1.1] {
             let got = MetrologyModel::new().add(object(bad));

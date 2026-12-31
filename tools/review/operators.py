@@ -281,8 +281,9 @@ RIBBON_NAMES = ("Ribbon", "Bead")
 def ribbon(img, s, inputs):
     name = next((n for n in RIBBON_NAMES if hasattr(vm, f"{n}Tracker")), RIBBON_NAMES[0])
     kind = {k: getattr(vm, name + k) for k in ("Tracker", "Config", "Caliper", "Coupling")}
-    # A plain number up to release 0.5.0.
-    threshold = getattr(vm.Contrast, "gray_levels", float)(s["threshold"])
+    threshold = s["threshold"]
+    if threshold is not None:  # a plain number up to release 0.5.0
+        threshold = getattr(vm.Contrast, "gray_levels", float)(threshold)
     config = kind["Config"](
         polarity=s["polarity"], min_width=s["min_width"], max_width=s["max_width"],
         spacing=s["spacing"], clearance=s["clearance"],
