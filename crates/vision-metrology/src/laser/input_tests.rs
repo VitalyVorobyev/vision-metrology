@@ -318,6 +318,24 @@ fn a_brighter_reflection_far_away_is_ignored() {
     }
 }
 
+/// Nor on a long scan, where the noise of so many lines adds up to more than the lead of the stripe.
+#[test]
+fn a_brighter_reflection_that_comes_later_is_ignored_on_a_long_scan() {
+    for from in [10, 50] {
+        let mut noise = Noise(from as u64);
+        let img: Image<u8> = Image::from_fn(W, 5000, |x, y| {
+            let later = if y < from { 0.0 } else { 25.0 };
+            let v = 20.0 + stripe(x, 60.0, 10.0) + stripe(x, 140.0, later) + noise.normal();
+            v.round() as u8
+        });
+        let line = LaserExtractor::new()
+            .extract_line(&img, 0..5000, &LaserExtractConfig::default(), None)
+            .expect("a valid config");
+        let wrong = line.points().iter().filter(|p| p.x > 100.0).count();
+        assert!(wrong == 0, "from line {from}: {wrong} wrong");
+    }
+}
+
 /// Nor does one of the whole length that is fainter than the stripe, when the stripe is dark on a few
 /// lines, one by one or together, or has a step.
 #[test]
@@ -326,6 +344,7 @@ fn a_fainter_reflection_of_the_whole_stripe_is_ignored() {
         for (dark, apart, step) in [
             (1, 1, 0.0),
             (3, 30, 0.0),
+            (6, 1, 0.0),
             (8, 1, 0.0),
             (0, 1, 20.0),
             (0, 1, 1.5),

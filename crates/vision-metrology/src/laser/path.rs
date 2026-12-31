@@ -58,6 +58,9 @@ const MAX_SLOPE: f32 = 32.0;
 /// much brighter than the stripe. Light that comes back after a dark stretch is not new.
 const FAINT_COST: f32 = 0.25;
 const FAINT: f32 = 0.3;
+/// What a line earns less when light on it was there before, for half of what a piece needs or longer. Else on a
+/// long scan the noise of the pairs would decide.
+const LATER_COST: f32 = 0.05;
 /// Pairs on a common course are the same light when the fainter has this share of the strength of the
 /// other.
 const SAME_LIGHT: f32 = 0.3;
@@ -319,34 +322,39 @@ impl Path {
                         node.course.strength > course.strength
                     }
                 });
-                if !node.goes_on && is_piece && counts_more {
+                if !node.goes_on && is_piece && counts_more && !self.is_still_there(node) {
                     self.ended = Some((node.seen, node.line, node.course));
                 }
             }
         }
-        if let Some((seen, last, course)) = self.ended {
-            for (node, pair) in self.nodes[first..].iter_mut().zip(candidates) {
-                if node.seen > last && course.is_same_light(pair) {
-                    node.seen = seen;
-                }
-            }
-        }
-        // Light that ends where the course begins again has moved there.
+        // Light that ends where the course begins again has moved there, unless that was lit before.
         for (node, &(_, before)) in (first..).zip(&self.again) {
-            if before != NONE && !self.nodes[before as usize].goes_on {
-                self.nodes[node].seen = self.nodes[node].seen.min(self.nodes[before as usize].seen);
+            if before != NONE {
+                let before = self.nodes[before as usize];
+                if !before.goes_on
+                    && self.nodes[node].seen > before.line
+                    && !self.is_still_there(&before)
+                {
+                    self.nodes[node].seen = before.seen;
+                }
             }
         }
         let mut best = (idle, idle_end);
         for (i, pair) in candidates.iter().enumerate() {
             let node = first + i;
-            let seen = self.nodes[node].seen;
+            let seen = self.first_seen(&self.nodes[node]);
             let strongest = self.nodes[first..first + candidates.len()]
                 .iter()
-                .filter(|n| n.seen <= seen)
+                .filter(|n| self.first_seen(n) <= seen)
                 .fold(0.0f32, |m, n| m.max(n.pair.strength));
             let faint = ((1.0 - pair.strength / strongest) / FAINT).min(1.0);
-            let earned = f64::from(earned(pair, candidates, edges) - self.faint_cost * faint);
+            let came_later = self.nodes[first..first + candidates.len()].iter().any(|n| {
+                let apart = n.pair.center - pair.center;
+                f64::from(self.first_seen(n)) + 0.5 * self.enter <= f64::from(seen)
+                    && 2.0 * apart.abs() > n.pair.width() + pair.width()
+            });
+            let less = self.faint_cost * faint + if came_later { LATER_COST } else { 0.0 };
+            let earned = f64::from(earned(pair, candidates, edges) - less);
             let before = self.nodes[node].before;
             if before != NONE {
                 let prev = &self.nodes[before as usize];
@@ -382,6 +390,35 @@ impl Path {
         }
         self.best.push(best);
         self.lines.push(self.nodes.len() as u32);
+    }
+
+    /// The line on which the light of `node` was first seen, before a dark stretch if it may have come
+    /// back. It is not kept in the node: noise would hand it on.
+    fn first_seen(&self, node: &Node) -> u32 {
+        match self.ended {
+            Some((seen, last, course)) if node.seen > last && course.is_same_light(&node.pair) => {
+                seen
+            }
+            _ => node.seen,
+        }
+    }
+
+    /// Whether a line within reach has the light of `node` near it or where its course goes, or light as old
+    /// and as strong anywhere. Then `node` is a stray pair beside light that goes on.
+    fn is_still_there(&self, node: &Node) -> bool {
+        let next = node.line as usize + 1;
+        let end = self.lines.get(next + self.max_gap + 1);
+        let end = end.map_or(self.nodes.len(), |&end| end as usize);
+        self.nodes[self.lines[next] as usize..end]
+            .iter()
+            .any(|later| {
+                let (expected, _) = node.course.ahead((later.line - node.line) as f32);
+                let near = node.pair.width() + REACH * tolerance(node.pair.width());
+                let at = later.pair.center;
+                let is_near = (at - expected).abs().min((at - node.pair.center).abs()) <= near;
+                is_near && node.course.is_same_light(&later.pair)
+                    || later.seen <= node.seen && later.course.strength >= node.course.strength
+            })
     }
 
     /// Call `found` with every line that has a stripe, and its pair.
