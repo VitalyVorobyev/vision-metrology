@@ -113,25 +113,29 @@ pub fn nominal_features(station: &Station) -> MetrologyModel {
     ];
     let mut model = MetrologyModel::new();
     for (a, b) in sides {
-        model.add(MetrologyObject {
-            // 13 px or more apart, and 10 px wide: the calipers share no pixels.
-            n_calipers: 12,
-            ..MetrologyObject::new(MetrologyShape::Line {
-                a: station.to_pixel(a),
-                b: station.to_pixel(b),
+        model
+            .add(MetrologyObject {
+                // 13 px or more apart, and 10 px wide: the calipers share no pixels.
+                n_calipers: 12,
+                ..MetrologyObject::new(MetrologyShape::Line {
+                    a: station.to_pixel(a),
+                    b: station.to_pixel(b),
+                })
             })
-        });
+            .expect("an object that can be measured");
     }
     let (hole, r) = (DRAWING.hole, DRAWING.hole_radius);
     let center = station.to_pixel(hole);
-    model.add(MetrologyObject {
-        n_calipers: 16,
-        caliper_half_width: 3.0,
-        ..MetrologyObject::new(MetrologyShape::Circle {
-            center,
-            radius: (station.to_pixel((hole.0 + r, hole.1)) - center).norm(),
-            arc: None,
+    model
+        .add(MetrologyObject {
+            n_calipers: 16,
+            caliper_half_width: 3.0,
+            ..MetrologyObject::new(MetrologyShape::Circle {
+                center,
+                radius: (station.to_pixel((hole.0 + r, hole.1)) - center).norm(),
+                arc: None,
+            })
         })
-    });
+        .expect("an object that can be measured");
     model
 }

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`scale`, `profile`, `metric::rig` and the offsets of a `Curve` are marked experimental:** they may change in any minor release.
+  [What the word means](crates/vision-metrology/README.md#experimental) is in the crate's documentation.
+- The prelude has `diameter`, `gap`, `Measured` and `Tolerance`.
 - **Lab: an allowance for each dimension of a recipe**, for what the edges do not show, such as light,
   focus and calibration. The verdict adds it in quadrature to the standard deviation. Without one, the
   results say that they count the random error only. Recipes of 0.5.0 load with an allowance of 0.
@@ -26,6 +29,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to its principal point, and says which one. `PlaneGrid::covering` finds the grid,
   `Plane3::reference_from_plane` is the pose of a plane's own frame, and `corr::masked_zncc` says how well two views agree.
   Also in Python.
+- **A measured object says how many calipers it rests on.** `MetrologyResult::n_placed` stands beside `n_used()`, and the
+  status is the new `FitStatus::LowCoverage` where a fit used less than `MetrologyObject::min_share` of them, by default half.
+  A bore with two thirds of its rim covered was `Converged` with 13 of 32 calipers and 0.2 px off. The lab shows both numbers and
+  the status. Also in Python.
+- **Python: `MetrologyModel.apply(image, match)`** measures at a match of `ShapeMatcher.find`, with the origin that the match knows.
+  `explain` and `layout` take a match too. A pose in numbers without `origin` is refused when the model was drawn in an image.
 - **Python: every mask may be a `bool` array**, such as `image > 100`, beside `uint8`. This includes the inputs of the
   binary morphology and of `label_components`.
 - **`Measured::with_allowance`** adds in quadrature, before `Tolerance::check`, what the standard deviation does not
@@ -44,6 +53,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Nothing found is never an exception.** In Python, `Caliper.measure` and `measure_pairs` return a sequence with a `reject`,
+  and `RibbonCapper.measure` a `RibbonEnd` with its `cap` or `reject`. `MetrologyModel::add` refuses an object that no image can be
+  measured with, in place of an error in every later result.
 - **One setting finds the same edges in 8 bits, 16 bits and 0 to 1.** `Contrast` has a third unit, `GrayLevels`, and the
   calipers, the trackers and the ribbon caps take a `Contrast` for their thresholds. The defaults are grey levels of an 8-bit
   image, so a float image of 0 to 1 no longer measures nothing. `Contrast::resolve_slope_for` gives the number for one image.
@@ -138,6 +150,13 @@ Rows in bold run without an error and give other results.
 | A number for `threshold` of `MeasureConfig`, `EdgeCaliper` and `RibbonCaliper`, `saturation` of `EdgeTrackConfig`, `RibbonCoupling` and `RibbonCapConfig`, and `absent_level` of `EdgeCoupling` and `RibbonCoupling` | `Contrast::GrayLevels(v)` for a number chosen on 8-bit images, `Contrast::Raw(v)` for any other | the compiler; `TypeError` in Python |
 | **The defaults of those settings were 5, 10 and 4 in the values of any image** | **The same grey levels of an 8-bit image, scaled for `u16` and `f32`. An image of 0 to 1 is measured, where it had no edges. In a `u16` image of more than 8 bits, weak edges that passed are gone: set `Contrast::Raw(5.0)` to keep them. 8-bit images measure the same** | **nothing** |
 | npm: `threshold` of the caliper as a number | `{ gray_levels: 5 }`, `{ raw: 5 }` or `{ fraction_of_range: 0.02 }` | the error at the call |
+| **A `MetrologyModel` fit that used less than half of its calipers was `FitStatus::Converged`** | **`FitStatus::LowCoverage`, `"low_coverage"` in Python, with the same numbers. Code that only prints or stores the fit goes on as before. `min_share: 0.0` accepts any share** | **the status, if you look at it** |
+| `MetrologyResult { .. }` built by hand | The new field `n_placed` | the compiler |
+| `MetrologyModel::add` returned the index | `Result<usize, Error>`. An object with too few calipers or without a length is refused here, and no longer in its slot of `apply`. The lab answers 422 for it, where one object of the results had the message | the compiler; `ConfigError` in Python |
+| **Python: `Caliper.measure` and `measure_pairs` raised `MeasureRejected`** | **An empty `CaliperEdges` or `CaliperPairs` with the reason in `reject`. An `except vm.MeasureRejected` is never reached, and a loop over the edges runs zero times. Test `if edges.reject:`** | **`IndexError` at `edges[0]`; a loop finds nothing** |
+| Python: `Caliper.measure` returned a `list` | A sequence with `len`, an index and a loop. `edges.edges` is the list | an exception for other uses of a list, such as `==` or a slice |
+| Python: `RibbonCapper.measure` returned a `RibbonCap` or raised `RibbonCapRejected` | A `RibbonEnd` with `cap` or `reject` | `AttributeError` |
+| Python: `MetrologyModel.apply`, `explain` and `layout` took `origin` as the last position, and `(0, 0)` without it | A match, `apply(image, match)`, or `origin=` by name. A model that does not lie around `(0, 0)` needs one of them, unless the pose is `x=0, y=0` without a turn or a scale | `TypeError` or `ConfigError` |
 | An optional mask, or the dark image of `ShadingCorrection::from_flat`, as `Option<&ImageView<..>>` | By value, `Option<ImageView<..>>`: `Some(mask.as_view())` | the compiler |
 | `segment::grow_regions`, `RegionGrowConfig`; in Python also `Segmenter.grow_regions`; in the lab the mode `region_grow` | `watershed` on the gradient magnitude, with one marker for each region | the compiler; `AttributeError` in Python; 422 from the lab |
 | The feature `segment` turned on `contour` | Name `contour` too, if you build without the default features | the compiler |

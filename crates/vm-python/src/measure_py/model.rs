@@ -13,9 +13,10 @@ use vision_metrology::measure::{
 use vm_primitives::{Point2f, Vec2f};
 
 use super::caliper::CaliperTrace;
-use super::pose_from;
+use super::fixture_from;
 use crate::config::{FitConfig, MeasureConfig};
 use crate::convert::{any_image_from_numpy, with_any_image};
+use crate::error::value_error;
 use crate::fit_py::{Circle, Ellipse, Line, RectFit, SlotFit};
 use crate::repr::{PyRepr, boolean, class_repr};
 use crate::shared::Shared;
@@ -183,6 +184,8 @@ pub struct MetrologyObject {
     pub caliper_half_width: f32,
     /// Clearance between a caliper and a corner, in pixels of model space.
     pub corner_margin: f32,
+    /// The least share of the calipers, in `[0, 1]`, that the fit must use.
+    pub min_share: f32,
     pub measure: MeasureConfig,
     pub fit: FitConfig,
 }
@@ -190,10 +193,10 @@ pub struct MetrologyObject {
 #[pymethods]
 impl MetrologyObject {
     /// A sensible default for `shape`: 32 calipers, +/-10 px search, +/-5 px
-    /// averaging, 3 px clear of corners, strongest edge per caliper.
+    /// averaging, 3 px clear of corners, strongest edge per caliper, half of them used.
     #[new]
     #[allow(clippy::too_many_arguments)]
-    #[pyo3(signature = (shape, n_calipers=None, caliper_half_len=None, caliper_half_width=None, measure=None, fit=None, corner_margin=None))]
+    #[pyo3(signature = (shape, n_calipers=None, caliper_half_len=None, caliper_half_width=None, measure=None, fit=None, corner_margin=None, min_share=None))]
     pub fn new(
         shape: MetrologyShape,
         n_calipers: Option<usize>,
@@ -202,6 +205,7 @@ impl MetrologyObject {
         measure: Option<MeasureConfig>,
         fit: Option<FitConfig>,
         corner_margin: Option<f32>,
+        min_share: Option<f32>,
     ) -> Self {
         Self {
             shape,
@@ -209,6 +213,7 @@ impl MetrologyObject {
             caliper_half_len: caliper_half_len.unwrap_or(10.0),
             caliper_half_width: caliper_half_width.unwrap_or(5.0),
             corner_margin: corner_margin.unwrap_or(3.0),
+            min_share: min_share.unwrap_or(0.5),
             measure: measure.unwrap_or_else(|| MeasureConfig {
                 select: "strongest".to_string(),
                 ..MeasureConfig::default()
@@ -229,7 +234,8 @@ class_repr!(MetrologyObject(
     caliper_half_width,
     measure,
     fit,
-    corner_margin
+    corner_margin,
+    min_share
 ));
 
 impl MetrologyObject {
@@ -240,6 +246,7 @@ impl MetrologyObject {
             caliper_half_len: self.caliper_half_len,
             caliper_half_width: self.caliper_half_width,
             corner_margin: self.corner_margin,
+            min_share: self.min_share,
             measure: self.measure.to_native()?,
             fit: self.fit.to_native()?,
         })
@@ -260,9 +267,12 @@ pub struct MetrologyResult {
     pub slot: Option<SlotFit>,
     pub rms: f32,
     pub max_dev: f32,
+    /// How many calipers were placed: the object's `n_calipers`.
+    pub n_placed: usize,
+    /// How many of them the fit used.
     pub n_used: usize,
     /// Whether the fit ended at the best one — "converged", "not_converged",
-    /// "axis_limit" or "incomplete".
+    /// "axis_limit", "incomplete" or "low_coverage".
     pub status: &'static str,
     pub hits: Vec<MeasureEdge>,
     /// Indices into `hits` of the edges the fit used. Empty for an incomplete shape.
@@ -273,8 +283,8 @@ pub struct MetrologyResult {
 impl MetrologyResult {
     fn __repr__(&self) -> String {
         format!(
-            "MetrologyResult(kind='{}', rms={:.4}, max_dev={:.4}, n_used={}, status='{}')",
-            self.kind, self.rms, self.max_dev, self.n_used, self.status
+            "MetrologyResult(kind='{}', rms={:.4}, max_dev={:.4}, n_used={}, n_placed={}, status='{}')",
+            self.kind, self.rms, self.max_dev, self.n_used, self.n_placed, self.status
         )
     }
 }
@@ -294,6 +304,7 @@ impl From<vision_metrology::measure::MetrologyResult> for MetrologyResult {
             slot: None,
             rms,
             max_dev,
+            n_placed: r.n_placed,
             n_used,
             status,
             hits: r.hits.into_iter().map(MeasureEdge::from).collect(),
@@ -476,12 +487,45 @@ impl CaliperPlacement {
     }
 }
 
+/// Whether the box around the nominal shapes holds `(0, 0)`. It does where they were drawn
+/// about the model's own origin, and never where they were drawn in an image.
+fn surrounds_origin(objects: &[NativeMetrologyObject]) -> bool {
+    let (mut low, mut high) = ([f32::INFINITY; 2], [f32::NEG_INFINITY; 2]);
+    let mut cover = |p: Point2f, r: f32| {
+        for (k, v) in [p.x, p.y].into_iter().enumerate() {
+            low[k] = low[k].min(v - r);
+            high[k] = high[k].max(v + r);
+        }
+    };
+    for o in objects {
+        match o.shape {
+            NativeMetrologyShape::Line { a, b } => {
+                cover(a, 0.0);
+                cover(b, 0.0);
+            }
+            NativeMetrologyShape::Circle { center, radius, .. } => cover(center, radius),
+            NativeMetrologyShape::Ellipse {
+                center, semi_axes, ..
+            } => cover(center, semi_axes.max()),
+            NativeMetrologyShape::Rectangle {
+                center, half_size, ..
+            } => cover(center, half_size.norm()),
+            NativeMetrologyShape::Slot {
+                center,
+                half_length,
+                radius,
+                ..
+            } => cover(center, half_length + radius),
+            _ => unreachable!("unhandled MetrologyShape variant"),
+        }
+    }
+    low.iter().all(|&v| v <= 0.0) && high.iter().all(|&v| v >= 0.0)
+}
+
 /// A set of nominal primitives measured together at a fixture pose.
 ///
 /// Mirrors `vision_metrology::measure::MetrologyModel`: `add` a
-/// `MetrologyObject` per nominal primitive, then `apply` at
-/// the fixture pose (typically a `ShapeMatch`'s
-/// `x`, `y`, `angle`, `scale`).
+/// `MetrologyObject` per nominal primitive, then `apply` it to an image at a `ShapeMatch`.
 #[pyclass]
 #[derive(Default)]
 pub struct MetrologyModel {
@@ -496,10 +540,13 @@ impl MetrologyModel {
     }
 
     /// Add an object. Returns its index, which indexes into
-    /// `apply`'s result.
+    /// `apply`'s result. Raises `ConfigError` for an object that no image can be measured
+    /// with.
     pub fn add(&self, py: Python<'_>, object: MetrologyObject) -> PyResult<usize> {
         let native = object.to_native()?;
-        Ok(self.inner.with(py, |model| model.add(native)))
+        self.inner
+            .with(py, |model| model.add(native))
+            .map_err(value_error)
     }
 
     /// How many objects have been added.
@@ -508,38 +555,37 @@ impl MetrologyModel {
         self.inner.with(py, |model| model.objects().len())
     }
 
-    /// Measure every object with the model's nominal geometry mapped through
-    /// the fixture `(x, y, angle, scale)` — typically a matched `ShapeMatch`'s
-    /// own fields — composed with `origin`, the model-space point that `(x, y)`
-    /// names: a model point `p` lands at `(x, y) + scale·R(angle)·(p − origin)`,
-    /// the pose `ShapeMatch.matrix(origin)` describes.
+    /// Measure every object where the part is.
     ///
-    /// `origin` defaults to `(0, 0)`; pass the taught `ShapeModel`'s `origin`
-    /// when it is nonzero, or the fixture is mis-posed.
+    /// `apply(image, match)` takes one of the matches that `ShapeMatcher.find` returns, with
+    /// its whole pose. `apply(image, x, y, angle, scale, origin=...)` takes a pose from
+    /// elsewhere: a model point `p` lands at `(x, y) + scale·R(angle)·(p − origin)`. Without
+    /// an `origin` it is `(0, 0)`, which is refused with `ConfigError` when the objects do not
+    /// lie around `(0, 0)`: they were then drawn in an image, and would land beside the part.
+    /// At `x = y = angle = 0` and scale 1 the objects are measured where they were drawn.
     ///
     /// Returns one entry per object, in `add` order: either a `MetrologyResult`
     /// or a `MetrologyError` naming why that object could not be measured, so
     /// one failed object does not hide the others. Raises `ConfigError` for a `scale` that is
     /// not finite and positive.
-    #[pyo3(signature = (image, x, y, angle=0.0, scale=1.0, origin=(0.0, 0.0)))]
+    #[pyo3(signature = (image, x, y=None, angle=None, scale=None, *, origin=None))]
     #[allow(clippy::too_many_arguments)]
     pub fn apply(
         &self,
         py: Python<'_>,
         image: &Bound<'_, PyAny>,
-        x: f32,
-        y: f32,
-        angle: f32,
-        scale: f32,
-        origin: (f32, f32),
+        x: &Bound<'_, PyAny>,
+        y: Option<f32>,
+        angle: Option<f32>,
+        scale: Option<f32>,
+        origin: Option<(f32, f32)>,
     ) -> PyResult<Vec<Py<PyAny>>> {
         let any = any_image_from_numpy(py, image)?;
-        let fixture = pose_from(
-            Point2f::new(x, y),
-            angle,
-            scale,
-            Point2f::new(origin.0, origin.1),
-        )?;
+        let around_origin = || {
+            self.inner
+                .with(py, |model| surrounds_origin(model.objects()))
+        };
+        let fixture = fixture_from(x, y, angle, scale, origin, around_origin)?;
         let outcomes = self.inner.with(
             py,
             |model| with_any_image!(any, view => model.apply(view, &fixture)),
@@ -550,25 +596,24 @@ impl MetrologyModel {
     /// Measure every object as `apply` does and keep each caliper's
     /// trace, in one pass: one `ObjectTrace` per object, in `add` order.
     /// Same fixture semantics as `apply`, and each `result` is what `apply` returns.
-    #[pyo3(signature = (image, x, y, angle=0.0, scale=1.0, origin=(0.0, 0.0)))]
+    #[pyo3(signature = (image, x, y=None, angle=None, scale=None, *, origin=None))]
     #[allow(clippy::too_many_arguments)]
     pub fn explain(
         &self,
         py: Python<'_>,
         image: &Bound<'_, PyAny>,
-        x: f32,
-        y: f32,
-        angle: f32,
-        scale: f32,
-        origin: (f32, f32),
+        x: &Bound<'_, PyAny>,
+        y: Option<f32>,
+        angle: Option<f32>,
+        scale: Option<f32>,
+        origin: Option<(f32, f32)>,
     ) -> PyResult<Vec<ObjectTrace>> {
         let any = any_image_from_numpy(py, image)?;
-        let fixture = pose_from(
-            Point2f::new(x, y),
-            angle,
-            scale,
-            Point2f::new(origin.0, origin.1),
-        )?;
+        let around_origin = || {
+            self.inner
+                .with(py, |model| surrounds_origin(model.objects()))
+        };
+        let fixture = fixture_from(x, y, angle, scale, origin, around_origin)?;
         let traces = self.inner.with(
             py,
             |model| with_any_image!(any, view => native_explain_model(model, view, &fixture)),
@@ -606,22 +651,21 @@ impl MetrologyModel {
     /// not look), and works even for objects that will go on to reject every
     /// caliper. One entry per object, in `add` order: a list of
     /// `CaliperPlacement`s, or the `MetrologyError` that `apply` returns for it.
-    #[pyo3(signature = (x, y, angle=0.0, scale=1.0, origin=(0.0, 0.0)))]
+    #[pyo3(signature = (x, y=None, angle=None, scale=None, *, origin=None))]
     pub fn layout(
         &self,
         py: Python<'_>,
-        x: f32,
-        y: f32,
-        angle: f32,
-        scale: f32,
-        origin: (f32, f32),
+        x: &Bound<'_, PyAny>,
+        y: Option<f32>,
+        angle: Option<f32>,
+        scale: Option<f32>,
+        origin: Option<(f32, f32)>,
     ) -> PyResult<Vec<Py<PyAny>>> {
-        let fixture = pose_from(
-            Point2f::new(x, y),
-            angle,
-            scale,
-            Point2f::new(origin.0, origin.1),
-        )?;
+        let around_origin = || {
+            self.inner
+                .with(py, |model| surrounds_origin(model.objects()))
+        };
+        let fixture = fixture_from(x, y, angle, scale, origin, around_origin)?;
         let placed = self.inner.with(py, |model| native_layout(model, &fixture));
         let object = |placed: Result<Vec<_>, vm_primitives::Error>| match placed {
             Ok(calipers) => {

@@ -315,6 +315,9 @@ Python mirrors this as `model.save(path)` / `ShapeModel.load(path)`.
 
 ## Scale invariance: estimate, resample, verify
 
+> **Experimental:** `vision_metrology::scale` may change in any minor release
+> ([what that means](../crates/vision-metrology/README.md#experimental)).
+
 `ShapeSearchConfig::scale_range` searches scale by discrete scan, and that
 scan's cost is linear in how wide the range is — fine for a narrow band, the
 wrong shape of cost when the true scale is only *approximately* known (a

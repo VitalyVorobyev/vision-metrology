@@ -116,8 +116,8 @@ pub mod prelude {
     pub use crate::metric::{LaserProfile, LaserProfileConfig, laser_line_to_profile};
     #[cfg(feature = "relate")]
     pub use crate::relate::{
-        circle_circle_distance, line_circle_distance, line_line_angle, line_line_intersection,
-        point_line_distance, point_point_distance,
+        Measured, Tolerance, circle_circle_distance, diameter, gap, line_circle_distance,
+        line_line_angle, line_line_intersection, point_line_distance, point_point_distance,
     };
     #[cfg(feature = "scale")]
     pub use crate::scale::{

@@ -378,7 +378,7 @@ pub struct MeasureConfig {
     pub locate: Locate,
     /// "fill" (default) measures a caliper that overhangs the image, sampling the outside
     /// with `border_mode`, and reports "off_image" only when no edge is found; "reject"
-    /// raises `MeasureRejected("off_image")` before looking for edges whenever any sample
+    /// rejects as "off_image" before looking for edges whenever any sample
     /// lies outside `[0, w - 1] x [0, h - 1]`.
     pub off_image: String,
 }

@@ -41,9 +41,8 @@ LINE_CALIPER = config()
 
 
 def measure(caliper, image):
-    try:
-        edges = caliper.measure(image)
-    except vm.MeasureRejected:
+    edges = caliper.measure(image)
+    if not edges:
         return NAN2
     return np.array([edges[0].x, edges[0].y])
 
@@ -77,10 +76,7 @@ def edge(image, center, normal):
 def bar(image, center, normal, width):
     """(centre along the normal, width) of a bar, from the strongest edge of each sign."""
     cfg = vm.MeasureConfig(threshold=THRESHOLD, select='in_order', sequence=['rising', 'falling'])
-    try:
-        pairs = rect(center, normal, cfg, width/2 + 5, HALF_WIDTH).measure_pairs(image)
-    except vm.MeasureRejected:
-        pairs = []
+    pairs = rect(center, normal, cfg, width/2 + 5, HALF_WIDTH).measure_pairs(image)
     if not pairs:
         return NAN2
     p = pairs[0]

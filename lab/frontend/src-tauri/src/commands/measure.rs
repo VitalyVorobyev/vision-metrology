@@ -135,17 +135,23 @@ fn shape_from(obj: &MeasureObjectIn) -> AppResult<MetrologyShape> {
     }
 }
 
-pub(super) fn metrology_model(objects: &[MeasureObjectIn]) -> AppResult<MetrologyModel> {
+/// The objects of a request. `None` leaves the library's least share of used calipers.
+pub(super) fn metrology_model(
+    objects: &[MeasureObjectIn],
+    min_share: Option<f64>,
+) -> AppResult<MetrologyModel> {
     let mut model = MetrologyModel::new();
     for obj in objects {
+        let nominal = MetrologyObject::new(shape_from(obj)?);
         model.add(MetrologyObject {
+            min_share: min_share.map_or(nominal.min_share, |s| s as f32),
             n_calipers: obj.n_calipers,
             caliper_half_len: obj.caliper_half_len,
             caliper_half_width: obj.caliper_half_width,
             measure: measure_config_from(obj.measure.as_ref()),
             fit: fit_from(obj.fit.as_ref()),
-            ..MetrologyObject::new(shape_from(obj)?)
-        });
+            ..nominal
+        })?;
     }
     Ok(model)
 }
@@ -447,7 +453,11 @@ pub fn measure(state: &AppState, req: MeasureRequest) -> AppResult<MeasureRespon
         origin,
     )?;
 
-    let traces = explain_model(&metrology_model(&req.objects)?, image.as_view(), &pose);
+    let traces = explain_model(
+        &metrology_model(&req.objects, None)?,
+        image.as_view(),
+        &pose,
+    );
 
     let mut out_objects = Vec::with_capacity(req.objects.len());
     for (object_index, (obj, trace)) in req.objects.iter().zip(traces).enumerate() {
@@ -469,6 +479,8 @@ pub fn measure(state: &AppState, req: MeasureRequest) -> AppResult<MeasureRespon
                     rms: None,
                     max_dev: None,
                     n_used: None,
+                    n_placed: None,
+                    status: None,
                     circle_cx_mm: None,
                     circle_cy_mm: None,
                     circle_r_mm: None,
@@ -539,6 +551,8 @@ pub fn measure(state: &AppState, req: MeasureRequest) -> AppResult<MeasureRespon
             rms: Some(raw.rms()),
             max_dev: Some(raw.max_dev()),
             n_used: Some(raw.n_used()),
+            n_placed: Some(raw.n_placed),
+            status: Some(raw.status().as_str()),
             circle_cx_mm,
             circle_cy_mm,
             circle_r_mm,
@@ -591,14 +605,14 @@ mod tests {
             arc: None,
         });
         rim.n_calipers = 8;
-        model.add(rim);
+        model.add(rim).expect("an object");
         let mut flat = MetrologyObject::new(MetrologyShape::Line {
             a: Point2f::new(8.0, 10.0),
             b: Point2f::new(8.0, 40.0),
         });
         flat.n_calipers = 3;
         flat.caliper_half_len = 4.0;
-        model.add(flat);
+        model.add(flat).expect("an object");
         let img = disc();
         let traces = explain_model(&model, img.as_view(), &Similarity2f::identity());
 

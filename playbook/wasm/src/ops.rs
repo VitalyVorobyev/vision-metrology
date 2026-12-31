@@ -1,7 +1,6 @@
 //! Pure-Rust recipe runners executed identically from WASM and native unit tests.
 
 use serde::{Deserialize, Serialize};
-use vision_metrology::contour::{ContourBuildConfig, build_graph_from_edgels};
 use vision_metrology::curve::Curve;
 use vision_metrology::fit::{
     FitConfig, RansacConfig, RobustLoss, fit_circle, fit_ellipse, fit_line,

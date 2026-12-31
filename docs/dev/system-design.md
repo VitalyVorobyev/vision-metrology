@@ -103,8 +103,13 @@ the list is contiguous and that every citation resolves.
     the type (`Option<T>`, `Option<NonZeroUsize>`, a named enum), never as `0`, `0.0` or an
     empty range. A config past about 8 fields splits its effort fields into a nested
     `tuning` struct, and thresholds that depend on the pixel type carry a unit type
-    ([ADR-0007](adr/0007-configs-say-what-they-mean.md)). A bad config is an `Err`, and
-    nothing found is a result ([ADR-0006](adr/0006-absence-is-a-result.md)).
+    ([ADR-0007](adr/0007-configs-say-what-they-mean.md)). What a call returns when it does not
+    succeed follows one rule ([ADR-0006](adr/0006-absence-is-a-result.md)):
+    - wrong input or configuration is an error, and an exception in Python;
+    - a search that finds nothing returns an empty list or `None`;
+    - a measurement of a given object that cannot be made returns its result with a status or a
+      reason, never an exception. In Rust the reason may be the `Err` of a `Result` whose error
+      type is the reason, not `Error`.
 11. **The default border mode is `Clamp`** in core and edge, unless configured otherwise.
 12. **Determinism.** No unseeded RNG in library code: a sampler such as RANSAC takes its seed
     from the config. Tests use synthetic fixtures, seeded if
@@ -140,6 +145,10 @@ the list is contiguous and that every citation resolves.
     normal-equation, moment or residual sum runs in `f64`.
 21. **Every measurement reports its residual.** A fitting or measuring operation returns the
     statistics that qualify it (`rms`, `max_dev`, points used), not just the parameters.
+22. **One form of call.** The image that is searched or measured comes first, then the model or
+    template. Operators on two images of one kind take (previous, current). A mask is
+    `Option<ImageView<'_, u8>>` by value, where 0 means "do not use"; in Python it is a `uint8` or
+    `bool` array. Angles are in radians.
 
 ## Decisions
 

@@ -366,7 +366,11 @@ impl Inspection<'_> {
                 .origin()
         };
         let pose = pose_from(found.position, found.angle(), found.scale(), origin)?;
-        let traces = explain_model(&metrology_model(&recipe.objects)?, image.as_view(), &pose);
+        let traces = explain_model(
+            &metrology_model(&recipe.objects, Some(recipe.min_used))?,
+            image.as_view(),
+            &pose,
+        );
         let features = recipe
             .objects
             .iter()
@@ -545,7 +549,7 @@ mod tests {
             let r = (x as f32 - 32.0).hypot(y as f32 - 32.0);
             (200.0 * (12.5 - r).clamp(0.0, 1.0)) as u8
         });
-        let model = metrology_model(std::slice::from_ref(&obj)).expect("a model");
+        let model = metrology_model(std::slice::from_ref(&obj), None).expect("a model");
         let mut traces = explain_model(&model, &disc, &Similarity2f::default());
         assert!(feature(&obj, &traces[0], None, 0.5).is_ok());
         let Ok(MetrologyFit::Circle(fit)) = traces[0].result.as_mut().map(|r| &mut r.fit) else {

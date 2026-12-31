@@ -7,6 +7,7 @@ import os
 import re
 import signal
 import time
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -113,6 +114,20 @@ def test_defaults_that_are_none_in_the_signature():
         (vm.ShapeSearchConfig().max_matches, 1), (vm.ShapeSearchConfig().min_score, 0.5),
     ]:
         assert got == want
+
+
+def test_experimental_names_say_so():
+    """`scale`, `profile`, `metric::rig` and the offsets, wherever the stubs name them."""
+    text = (Path(vm.__file__).parent / "__init__.pyi").read_text()
+    nodes = [n for n in ast.walk(ast.parse(text)) if isinstance(n, (ast.ClassDef, ast.FunctionDef))]
+    marked = {n.name for n in nodes if "Experimental: may change in any minor release." in (ast.get_docstring(n) or "")}
+    assert marked == set("""
+        estimate_scale_moments estimate_scale_logpolar find_scale_invariant_roi find_scale_invariant_center
+        ScaleEstimate MomentScaleConfig LogPolarScaleConfig ScaleInvariantConfig
+        Profile ProfileFrame PieceConfig LinePiece CirclePiece Extremum Area step Step corner Corner seam Seam Sheet
+        HeightGrid HeightMap plane_step PlaneStep offset OffsetCurve OffsetDefect
+        RigPoseEstimator RigPoseConfig RigPoseTuning RigSmootherConfig RigTrajectory RigSmoothed MotionNoise
+    """.split())
 
 
 def test_similarity_is_experimental_only():

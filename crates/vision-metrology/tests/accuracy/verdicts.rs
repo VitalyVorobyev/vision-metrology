@@ -243,19 +243,21 @@ fn a_wrong_edge_can_look_right() {
         ("stronger edge 6 px outside a side", &neighbour, 6.0),
     ] {
         let mut model = MetrologyModel::new();
-        model.add(MetrologyObject {
-            n_calipers: 24,
-            caliper_half_width: 3.0,
-            fit: FitConfig {
-                loss: RobustLoss::Tukey { c: 0.3 },
-                ..FitConfig::default()
-            },
-            ..MetrologyObject::new(MetrologyShape::Rectangle {
-                center: Point2f::new(cx, cy),
-                half_size: Vec2f::new(hx, hy),
-                angle: 0.0,
+        model
+            .add(MetrologyObject {
+                n_calipers: 24,
+                caliper_half_width: 3.0,
+                fit: FitConfig {
+                    loss: RobustLoss::Tukey { c: 0.3 },
+                    ..FitConfig::default()
+                },
+                ..MetrologyObject::new(MetrologyShape::Rectangle {
+                    center: Point2f::new(cx, cy),
+                    half_size: Vec2f::new(hx, hy),
+                    angle: 0.0,
+                })
             })
-        });
+            .expect("an object that can be measured");
         let found = model.apply(img, &Similarity2f::identity()).remove(0);
         let found = found.expect("measured");
         let MetrologyFit::Rectangle(fit) = &found.fit else {

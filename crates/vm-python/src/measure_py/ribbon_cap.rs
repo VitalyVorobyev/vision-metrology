@@ -6,8 +6,7 @@ use crate::error::{ConfigError, value_error};
 use crate::repr::{boolean, opt};
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyArray1, PyArray2};
-use pyo3::create_exception;
-use pyo3::exceptions::{PyException, PyValueError};
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vision_metrology::measure::diagnostics::RibbonCapTrace as NativeRibbonCapTrace;
 use vision_metrology::measure::{
@@ -19,14 +18,6 @@ use vm_primitives::{Point2f, Vec2f};
 use super::ribbon::rows;
 use crate::config::RibbonCapConfig;
 use crate::shared::Shared;
-
-create_exception!(
-    vision_metrology,
-    RibbonCapRejected,
-    PyException,
-    "A ribbon's end was not measured; `args[0]` names why: \"no_walls\", \"geometry\", \
-     \"unobserved\", \"weak\" or \"open\"."
-);
 
 fn xy(p: impl Into<[f32; 2]>) -> (f32, f32) {
     let [x, y] = p.into();
@@ -100,7 +91,8 @@ fn cap_parts(
 /// One end of a tracked ribbon — mirrors `vision_metrology::measure::RibbonEnd`.
 ///
 /// `station` is the index, into the tracked ribbon's arrays, of the station whose walls the
-/// rim starts from, `None` when the ribbon has no walls to start from. `cap` is the measured
+/// rim starts from, `None` when the ribbon has no walls to start from, and from
+/// `RibbonCapper.measure`, which knows no stations. `cap` is the measured
 /// rim, or `None` with `reject` naming why: `"no_walls"`, `"geometry"`, `"unobserved"`,
 /// `"weak"` or `"open"` (the walls go on past the search, as when a prior stops short).
 ///
@@ -230,9 +222,8 @@ impl RibbonCapTrace {
 /// `uint16` or `float32` image, `walls` as `((x, y), (x, y))` (the last wall points on the
 /// `−n` and `+n` sides), `heading` as `(x, y)` (along the ribbon towards the end), the ribbon's
 /// polarity, `"light"` or `"dark"`, and optionally a `uint8` mask whose zeros carry no
-/// evidence. It returns a `RibbonCap`, and raises `RibbonCapRejected` when the end was not
-/// measured, its `args[0]` naming why: `"geometry"`, `"unobserved"`, `"weak"` or
-/// `"open"`.
+/// evidence. It returns a `RibbonEnd` without a `station`: its `cap`, or `None` with `reject`
+/// naming why the end was not measured: `"geometry"`, `"unobserved"`, `"weak"` or `"open"`.
 #[pyclass]
 pub struct RibbonCapper {
     state: Shared<(NativeRibbonCapper, RibbonCapConfig)>,
@@ -278,7 +269,7 @@ impl RibbonCapper {
         heading: (f32, f32),
         polarity: &str,
         mask: Option<MaskIn<'_>>,
-    ) -> PyResult<RibbonCap> {
+    ) -> PyResult<RibbonEnd> {
         let polarity = match polarity {
             "light" => RibbonPolarity::Light,
             "dark" => RibbonPolarity::Dark,
@@ -296,14 +287,16 @@ impl RibbonCapper {
         let mask = optional_mask(mask)?;
         let mask = mask.as_ref().map(|m| m.as_view());
         let any = any_image_from_numpy(py, image)?;
-        let cap = self
-            .state
-            .with(py, |(capper, _)| {
-                with_any_image!(
-                    any, view => capper.measure(view, mask, walls, heading, polarity)
-                )
-            })
-            .map_err(|r| RibbonCapRejected::new_err(r.as_str()))?;
-        RibbonCap::from_native(py, &cap)
+        let cap = self.state.with(py, |(capper, _)| {
+            with_any_image!(
+                any, view => capper.measure(view, mask, walls, heading, polarity)
+            )
+        });
+        let (cap, reject) = cap_parts(py, &cap)?;
+        Ok(RibbonEnd {
+            station: None,
+            cap,
+            reject,
+        })
     }
 }

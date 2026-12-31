@@ -223,7 +223,8 @@ fn model(f: &Frame) -> (MetrologyModel, Similarity2f) {
             b: still.at(25.0, 58.0),
         },
         6.0,
-    ));
+    ))
+    .expect("an object that can be measured");
     m.add(object(
         MetrologyShape::Circle {
             center: still.at(x, y),
@@ -231,7 +232,8 @@ fn model(f: &Frame) -> (MetrologyModel, Similarity2f) {
             arc: None,
         },
         3.5,
-    ));
+    ))
+    .expect("an object that can be measured");
     let t = Isometry2f::translation(f.shift[0] as f32, f.shift[1] as f32);
     (m, Similarity2f::from_isometry(t, 1.0))
 }
@@ -458,7 +460,9 @@ fn the_default_thresholds_fit_every_pixel_type() {
         let mut model = MetrologyModel::new();
         for o in taught.objects() {
             let measure = MetrologyObject::new(o.shape).measure;
-            model.add(MetrologyObject { measure, ..*o });
+            model
+                .add(MetrologyObject { measure, ..*o })
+                .expect("an object that can be measured");
         }
         let selection = EdgeSelection::Coupled(EdgeCoupling::default());
         let mut edge = EdgeTracker::new(EdgeTrackConfig {

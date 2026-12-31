@@ -2,8 +2,8 @@
 //! mirrors `lab/backend/src/vm_lab/routers/models.py`, plus the geometry and
 //! crop commands a UI needs to *show* what was taught.
 
-use vision_metrology::matching::{ShapeModelBuilder, ShapeModelConfig, ShapeModelTuning};
 use vision_metrology::Contrast;
+use vision_metrology::matching::{ShapeModelBuilder, ShapeModelConfig, ShapeModelTuning};
 use vision_metrology::warp::Interp;
 use vm_primitives::{BorderMode, Image, Point2f};
 
@@ -51,12 +51,7 @@ pub fn models_create(state: &AppState, req: ModelCreateRequest) -> AppResult<Mod
     };
 
     let model = ShapeModelBuilder::new()
-        .build_with_mask(
-            view,
-            roi,
-            mask.as_ref().map(Image::as_view).as_ref(),
-            &config,
-        )
+        .build_with_mask(view, roi, mask.as_ref().map(Image::as_view), &config)
         .map_err(|e| crate::error::AppError(format!("teach failed: {e}")))?;
 
     state.add_model(

@@ -207,26 +207,28 @@ pub fn run_outliers(clock: &Clock) -> Result<TaskBenchmark> {
     };
     let (n_calipers, caliper_half_len) = (48, 36.0);
     let mut model = MetrologyModel::new();
-    model.add(MetrologyObject {
-        n_calipers,
-        caliper_half_len,
-        caliper_half_width: 4.0,
-        measure: MeasureConfig {
-            threshold: Contrast::Raw(4.5),
-            select: EdgeSelect::Strongest,
-            polarity: PolaritySelect::Falling,
-            ..Default::default()
-        },
-        fit: FitConfig {
-            loss: RobustLoss::Tukey { c: 2.5 },
-            ..Default::default()
-        },
-        ..MetrologyObject::new(MetrologyShape::Circle {
-            center: nominal.center,
-            radius: nominal.radius,
-            arc: None,
+    model
+        .add(MetrologyObject {
+            n_calipers,
+            caliper_half_len,
+            caliper_half_width: 4.0,
+            measure: MeasureConfig {
+                threshold: Contrast::Raw(4.5),
+                select: EdgeSelect::Strongest,
+                polarity: PolaritySelect::Falling,
+                ..Default::default()
+            },
+            fit: FitConfig {
+                loss: RobustLoss::Tukey { c: 2.5 },
+                ..Default::default()
+            },
+            ..MetrologyObject::new(MetrologyShape::Circle {
+                center: nominal.center,
+                radius: nominal.radius,
+                arc: None,
+            })
         })
-    });
+        .expect("an object that can be measured");
     let id = Similarity2f::identity();
     let time = clock.time("outliers", 2, 15, || model.apply(&photo.luma, &id).len());
     let result = model.apply(&photo.luma, &id).remove(0)?;

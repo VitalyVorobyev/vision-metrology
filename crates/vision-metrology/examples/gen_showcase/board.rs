@@ -81,15 +81,17 @@ pub fn sides() -> MetrologyModel {
     ] {
         let (a, b) = (Point2f::new(a[0], a[1]), Point2f::new(b[0], b[1]));
         let place = |t: f32| a + (b - a) * t;
-        model.add(MetrologyObject {
-            n_calipers: 7,
-            caliper_half_len: 6.0,
-            caliper_half_width: 2.0,
-            ..MetrologyObject::new(MetrologyShape::Line {
-                a: place(0.2),
-                b: place(0.8),
+        model
+            .add(MetrologyObject {
+                n_calipers: 7,
+                caliper_half_len: 6.0,
+                caliper_half_width: 2.0,
+                ..MetrologyObject::new(MetrologyShape::Line {
+                    a: place(0.2),
+                    b: place(0.8),
+                })
             })
-        });
+            .expect("an object that can be measured");
     }
     model
 }

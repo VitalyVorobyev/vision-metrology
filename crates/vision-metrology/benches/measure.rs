@@ -99,16 +99,18 @@ fn bench_metrology_model_apply_96_calipers(c: &mut Criterion) {
     let (cx, cy) = (w as f32 / 2.0, h as f32 / 2.0);
 
     let mut model = MetrologyModel::new();
-    model.add(MetrologyObject {
-        n_calipers: 96,
-        caliper_half_len: 10.0,
-        caliper_half_width: 5.0,
-        ..MetrologyObject::new(MetrologyShape::Circle {
-            center: Point2f::new(0.0, 0.0),
-            radius: 300.0,
-            arc: None,
+    model
+        .add(MetrologyObject {
+            n_calipers: 96,
+            caliper_half_len: 10.0,
+            caliper_half_width: 5.0,
+            ..MetrologyObject::new(MetrologyShape::Circle {
+                center: Point2f::new(0.0, 0.0),
+                radius: 300.0,
+                arc: None,
+            })
         })
-    });
+        .expect("an object that can be measured");
 
     let fixture = Similarity2f::new(Vec2f::new(cx, cy), 0.0, 1.0);
 

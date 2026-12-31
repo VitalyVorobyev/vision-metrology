@@ -139,7 +139,8 @@ parts, moved by calculation, 0.01 to 0.06 px, against 0.1 to 0.8 px from the lig
 **Check the fit before the tolerance.** [Two wrong edges](evidence/dimensions.md#wrong-and-sure-of-it) came
 out `Converged`, with a `max_dev` under 0.04 px and a `sigma` under 0.01 px: a cover 0.6 px outside half a
 side, and a stronger edge 6 px beside the right one.
-- Compare `n_used` with the number of calipers. The cover left 21 of 24, the stronger edge all 24. On real
+- Compare `n_used` with the number of calipers. Below half of them the status is
+  `FitStatus::LowCoverage`, and `MetrologyObject::min_share` sets another limit. The cover left 21 of 24, the stronger edge all 24. On real
   parts a limit of 75 % found 5 of 5 rivets that were measured on the wrong ring.
 - Compare the value with the nominal size. Further off than the part can be made is a wrong edge, not a
   bad part.
@@ -223,7 +224,7 @@ model.add(MetrologyObject {
         half_size: Vec2f::new(60.0, 40.0),
         angle: 0.0,
     })
-});
+}).expect("an object that can be measured");
 let found = model.apply(&img, &Similarity2f::new(Vec2f::new(128.0, 96.0), 0.0, 1.0));
 let MetrologyFit::Rectangle(fit) = &found[0].as_ref().expect("measured").fit else {
     panic!("a rectangle")

@@ -120,7 +120,9 @@ fn main() -> Result<()> {
         loss: RobustLoss::Tukey { c: 2.0 },
         ..FitConfig::default()
     };
-    metrology.add(object);
+    metrology
+        .add(object)
+        .expect("an object that can be measured");
 
     // ---- Inspect ------------------------------------------------------
     println!(

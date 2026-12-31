@@ -28,7 +28,7 @@ Quick lookup mapping every algorithm family to its **Rust** module and Cargo fea
 | Camera Calibration & Undistortion | `vision_metrology::metric` | `metric` (+ `fit` for the fits) | `CameraModel`, `PinholeIntrinsics`, `BrownConrady5`, `Plane3`, `PlaneGrid`, `mosaic`, `RigPoseEstimator`, `fit_line_on_plane`, `fit_circle_on_plane` |
 | Laser Profiles in Millimetres | `vision_metrology::metric` | `metric` + `laser` | `LaserPlane`, `laser_line_to_profile`, `LaserProfile` |
 | Profile Features & Height Maps (experimental) | `vision_metrology::profile` | `profile` | `Profile`, `step`, `seam`, `corner`, `HeightMap`, `plane_step` |
-| Shape Matching & Scale Estimation | `vision_metrology::matching`, `scale` | `matching`, `scale` | `ShapeModel`, `ShapeMatcher`, `find_shape_model`, `find_scale_invariant_roi`, `find_scale_invariant_center` |
+| Shape Matching & Scale Estimation (`scale` is experimental) | `vision_metrology::matching`, `scale` | `matching`, `scale` | `ShapeModel`, `ShapeMatcher`, `find_shape_model`, `find_scale_invariant_roi`, `find_scale_invariant_center` |
 | Cross-Correlation & Masked Registration | `vision_metrology::corr` | `corr` | `CorrTemplate`, `TranslationEstimator`, `find`, `find_topk`, `displacement`, `masked_zncc` |
 
 ## Runnable Repository Examples

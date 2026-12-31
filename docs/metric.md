@@ -325,7 +325,7 @@ Several cameras that agree do not prove the scale right. A plane height that is 
 them makes every length wrong by the same factor, and their residuals stay small. Compare a length
 with one that you know from outside. For a single view that is a gauge on the plane. For a rig it
 is the path of the part, from an encoder or a robot. `trajectory` is the result of
-`RigPoseEstimator.estimate`:
+`RigPoseEstimator.estimate`, which is [experimental](../crates/vision-metrology/README.md#experimental):
 
 ```python
 encoder = vm.Measured(1250.0, 0.6)  # mm, and its standard deviation

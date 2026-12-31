@@ -58,18 +58,16 @@ for m in matches:
     M = np.array(m.matrix(model.origin))  # 2x3 ref-pixel -> scene-pixel affine matrix
     scene_xy = M @ np.array([cx, cy, 1.0])
 
-    results = metrology.apply(scene, x=m.x, y=m.y, angle=m.angle, scale=m.scale,
-                              origin=model.origin)
-    for r in results:  # one result per object, in order
-        print(r.kind, r.circle.r, r.rms, len(r.hits))
+    for r in metrology.apply(scene, m):  # one result per object, in order
+        print(r.kind, r.status, r.circle.r, r.rms, f"{r.n_used} of {r.n_placed} calipers")
 ```
 
-A single `Caliper` that finds nothing raises `vm.MeasureRejected`, and `e.args[0]` names
-the reason: `"profile_too_short"`, `"no_edge"`, `"wrong_polarity"`, `"too_oblique"`,
+A measurement that finds nothing is a result, never an exception. A single `Caliper` returns an
+empty sequence whose `reject` names the reason: `"profile_too_short"`, `"no_edge"`, `"wrong_polarity"`, `"too_oblique"`,
 `"off_image"`, `"incomplete_sequence"`, `"low_contrast"` or `"no_crossing"`. A caliper that no
-image could be measured with raises `ConfigError` when you make it or move it.
-`MetrologyModel.apply` reports a failed object as a `MetrologyError` in its slot instead of
-raising, so one bad object does not hide the others.
+image could be measured with raises `ConfigError` when you make it or move it, and
+`MetrologyModel.add` does so for such an object. `MetrologyModel.apply` reports an object that it
+could not measure as a `MetrologyError` in its slot, so one bad object does not hide the others.
 
 Measure a bar's width with one strip caliper: the strongest rising edge, then the
 strongest falling edge after it.
@@ -86,8 +84,7 @@ cal = vm.Caliper.strip((5.0, 24.0), (58.0, 24.0), half_width=4.0, config=cfg)
 rising, falling = cal.measure(img)
 print(rising.x, falling.x, falling.t - rising.t)    # 19.5 40.5 21.0
 
-# `explain` measures and keeps every intermediate. It never raises: a rejection is
-# `trace.reject`.
+# `explain` measures and keeps every intermediate.
 trace = cal.explain(img)
 print(trace.reject, len(trace.candidates), trace.edges)
 ```
@@ -150,14 +147,16 @@ Each Rust config is a Python class with keyword arguments, for example
 | `measure` (edge) | `EdgeTracker` (`track`, `explain`, `config`), `TrackedEdge` (the refined curve, per-station observation arrays, reject strings, summary), `EdgeTrace`, `EdgeTrackConfig`, `EdgeCaliper`, `EdgeExpectation`, `EdgeCoupling`, `EdgeTrackTuning` |
 | `warp` | `Map` (`affine`, `projective`, `polar`, `log_polar`, `apply`, `apply_with_mask`) |
 | `metric` | `CameraModel`, `PinholeIntrinsics`, `BrownConrady5`, `Plane3`, `PlaneGrid`, `pixel_to_plane`, `pixel_to_ray`, `ray_plane_intersect`, `plane_to_pixel`, `plane_grid_map`, `mosaic`, `Mosaic`, `MosaicView`, `fit_line_on_plane`, `fit_circle_on_plane`, `undistort_map`, `load_rig_extrinsics`, `load_laser_plane`, `load_table_calibration`; `LaserPlane`, `laser_line_to_profile` (`LaserProfileConfig` is its `min_incidence` keyword), `LaserProfile` (per-sample arrays, reject strings) |
-| `curve` | `Curve` (`points`, `closed`, `length`, `arc_lengths`, `resample`, `resample_count`, `frames`, `at`, `nearest`, `signed_area`, `reversed`, `offset`, `to_plane`), `CurveFrames`, `CurvePoint`, `NearestPoint` (`side` as a string), `OffsetCurve` (`valid_pieces`), `OffsetDefect` (`kind` as a string); `offset` takes the join as a string |
-| `metric::rig` | `RigPoseEstimator` (`estimate` over `(S, V, …)` arrays, `smooth`), `RigTrajectory` (per-frame and per-view arrays, step and outcome strings, statistics, `path_length_ratio`, `scale_ratio`), `RigSmoothed`, `RigPoseConfig` (`rotation_hold` as a string), `RigPoseTuning`, `RigSmootherConfig`, `MotionNoise` |
+| `curve` | `Curve` (`points`, `closed`, `length`, `arc_lengths`, `resample`, `resample_count`, `frames`, `at`, `nearest`, `signed_area`, `reversed`, `offset` (experimental), `to_plane`), `CurveFrames`, `CurvePoint`, `NearestPoint` (`side` as a string), `OffsetCurve` (`valid_pieces`), `OffsetDefect` (`kind` as a string); `offset` takes the join as a string |
+| `metric::rig` (experimental) | `RigPoseEstimator` (`estimate` over `(S, V, …)` arrays, `smooth`), `RigTrajectory` (per-frame and per-view arrays, step and outcome strings, statistics, `path_length_ratio`, `scale_ratio`), `RigSmoothed`, `RigPoseConfig` (`rotation_hold` as a string), `RigPoseTuning`, `RigSmootherConfig`, `MotionNoise` |
 | `corr` | `CorrTemplate`, `find`, `find_topk`, `CorrMatch`, `masked_zncc`, `MaskedZncc`, `displacement`, `Displacement`, `CorrConfig`, `CorrSearchTuning`, `CorrTemplateConfig`, `CorrTemplateTuning`, `DisplacementConfig`, `Refine`; generic masked `TranslationEstimator`, `TranslationConfig`, `TranslationTuning`, `Translation` (`TranslationStatus` is the result's string `status`); experimental local `SimilarityEstimator`, `SimilarityConfig`, `Similarity` under `vision_metrology.experimental`, outside the compatibility promise (transform is tx/ty/radians/scale) |
-| `scale` | `estimate_scale_moments`, `estimate_scale_logpolar`, `find_scale_invariant_roi`, `find_scale_invariant_center`, `ScaleEstimate`, `MomentScaleConfig`, `LogPolarScaleConfig`, `ScaleInvariantConfig` |
+| `scale` (experimental) | `estimate_scale_moments`, `estimate_scale_logpolar`, `find_scale_invariant_roi`, `find_scale_invariant_center`, `ScaleEstimate`, `MomentScaleConfig`, `LogPolarScaleConfig`, `ScaleInvariantConfig` |
 | `segment` | `Segmenter`, `otsu_threshold`, `threshold_binary`, `adaptive_threshold`, `threshold_band`, `threshold_hysteresis`, `threshold_local_contrast`, `combine_masks`, `invert_mask`, `fill_holes`, `label_components`, `keep_regions`, `remove_border_regions`, `gray_features`, `GrayFeatures`, `inscribed_circles`, `InscribedCircle`, `component_stats`, `ComponentStats`, `blob_features`, `BlobFeatures`, `MinAreaRect`, `watershed`, `boundaries`, `boundaries_of_mask`, `BoundaryLoop` (`kind` is a string; `is_clipped` and `signed_area` are attributes), `iso_contours`, `IsoContour` |
 | `contour` | `build_contour_graph`, `build_graph_from_edgels`, `ContourGraph` (`segment_primitives`, `chains` with the fields of `ChainConfig` as keywords, `edge_curve` for `GraphEdge::to_curve`), `ContourChain`, `smooth_polyline`, `simplify_polyline_rdp`, `segment_polyline`, `ContourSegmentConfig`, `ContourPrimitive` |
 | `surface` | `ReferenceModel` (`add`, `merge`, `mean`, `spread`, `count`, `save`, `load`), `SurfaceInspector` (`inspect`, `region`, `config`), `InspectConfig`, `Limit`, `Inspection` (`mask` is an attribute) |
 | `morph` | `erode_binary`, `dilate_binary`, `open_binary`, `close_binary`, `thin_binary`, `chamfer_distance`, `euclidean_distance` |
+
+Experimental names [may change in any minor release](https://docs.rs/vision-metrology/latest/vision_metrology/#experimental).
 
 **Not bound:**
 - `RibbonSample` and `RibbonHit` as objects: `TrackedRibbon` flattens them into arrays, which

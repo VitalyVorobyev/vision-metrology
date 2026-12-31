@@ -58,6 +58,11 @@ pub(super) fn caliper_placements(
         }
         _ => {}
     }
+    if !(0.0..=1.0).contains(&obj.min_share) {
+        return Err(Error::InvalidConfig(
+            "a metrology object's min_share must be in [0, 1]",
+        ));
+    }
     // The fixture may scale, and a caliper's reach must scale with the part
     // or it will fall short of the edge it is looking for.
     let scale = fixture.scaling();

@@ -1,34 +1,20 @@
 //! Python bindings for `measure`: calipers, the metrology model, the ribbon tracker and the edge
 //! tracker.
 //!
-//! ## `RejectReason`
-//!
-//! `Caliper::measure` and `measure_pairs` return a `Result<_, RejectReason>` on the
-//! Rust side; its docs explain why an empty result is unrepresentable. The Python mirror raises [`MeasureRejected`],
-//! a plain exception whose single argument is one of the eight reason strings
-//! (`"profile_too_short"`, `"no_edge"`, `"wrong_polarity"`, `"too_oblique"`,
-//! `"off_image"`, `"incomplete_sequence"`, `"low_contrast"`, `"no_crossing"`):
-//! `except vm.MeasureRejected as e: reason = e.args[0]`. This is the ordinary
-//! Python idiom for "this call has a well-defined failure mode", and it composes
-//! with `try`/`except` instead of asking every caller to unwrap a tagged result
-//! by hand.
-//!
-//! `MetrologyModel.apply` is different: it always returns one entry per
-//! object, in order, and an exception on the first failure would discard the
-//! others (that discarding is exactly what the Rust side's `Vec<Result<_>>`
-//! return type was chosen to prevent). Its Python mirror instead returns a
-//! list where each entry is either a [`MetrologyResult`] or a
-//! [`MetrologyError`] carrying the failure message — a small tagged union in
-//! place of an exception, because the caller needs all the entries, not just
-//! the first problem.
+//! A measurement that found nothing is a result with its reason, never an exception: a
+//! caliper returns [`CaliperEdges`] with a `reject`, a capper a [`RibbonEnd`] with one, and
+//! `MetrologyModel.apply` one entry per object, in order, a [`MetrologyResult`] or a
+//! [`MetrologyError`] with the message. Where Rust has the reason in the `Err` of a `Result`,
+//! Python has it in the field.
 
 // Reported residuals and rejections: invariant 21.
 
 use crate::error::ConfigError;
+use crate::types::ShapeMatch;
 use std::num::NonZeroUsize;
 
+use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
-use pyo3::{create_exception, exceptions::PyException};
 use vision_metrology::measure::{MeasureArc, MeasureRadial, MeasureRect, MeasureStrip};
 use vm_primitives::{Point2f, Similarity2f, Vec2f, similarity_from_parts, wrap_angle};
 
@@ -39,24 +25,15 @@ mod ribbon;
 mod ribbon_cap;
 mod ribbon_trace;
 
-pub use caliper::{Caliper, CaliperTrace};
+pub use caliper::{Caliper, CaliperEdges, CaliperPairs, CaliperTrace};
 pub use edge_track::{EdgeTrace, EdgeTracker, TrackedEdge};
 pub use model::{
     CaliperDiagnostics, CaliperPlacement, MetrologyError, MetrologyModel, MetrologyObject,
     MetrologyResult, MetrologyShape, ObjectTrace,
 };
 pub use ribbon::{RibbonPass, RibbonSolve, RibbonTracker, TrackedRibbon};
-pub use ribbon_cap::{
-    RibbonCap, RibbonCapRejected, RibbonCapTrace, RibbonCapper, RibbonEnd, RibbonEnds,
-};
+pub use ribbon_cap::{RibbonCap, RibbonCapTrace, RibbonCapper, RibbonEnd, RibbonEnds};
 pub use ribbon_trace::{RibbonPassTrace, RibbonStationTrace, RibbonTrace};
-
-create_exception!(
-    vision_metrology,
-    MeasureRejected,
-    PyException,
-    "A caliper found no edge; `args[0]` names which gate rejected it."
-);
 
 /// `Translation(position) ∘ sR ∘ Translation(−origin)`, as a similarity.
 ///
@@ -78,6 +55,48 @@ fn pose_from(position: Point2f, angle: f32, scale: f32, origin: Point2f) -> PyRe
         position.y - scale * (sn * origin.x + cs * origin.y),
     );
     Ok(similarity_from_parts(t, wrap_angle(angle), scale))
+}
+
+/// Where a model is placed: `x` is a `ShapeMatch`, or a number with `y` and the rest of a pose.
+///
+/// `around_origin` says whether the model was drawn about `(0, 0)`, and is asked only when a
+/// pose comes without its `origin`.
+fn fixture_from(
+    x: &Bound<'_, PyAny>,
+    y: Option<f32>,
+    angle: Option<f32>,
+    scale: Option<f32>,
+    origin: Option<(f32, f32)>,
+    around_origin: impl FnOnce() -> bool,
+) -> PyResult<Similarity2f> {
+    if let Ok(found) = x.cast::<ShapeMatch>() {
+        if y.is_some() || angle.is_some() || scale.is_some() || origin.is_some() {
+            return Err(PyTypeError::new_err(
+                "a ShapeMatch holds the whole pose: leave out y, angle, scale and origin",
+            ));
+        }
+        return Ok(found.borrow().pose);
+    }
+    let (Ok(x), Some(y)) = (x.extract::<f32>(), y) else {
+        return Err(PyTypeError::new_err(format!(
+            "the place must be one ShapeMatch from ShapeMatcher.find, or the numbers x and y; \
+             got {}{}",
+            x.get_type().name()?,
+            if y.is_some() { "" } else { " without y" },
+        )));
+    };
+    let (angle, scale) = (angle.unwrap_or(0.0), scale.unwrap_or(1.0));
+    let unmoved = (x, y, angle, scale) == (0.0, 0.0, 0.0, 1.0);
+    let at = origin.unwrap_or((0.0, 0.0));
+    let fixture = pose_from(Point2f::new(x, y), angle, scale, Point2f::new(at.0, at.1))?;
+    if origin.is_none() && !unmoved && !around_origin() {
+        return Err(ConfigError::new_err(
+            "origin is missing: the objects of this model do not lie around (0, 0). Pass the \
+             ShapeMatch itself, or by name the point of the model that lands at (x, y), such as \
+             origin=model.origin of the ShapeModel; origin=(0, 0) keeps the coordinates as they are",
+        ));
+    }
+    Ok(fixture)
 }
 
 fn rect_from(center: (f32, f32), angle: f32, half_len: f32, half_width: f32) -> MeasureRect {

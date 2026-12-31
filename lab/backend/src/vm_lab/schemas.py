@@ -367,6 +367,11 @@ class MeasureObjectResultOut(BaseModel):
     rms: float | None = None
     max_dev: float | None = None
     n_used: int | None = None
+    n_placed: int | None = Field(default=None, description="How many calipers were placed.")
+    status: str | None = Field(
+        default=None,
+        description="How the fit ended: `converged`, or for example `low_coverage` where it used less than half of the calipers.",
+    )
     message: str | None = None
 
     # Millimetre values, present only when `MeasureRequest.calibration_id` was set. They

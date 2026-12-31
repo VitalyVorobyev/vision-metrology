@@ -202,8 +202,8 @@ pub fn displacement_masked(
             .estimate(
                 &*prev,
                 &*curr,
-                prev_mask.as_ref().map(|m| m.as_view()).as_ref(),
-                curr_mask.as_ref().map(|m| m.as_view()).as_ref(),
+                prev_mask.as_ref().map(|m| m.as_view()),
+                curr_mask.as_ref().map(|m| m.as_view()),
                 None,
                 &cfg,
             )

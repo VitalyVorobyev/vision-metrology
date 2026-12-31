@@ -452,7 +452,9 @@ class DisplacementConfig:
 @final
 class MomentScaleConfig:
     """Settings of `estimate_scale_moments`. `polarity` defaults to "dark_on_bright" and
-    `min_area` to 25 pixels."""
+    `min_area` to 25 pixels.
+
+    Experimental: may change in any minor release."""
 
     polarity: str  # 'dark_on_bright' or 'bright_on_dark'
     min_area: int
@@ -464,7 +466,9 @@ class MomentScaleConfig:
 class LogPolarScaleConfig:
     """Settings of `estimate_scale_logpolar`. `scale_search` (0.4, 2.5) is the range of
     scales tried. `angle_margin` in radians also searches rotation, up to half a turn each
-    way; `None` (default) does not. A negative margin raises `ConfigError`."""
+    way; `None` (default) does not. A negative margin raises `ConfigError`.
+
+    Experimental: may change in any minor release."""
 
     scale_search: Tuple[float, float]
     angle_margin: Optional[float]
@@ -478,7 +482,9 @@ class LogPolarScaleConfig:
 
 @final
 class ScaleInvariantConfig:
-    """`find_scale_invariant_roi`/`find_scale_invariant_center` parameters."""
+    """`find_scale_invariant_roi`/`find_scale_invariant_center` parameters.
+
+    Experimental: may change in any minor release."""
 
     moments: MomentScaleConfig
     logpolar: LogPolarScaleConfig
@@ -513,7 +519,7 @@ class Locate:
     def midpoint_crossing(endpoint_samples: int = 3, min_contrast: float = 0.05) -> Locate:
         """One edge where the smoothed profile crosses the mean of its end levels
         (medians of the first and last `endpoint_samples` samples), nearest the
-        middle. Raises `MeasureRejected("low_contrast")` when the levels differ by
+        middle. Rejected as `"low_contrast"` when the levels differ by
         less than `min_contrast`, `"wrong_polarity"` when their order is not the
         configured polarity, and `"no_crossing"` when there is no crossing."""
         ...
@@ -579,7 +585,7 @@ class MeasureConfig:
         from the image at each profile point, as `ProfileSampler` does, with peaks
         refined on that continuous response; a sample whose support leaves the image
         reads 0 and is never evidence). `off_image` is "fill" (default: sample outside the image with
-        `border_mode` and measure) or "reject" (raise `MeasureRejected("off_image")`
+        `border_mode` and measure) or "reject" (reject as `"off_image"`
         whenever any sample lies outside the image). The string fields accept only
         these names, here and on assignment; anything else raises `ConfigError`."""
         ...
@@ -1549,7 +1555,9 @@ class Displacement:
 class ScaleEstimate:
     """One `estimate_scale_*` answer. `score`'s meaning differs between
     estimators (a fill-fraction diagnostic for moments, a ZNCC correlation
-    score for log-polar) -- see each function's own docs, not this class."""
+    score for log-polar) -- see each function's own docs, not this class.
+
+    Experimental: may change in any minor release."""
 
     scale: float
     angle: Optional[float]
@@ -1620,9 +1628,9 @@ class MetrologyObject:
     `caliper_half_len` (10) either side of it and averages over `caliper_half_width` (5)
     either side of its axis, in model units. `corner_margin` (3) is the clearance between a
     caliper and the corner of a rectangle, or the point where a side of a slot turns into its
-    end; other shapes ignore it. A length of 0 or less, of a caliper or of the
-    shape, is a mistake in the object: `MetrologyModel.apply` and `layout` report it as a
-    `MetrologyError` in the object's place. `measure` defaults to a `MeasureConfig` that takes the strongest edge,
+    end; other shapes ignore it. `min_share` (0.5) is the least share of the calipers that the
+    fit must use to count as "converged"; 0 accepts any. A length of 0 or less, of a caliper or of the
+    shape, is a mistake in the object, and `MetrologyModel.add` raises `ConfigError`. `measure` defaults to a `MeasureConfig` that takes the strongest edge,
     `fit` to `FitConfig()`.
 
     The calipers overlap on an outline shorter than 32 × 10 px, and the fit then states too
@@ -1636,6 +1644,7 @@ class MetrologyObject:
     measure: MeasureConfig
     fit: FitConfig
     corner_margin: float
+    min_share: float
     def __new__(
         cls,
         shape: MetrologyShape,
@@ -1645,6 +1654,7 @@ class MetrologyObject:
         measure: Optional[MeasureConfig] = None,
         fit: Optional[FitConfig] = None,
         corner_margin: Optional[float] = None,
+        min_share: Optional[float] = None,
     ) -> MetrologyObject: ...
 
 @final
@@ -1652,9 +1662,11 @@ class MetrologyResult:
     """One measured object, in image coordinates. The field named by `kind` ("line",
     "circle", "ellipse", "rectangle" or "slot") holds the fit; `hits` the edge of every caliper
     that found one, and `inliers` the indices into `hits` of those the fit used, in ascending
-    order. `rms` and `max_dev` are in pixels.
+    order. `rms` and `max_dev` are in pixels. The fit used `n_used` of the `n_placed` calipers.
 
-    `status` is that of the fit: see `Circle`. It is "incomplete" for a rectangle or slot of
+    `status` is that of the fit: see `Circle`. It is "low_coverage" where a converged fit used
+    less than `MetrologyObject.min_share` of the calipers: the rest of the object may be
+    covered, and `rms` does not show how far the shape is off. It is "incomplete" for a rectangle or slot of
     which some part was not found: `rectangle.sides`, or `slot.sides` and `slot.ends`, hold the
     parts that were, and `inliers` is empty. `MetrologyModel.explain` says for each caliper why
     it found nothing."""
@@ -1667,6 +1679,7 @@ class MetrologyResult:
     slot: Optional[SlotFit]
     rms: float
     max_dev: float
+    n_placed: int
     n_used: int
     status: str
     hits: List[MeasureEdge]
@@ -1700,47 +1713,66 @@ class CaliperPlacement:
 class MetrologyModel:
     """Nominal shapes measured together at the pose where a part was found.
 
-    `add` the shapes in model coordinates, then call `apply` with a match's `x`, `y`,
-    `angle` and `scale`. A model point `p` lands at
-    `(x, y) + scale * R(angle) * (p - origin)`: pass `ShapeModel.origin` as `origin` when
-    the shapes are drawn in the reference image."""
+    `add` the shapes as they lie in the image that the part was taught from, then call
+    `apply(image, match)` with a match of `ShapeMatcher.find`.
+
+    A pose from elsewhere is given as numbers: a model point `p` lands at
+    `(x, y) + scale * R(angle) * (p - origin)`, with `angle` 0 and `scale` 1 by default.
+    `origin` is the model point that lands at `(x, y)`, by default `(0, 0)`. Leaving it out
+    raises `ConfigError` when the shapes do not lie around `(0, 0)`, since they would land beside
+    the part. At `(0, 0)` without a turn or a scale, shapes are measured where they were
+    drawn."""
 
     def __new__(cls) -> MetrologyModel: ...
     def add(self, object: MetrologyObject) -> int:
-        """Add an object and return its index in the results."""
+        """Add an object and return its index in the results. Raises `ConfigError` for one that
+        no image can be measured with: too few calipers, a length of 0 or less, a setting that
+        `Caliper` or a fit refuses."""
     @property
     def num_objects(self) -> int:
         """How many objects were added."""
+    @overload
+    def apply(self, image: ImageAny, x: ShapeMatch) -> List[Union[MetrologyResult, MetrologyError]]: ...
+    @overload
     def apply(
         self,
         image: ImageAny,
         x: float,
         y: float,
-        angle: float = 0.0,
-        scale: float = 1.0,
-        origin: Tuple[float, float] = (0.0, 0.0),
+        angle: Optional[float] = None,
+        scale: Optional[float] = None,
+        *,
+        origin: Optional[Tuple[float, float]] = None,
     ) -> List[Union[MetrologyResult, MetrologyError]]:
-        """Measure every object at the given pose. Returns one entry per object, in the order
+        """Measure every object at a match, or at the pose `x`, `y`, ... Returns one entry per object, in the order
         added: a `MetrologyResult`, or a `MetrologyError` for an object that failed."""
+    @overload
+    def layout(self, x: ShapeMatch) -> List[Union[List[CaliperPlacement], MetrologyError]]: ...
+    @overload
     def layout(
         self,
         x: float,
         y: float,
-        angle: float = 0.0,
-        scale: float = 1.0,
-        origin: Tuple[float, float] = (0.0, 0.0),
+        angle: Optional[float] = None,
+        scale: Optional[float] = None,
+        *,
+        origin: Optional[Tuple[float, float]] = None,
     ) -> List[Union[List[CaliperPlacement], MetrologyError]]:
-        """Where every caliper sits at the given pose, without an image. Use it to draw them.
+        """Where every caliper sits at a match or a pose, as in `apply`, without an image. Use it to draw them.
         Returns one entry per object, in the order added: its placements in caliper order, or a
         `MetrologyError` that says why the object has no place, as `apply` returns it."""
+    @overload
+    def explain(self, image: ImageAny, x: ShapeMatch) -> List[ObjectTrace]: ...
+    @overload
     def explain(
         self,
         image: ImageAny,
         x: float,
         y: float,
-        angle: float = 0.0,
-        scale: float = 1.0,
-        origin: Tuple[float, float] = (0.0, 0.0),
+        angle: Optional[float] = None,
+        scale: Optional[float] = None,
+        *,
+        origin: Optional[Tuple[float, float]] = None,
     ) -> List[ObjectTrace]:
         """`apply` and `Caliper.explain` in one pass: per object, what `apply`
         returns plus every caliper's placement and trace."""
@@ -1859,12 +1891,12 @@ class Caliper:
         across: Optional[int] = None,
     ) -> None:
         """Move to a strip; the arguments are those of `strip`."""
-    def measure(self, img: ImageAny) -> List[MeasureEdge]:
-        """The edges at the current placement, in scan order. Raises `MeasureRejected` when
-        there is none."""
-    def measure_pairs(self, img: ImageAny) -> List[MeasurePair]:
-        """Every bar and gap at the current placement. Raises `MeasureRejected` when there is
-        no edge; empty when there are edges and no two of them form a pair. To see why, call
+    def measure(self, img: ImageAny) -> CaliperEdges:
+        """The edges at the current placement, in scan order. Empty when there is none, and
+        `reject` says why."""
+    def measure_pairs(self, img: ImageAny) -> CaliperPairs:
+        """Every bar and gap at the current placement. Empty with a `reject` when there is no
+        edge, and without one when no two edges form a pair. To see why, call
         `explain` on a caliper with `select="all"` and `polarity="any"`: its trace lists
         every edge found and the response it was found in."""
     def profile(self) -> List[float]:
@@ -1880,15 +1912,40 @@ class Caliper:
         `LevelEdge.x`) sits `x * spacing` from the first sample."""
         ...
     def explain(self, img: ImageAny) -> CaliperTrace:
-        """Measure and keep every intermediate. Never raises `MeasureRejected`:
-        a rejection is the trace's `reject`."""
+        """Measure and keep every intermediate."""
         ...
+
+@final
+class CaliperEdges:
+    """What `Caliper.measure` found: a sequence of `MeasureEdge`s in scan order, also in
+    `edges`. It is empty when nothing was found, and `reject` then says why:
+    `"profile_too_short"`, `"no_edge"`, `"wrong_polarity"`, `"too_oblique"`, `"off_image"`,
+    `"incomplete_sequence"`, `"low_contrast"` or `"no_crossing"`."""
+
+    @property
+    def edges(self) -> List[MeasureEdge]: ...
+    @property
+    def reject(self) -> Optional[str]: ...
+    def __len__(self) -> int: ...
+    def __getitem__(self, index: int) -> MeasureEdge: ...
+
+@final
+class CaliperPairs:
+    """What `Caliper.measure_pairs` found: a sequence of `MeasurePair`s in scan order, also in
+    `pairs`. `reject` is as in `CaliperEdges`, and `None` for edges of which no two form a
+    pair."""
+
+    @property
+    def pairs(self) -> List[MeasurePair]: ...
+    @property
+    def reject(self) -> Optional[str]: ...
+    def __len__(self) -> int: ...
+    def __getitem__(self, index: int) -> MeasurePair: ...
 
 @final
 class CaliperTrace:
     """Everything one caliper measurement computed. `edges` and `reject` are
-    exactly what `measure` returns or raises; `spacing` is what
-    `Caliper.spacing()` reports."""
+    those of `measure`; `spacing` is what `Caliper.spacing()` reports."""
 
     spacing: float
     samples: int
@@ -1917,17 +1974,6 @@ class ConfigError(ValueError):
     before it starts, an unknown name. Correct the call. An image or an array that cannot be
     processed is a plain `ValueError`."""
 
-class MeasureRejected(Exception):
-    """Raised by `Caliper.measure` and `measure_pairs`; `args[0]` is one of `"profile_too_short"`,
-    `"no_edge"`, `"wrong_polarity"`, `"too_oblique"`, `"off_image"`,
-    `"incomplete_sequence"`, `"low_contrast"` or `"no_crossing"`."""
-
-class RibbonCapRejected(Exception):
-    """Raised by `RibbonCapper.measure` when the end was not measured; `args[0]` is one
-    of `"geometry"` (the walls or the heading are degenerate), `"unobserved"` (too few
-    rays observed), `"weak"` (too little evidence along the rim) or `"open"` (no end
-    closes the walls within the search)."""
-
 @final
 class RibbonCap:
     """A measured ribbon end's rim. `rim` is (K, 2), one point per ray, from the wall on
@@ -1951,7 +1997,8 @@ class RibbonCap:
 @final
 class RibbonEnd:
     """One end of a tracked ribbon. `station` indexes the tracked ribbon's arrays at the
-    station whose walls the rim starts from (`None` without walls). `cap` is the measured
+    station whose walls the rim starts from (`None` without walls, and from
+    `RibbonCapper.measure`). `cap` is the measured
     rim, or `None` with `reject` naming why: "no_walls", "geometry", "unobserved",
     "weak" or "open". The outline at this end is the walls up to `station`, then the
     rim; the stations beyond it, noise pairs past the end included, stay in the arrays."""
@@ -2303,11 +2350,13 @@ class RibbonCapper:
         heading: Tuple[float, float],
         polarity: str = "light",
         mask: Optional[MaskIn] = None,
-    ) -> RibbonCap:
+    ) -> RibbonEnd:
         """Measure the end whose last wall points are `walls` (-n side, then +n side),
         heading towards the end along `heading`. `polarity` is "light" (default) or
-        "dark"; the mask's zeros carry no evidence. Raises `RibbonCapRejected` when the end
-        was not measured."""
+        "dark"; the mask's zeros carry no evidence. The result has the `cap`, or the
+        `reject` that says why the end was not measured: "geometry" (the walls or the heading
+        are degenerate), "unobserved" (too few rays observed), "weak" (too little evidence
+        along the rim) or "open" (no end closes the walls within the search)."""
         ...
 
 @final
@@ -3554,7 +3603,9 @@ class PieceConfig:
       residuals show it too, and the larger of the two counts. A short piece shows too little of
       it by chance, so with `None` (default) it is at least 4 up to 250 points, and `1000 / n`
       for `n` points from there to 1000. Points without correlation then state twice their
-      error: give 1 for them, or the `correlation` of a longer piece of the same profile."""
+      error: give 1 for them, or the `correlation` of a longer piece of the same profile.
+
+    Experimental: may change in any minor release."""
 
     fit: FitConfig
     min_points: int
@@ -3575,7 +3626,9 @@ class ProfileFrame:
     """The 2-D frame that a `Profile` lies in: an origin, the direction `across`, its first
     coordinate, and the direction `up`, its second one. `up` is kept, and `across` is turned
     square to it. It has the units and the frame of the points that it is applied to. Raises
-    `ValueError` for directions that are not finite, have no length, or are less than 5° apart."""
+    `ValueError` for directions that are not finite, have no length, or are less than 5° apart.
+
+    Experimental: may change in any minor release."""
 
     def __new__(
         cls,
@@ -3608,7 +3661,9 @@ class LinePiece:
 
     `n_points` counts the points in the range, `longest_hole` is the longest stretch without
     one, and `correlation` how many neighbouring points count as one independent one, as the
-    covariance of `fit` takes it."""
+    covariance of `fit` takes it.
+
+    Experimental: may change in any minor release."""
 
     @property
     def fit(self) -> Optional[Line]: ...
@@ -3623,7 +3678,9 @@ class LinePiece:
 
 @final
 class CirclePiece:
-    """A round piece of a profile. As `LinePiece`, with a `Circle`."""
+    """A round piece of a profile. As `LinePiece`, with a `Circle`.
+
+    Experimental: may change in any minor release."""
 
     @property
     def fit(self) -> Optional[Circle]: ...
@@ -3641,7 +3698,9 @@ class Step:
     """The step from one straight piece to another. `height` is positive when the other piece
     is above the datum. It is `None` when there is none, and `reject` then says why:
     "too_oblique" or "overlap". `angle` is from the datum to the other piece in radians,
-    positive when the other one rises more."""
+    positive when the other one rises more.
+
+    Experimental: may change in any minor release."""
 
     height: Optional[Measured]
     angle: Measured
@@ -3649,7 +3708,9 @@ class Step:
 
 @final
 class Corner:
-    """Where two straight pieces cross, and their angle in radians, 0 to π. A flat sheet has π."""
+    """Where two straight pieces cross, and their angle in radians, 0 to π. A flat sheet has π.
+
+    Experimental: may change in any minor release."""
 
     point: MeasuredPoint
     angle: Measured
@@ -3657,7 +3718,9 @@ class Corner:
 @final
 class Sheet:
     """One side of a `seam`: the flat `face` beside the gap and its `edge`, a fitted `Circle` for a
-    rounded one, or a point such as that of `Profile.end_of_face`."""
+    rounded one, or a point such as that of `Profile.end_of_face`.
+
+    Experimental: may change in any minor release."""
 
     def __new__(cls, face: Line, edge: Union[Circle, MeasuredPoint]) -> Sheet: ...
 
@@ -3665,7 +3728,9 @@ class Sheet:
 class Seam:
     """`gap` is the distance of the two edges along the face of the datum sheet. It is `None`
     when there is none, and `reject` then says why: "too_oblique" or "closed". `flush` is the
-    step from the face of the datum sheet to that of the other one."""
+    step from the face of the datum sheet to that of the other one.
+
+    Experimental: may change in any minor release."""
 
     gap: Optional[Measured]
     flush: Step
@@ -3676,7 +3741,9 @@ class Extremum:
     """An extreme point: its place in the frame of the profile, and its height over the datum.
     Both are `None` when there is none, and `reject` then says why. "too_few_points": no window has
     5 points on each side of its middle. The others say what the profile comes to before it has
-    fallen clearly: "at_end" of the range, a "hole", or an edge or a ridge, "other_shape"."""
+    fallen clearly: "at_end" of the range, a "hole", or an edge or a ridge, "other_shape".
+
+    Experimental: may change in any minor release."""
 
     point: Optional[Tuple[float, float]]
     height: Optional[Measured]
@@ -3687,7 +3754,9 @@ class Area:
     """The area between a profile and a line, in squared units. `above` and `below` the line
     are never negative, and noise adds to both; `net` is their difference. `length` is the
     stretch that the area covers, and `missing` the stretch without samples, whose area is
-    not in the result."""
+    not in the result.
+
+    Experimental: may change in any minor release."""
 
     above: Measured
     below: Measured
@@ -3701,8 +3770,10 @@ class Profile:
     row per scan line, in order, and NaN where a scan line has no point. Every `range` is
     `(from, to)` in `x`, and raises `ConfigError` when it is empty or not finite.
 
-    Experimental: the definitions and the numbers were tested on rendered images of a synthetic
-    scanner only, not on parts of known size."""
+    The definitions and the numbers were tested on rendered images of a synthetic scanner
+    only, not on parts of known size.
+
+    Experimental: may change in any minor release."""
 
     def __new__(cls, points: PointsIn) -> Profile: ...
     @staticmethod
@@ -3758,14 +3829,20 @@ def step(datum: Line, other: Line, max_angle: float) -> Step:
     """The step from the piece `datum` to the piece `other` beside it. It is measured square to
     `datum`, midway between the ends that face each other. Pieces at more than `max_angle`, in
     radians, have none. Raises `ConfigError` for a `max_angle` that is not in the range from 0
-    to below π/2."""
+    to below π/2.
+
+    Experimental: may change in any minor release."""
 
 def corner(a: Line, b: Line) -> Optional[Corner]:
-    """The corner of two straight pieces, or `None` when they are parallel."""
+    """The corner of two straight pieces, or `None` when they are parallel.
+
+    Experimental: may change in any minor release."""
 
 def seam(datum: Sheet, other: Sheet, max_angle: float) -> Seam:
     """Gap and flush between two sheets side by side. The gap is measured along the face of
-    `datum`, between the outermost points of the two edges. `max_angle` is as for `step`."""
+    `datum`, between the outermost points of the two edges. `max_angle` is as for `step`.
+
+    Experimental: may change in any minor release."""
 
 @final
 class PlaneFit:
@@ -3812,7 +3889,9 @@ def fit_plane(pts: RaysIn, config: Optional[FitConfig] = None) -> PlaneFit:
 class HeightGrid:
     """The cells of a `HeightMap`. `origin` is the centre of the cell in column 0 and row 0, and
     `step` the distance between columns and between rows, both in the unit of the points.
-    `width` columns lie along `x` and `height` rows along `y`; a map has at most 2^28 cells."""
+    `width` columns lie along `x` and `height` rows along `y`; a map has at most 2^28 cells.
+
+    Experimental: may change in any minor release."""
 
     origin: Tuple[float, float]
     step: Tuple[float, float]
@@ -3851,7 +3930,9 @@ class Volume:
 @final
 class PlaneStep:
     """`height` is the distance of the middle of the other region from the plane of the datum,
-    positive above it. `angle` is between the planes in radians, 0 or more."""
+    positive above it. `angle` is between the planes in radians, 0 or more.
+
+    Experimental: may change in any minor release."""
 
     height: Measured
     angle: float
@@ -3867,7 +3948,7 @@ class HeightMap:
     A `mask` argument has the shape of the map and is non-zero inside; `None` takes all cells.
     One of another shape raises `ValueError`.
 
-    Experimental, as `Profile`."""
+    Experimental: may change in any minor release."""
 
     def __new__(cls, grid: HeightGrid) -> HeightMap: ...
     @staticmethod
@@ -3929,7 +4010,9 @@ class HeightMap:
 
 def plane_step(datum: PlaneFit, other: PlaneFit) -> PlaneStep:
     """The step between two regions of a height map: the distance of the middle of the region of
-    `other` from the plane `datum`, square to it."""
+    `other` from the plane `datum`, square to it.
+
+    Experimental: may change in any minor release."""
 
 # ---------------------------------------------------------------------------
 # curve: planar curve geometry
@@ -3989,7 +4072,9 @@ class OffsetDefect:
     where |d·κ| ≥ 1), "self_intersection" (it runs nearer than |d| to another part of
     the curve) or "collapse" (a closed offset with no valid point). `start` and `end`
     are output point indices; `s_start` and `s_end` are source arc lengths, and on a
-    closed curve a stretch across the seam ends below where it starts."""
+    closed curve a stretch across the seam ends below where it starts.
+
+    Experimental: may change in any minor release."""
 
     @property
     def kind(self) -> str: ...
@@ -4007,7 +4092,9 @@ class OffsetCurve:
     """A signed offset of a `Curve`. Every span is tagged valid or invalid, and the
     invalid stretches are listed in `defects`; nothing is removed or repaired. A point
     is valid when no part of the source is nearer to it than |d| (and, with miter
-    joins, it is not inside another corner's miter)."""
+    joins, it is not inside another corner's miter).
+
+    Experimental: may change in any minor release."""
 
     @property
     def points(self) -> PointsF32:
@@ -4084,7 +4171,9 @@ class Curve:
         joined by `join`: "round" (chords turning at most `max_angle` radians) or
         "miter" (bevelled past `miter_limit` times the distance). Offset a pixel curve
         in millimetres after `to_plane`, not before. Raises `ValueError` for a
-        non-finite distance or a join setting out of range."""
+        non-finite distance or a join setting out of range.
+
+        Experimental: may change in any minor release."""
     def to_plane(self, camera: CameraModel, pose: Pose3, plane: Plane3) -> Curve:
         """This pixel curve mapped point by point onto a calibrated plane, in
         millimetres, so that its frames are metric. Raises `ValueError` when a vertex
@@ -4099,7 +4188,9 @@ ArrayF64 = npt.NDArray[np.float64]
 
 @final
 class MotionNoise:
-    """Per-step 1-σ change of the increment, at the rig's lever centre."""
+    """Per-step 1-σ change of the increment, at the rig's lever centre.
+
+    Experimental: may change in any minor release."""
     translation_mm: float
     rotation_rad: float
     def __new__(cls, *, translation_mm: float = 0.1, rotation_rad: float = 1e-3) -> MotionNoise: ...
@@ -4108,7 +4199,9 @@ class MotionNoise:
 class RigPoseTuning:
     """Numerical effort of `RigPoseEstimator`: the most `iterations` per step, the update in
     mm below which they stop, and a floor in px added in quadrature to every shift's
-    standard deviation."""
+    standard deviation.
+
+    Experimental: may change in any minor release."""
 
     iterations: int
     tolerance_mm: float
@@ -4125,7 +4218,9 @@ class RigPoseConfig:
     a third of that σ. A step whose rotation is mostly the expected one, because there is one
     view or they see nearly the same point, is a `'single_view'` one. With `'zero'` a real
     rotation is drawn towards none at every such step, and the reported σ does not cover
-    what is lost."""
+    what is lost.
+
+    Experimental: may change in any minor release."""
     anchor: tuple[float, float, float]
     huber_k: float
     tukey_c: float | None
@@ -4149,7 +4244,9 @@ class RigSmootherConfig:
     steps, and two that disagree, are rejected. Two that agree within ten steps, or three or
     more in a row, count as motion: they are used, and their `gated` flags are cleared. A
     move that comes back less often than every ten steps is lost as an error: raise
-    `motion_noise` for such a stop-and-go motion."""
+    `motion_noise` for such a stop-and-go motion.
+
+    Experimental: may change in any minor release."""
 
     motion_noise: MotionNoise
     gate_sigma: float | None
@@ -4159,7 +4256,9 @@ class RigSmootherConfig:
 @final
 class RigTrajectory:
     """Per-frame arrays have one row per frame, the anchor first; per-view arrays
-    one row per step. NaN marks an absent value."""
+    one row per step. NaN marks an absent value.
+
+    Experimental: may change in any minor release."""
     @property
     def poses(self) -> ArrayF64: ...                    # (F, 3) tx, ty, theta
     @property
@@ -4229,7 +4328,9 @@ class RigTrajectory:
 @final
 class RigSmoothed:
     """A smoothed trajectory, one row per frame, the anchor first. `gated` flags the steps
-    whose own measurement was rejected and not taken back."""
+    whose own measurement was rejected and not taken back.
+
+    Experimental: may change in any minor release."""
 
     @property
     def poses(self) -> ArrayF64: ...                    # (F, 3)
@@ -4248,7 +4349,9 @@ class RigSmoothed:
 
 @final
 class RigPoseEstimator:
-    """One rigid SE(2) substrate pose per frame from per-view translations."""
+    """One rigid SE(2) substrate pose per frame from per-view translations.
+
+    Experimental: may change in any minor release."""
     def __new__(cls, config: RigPoseConfig | None = None) -> RigPoseEstimator: ...
     def estimate(self, plane_to_image: ArrayF64, d_px: ArrayF64, covariance: ArrayF64,
                  centroid: ArrayF64, accepted: npt.NDArray[np.bool_],
@@ -4434,7 +4537,9 @@ def estimate_scale_moments(
 ) -> Optional[ScaleEstimate]:
     """Estimate scale from a segmented scene blob's spatial spread vs. the
     taught model's own. Works on any model. `None` when no component of `config.min_area`
-    pixels is found."""
+    pixels is found.
+
+    Experimental: may change in any minor release."""
 
 def estimate_scale_logpolar(
     scene: ImageU8,
@@ -4446,7 +4551,9 @@ def estimate_scale_logpolar(
     log-polar ZNCC correlation. Requires `model.teach_point_count > 0`
     (teach data, from format 4 or later). Edges in the inner quarter of the
     model's radius do not count, so a part whose strong edges all lie there can
-    be estimated far off. `None` when the scene has no edge around `approx_center`."""
+    be estimated far off. `None` when the scene has no edge around `approx_center`.
+
+    Experimental: may change in any minor release."""
 
 def find_scale_invariant_roi(
     scene: ImageU8,
@@ -4457,7 +4564,9 @@ def find_scale_invariant_roi(
     """Estimate scale via `estimate_scale_moments` over `roi`, resample
     `model` at that estimate, and verify in a narrow band -- one call for
     the whole estimate-then-verify strategy. Empty list, not an error, when there is
-    nothing to estimate from or nothing scores above `config.search.min_score`."""
+    nothing to estimate from or nothing scores above `config.search.min_score`.
+
+    Experimental: may change in any minor release."""
 
 def find_scale_invariant_center(
     scene: ImageU8,
@@ -4466,7 +4575,9 @@ def find_scale_invariant_center(
     config: Optional[ScaleInvariantConfig] = None,
 ) -> List[ShapeMatch]:
     """Same as `find_scale_invariant_roi`, estimating scale via
-    `estimate_scale_logpolar` around `center` instead of segmenting `roi`."""
+    `estimate_scale_logpolar` around `center` instead of segmenting `roi`.
+
+    Experimental: may change in any minor release."""
 
 # ---------------------------------------------------------------------------
 # Free functions

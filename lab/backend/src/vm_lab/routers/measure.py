@@ -124,7 +124,8 @@ def fit_config(obj: MeasureObjectIn) -> vm.FitConfig:
     return vm.FitConfig(loss=loss, loss_scale=radius)
 
 
-def metrology_model(objects: list[MeasureObjectIn]) -> vm.MetrologyModel:
+def metrology_model(objects: list[MeasureObjectIn], min_share: float | None = None) -> vm.MetrologyModel:
+    """The objects of a request. `None` leaves the library's least share of used calipers."""
     model = vm.MetrologyModel()
     for obj in objects:
         with refusals():
@@ -136,6 +137,7 @@ def metrology_model(objects: list[MeasureObjectIn]) -> vm.MetrologyModel:
                     caliper_half_width=obj.caliper_half_width,
                     measure=_measure_config(obj),
                     fit=fit_config(obj),
+                    min_share=min_share,
                 )
             )
     return model
@@ -331,6 +333,8 @@ async def measure(req: MeasureRequest) -> MeasureResponse:
                 rms=raw.rms,
                 max_dev=raw.max_dev,
                 n_used=raw.n_used,
+                n_placed=raw.n_placed,
+                status=raw.status,
                 circle_cx_mm=circle_cx_mm,
                 circle_cy_mm=circle_cy_mm,
                 circle_r_mm=circle_r_mm,

@@ -66,10 +66,10 @@ use curve_py::{Curve, CurveFrames, CurvePoint, NearestPoint, OffsetCurve, Offset
 use detector::Edge2DDetector;
 use match_py::{CropSpec, LevelInfo, ShapeMatcher, ShapeModel};
 use measure_py::{
-    Caliper, CaliperDiagnostics, CaliperPlacement, CaliperTrace, MeasureRejected, MetrologyError,
-    MetrologyModel, MetrologyObject, MetrologyResult, MetrologyShape, ObjectTrace, RibbonCap,
-    RibbonCapRejected, RibbonCapTrace, RibbonCapper, RibbonEnd, RibbonEnds, RibbonPass,
-    RibbonPassTrace, RibbonSolve, RibbonStationTrace, RibbonTrace, RibbonTracker, TrackedRibbon,
+    Caliper, CaliperDiagnostics, CaliperEdges, CaliperPairs, CaliperPlacement, CaliperTrace,
+    MetrologyError, MetrologyModel, MetrologyObject, MetrologyResult, MetrologyShape, ObjectTrace,
+    RibbonCap, RibbonCapTrace, RibbonCapper, RibbonEnd, RibbonEnds, RibbonPass, RibbonPassTrace,
+    RibbonSolve, RibbonStationTrace, RibbonTrace, RibbonTracker, TrackedRibbon,
 };
 use metric_py::{
     BrownConrady5, CameraModel, PinholeIntrinsics, Plane3, PlaneGrid, load_laser_plane,
@@ -185,6 +185,8 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<MetrologyError>()?;
     m.add_class::<CaliperPlacement>()?;
     m.add_class::<CaliperTrace>()?;
+    m.add_class::<CaliperEdges>()?;
+    m.add_class::<CaliperPairs>()?;
     m.add_class::<ObjectTrace>()?;
     m.add_class::<CaliperDiagnostics>()?;
     m.add_class::<TrackedRibbon>()?;
@@ -208,8 +210,6 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
 
     // Exceptions
     m.add("ConfigError", m.py().get_type::<error::ConfigError>())?;
-    m.add("MeasureRejected", m.py().get_type::<MeasureRejected>())?;
-    m.add("RibbonCapRejected", m.py().get_type::<RibbonCapRejected>())?;
 
     // metric: free functions
     m.add_function(wrap_pyfunction!(pixel_to_plane, m)?)?;

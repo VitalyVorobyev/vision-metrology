@@ -158,7 +158,7 @@ def _part_verdict(dimensions: list[DimensionResultOut]) -> str:
 def _part(recipe: Recipe, index: int, img: np.ndarray, match: vm.ShapeMatch, metric: Metric | None, overlay: bool) -> InspectedPartOut:
     model = store.get_model(recipe.model.id)
     with refusals():
-        traces = metrology_model(recipe.objects).explain(
+        traces = metrology_model(recipe.objects, recipe.min_used).explain(
             img, x=match.x, y=match.y, angle=match.angle, scale=match.scale, origin=model.origin
         )
     features: dict[str, Feature | NotMeasured] = {}

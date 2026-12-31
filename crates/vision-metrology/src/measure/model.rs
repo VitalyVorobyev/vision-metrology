@@ -109,8 +109,11 @@ pub struct MetrologyResult {
     pub fit: MetrologyFit,
     /// The caliper edges the fit was computed from, in caliper order.
     ///
-    /// Shorter than the object's `n_calipers` when some calipers found nothing.
+    /// Shorter than `n_placed` when some calipers found nothing.
     pub hits: Vec<MeasureEdge>,
+    /// How many calipers were placed: the object's `n_calipers`. [`n_used`](Self::n_used) says
+    /// how many of them the fit used.
+    pub n_placed: usize,
 }
 
 impl MetrologyResult {
@@ -129,14 +132,35 @@ impl MetrologyResult {
 
     /// Whether the fit ended at the best one: see [`FitStatus`].
     ///
-    /// [`FitStatus::Incomplete`] for a rectangle or a slot with a part missing.
+    /// [`FitStatus::Incomplete`] for a rectangle or a slot with a part missing, and
+    /// [`FitStatus::LowCoverage`] when the fit used less than
+    /// [`MetrologyObject::min_share`] of the calipers. The fit inside carries the same status.
     pub fn status(&self) -> FitStatus {
         self.residuals().status
     }
 
-    /// How many caliper points the fit used.
+    /// How many caliper points the fit used, of [`n_placed`](Self::n_placed).
     pub fn n_used(&self) -> usize {
         self.residuals().n_used
+    }
+
+    /// Mark a converged fit that used less than `min_share` of the calipers.
+    fn check_coverage(&mut self, min_share: f32) {
+        // The quotient in `f32`, so that 11 of 20 is a share of 0.55.
+        let share = self.n_used() as f32 / self.n_placed as f32;
+        if share >= min_share || self.status() != FitStatus::Converged {
+            return;
+        }
+        let status = match &mut self.fit {
+            MetrologyFit::Line(f) => &mut f.status,
+            MetrologyFit::Circle(f) => &mut f.status,
+            MetrologyFit::Ellipse(f) => &mut f.status,
+            MetrologyFit::Rectangle(RectFit { rect: Ok(f), .. }) => &mut f.status,
+            MetrologyFit::Slot(SlotFit { slot: Ok(f), .. }) => &mut f.status,
+            // A part is missing, and the status says so.
+            MetrologyFit::Rectangle(_) | MetrologyFit::Slot(_) => return,
+        };
+        *status = FitStatus::LowCoverage;
     }
 
     fn residuals(&self) -> Residuals {
@@ -219,6 +243,12 @@ pub struct MetrologyObject {
     /// corner stays out of the average: the default of 3 px is enough for an edge blurred by
     /// up to 1 px. The other shapes have no corners and ignore it.
     pub corner_margin: f32,
+    /// The least share of the calipers, in `[0, 1]`, that the fit must use. Below it the status
+    /// is [`FitStatus::LowCoverage`] in place of [`FitStatus::Converged`].
+    ///
+    /// Where a cover hides a part of the object, the calipers at its border find the cover, and
+    /// the fewer good ones there are, the further these pull the fit. 0 accepts any share.
+    pub min_share: f32,
     /// Edge extraction parameters.
     pub measure: MeasureConfig,
     /// Fitting parameters. A robust loss here is what makes a single bad
@@ -228,7 +258,7 @@ pub struct MetrologyObject {
 
 impl MetrologyObject {
     /// A sensible object for `shape`: 32 calipers, ±10 px search, ±5 px averaging, 3 px clear
-    /// of corners.
+    /// of corners, at least half of the calipers used.
     ///
     /// The calipers overlap on an outline shorter than 32 × 10 px, and the fit then states too
     /// small a covariance ([`Fit::covariance`]). Lower `n_calipers` or
@@ -240,6 +270,7 @@ impl MetrologyObject {
             caliper_half_len: 10.0,
             caliper_half_width: 5.0,
             corner_margin: 3.0,
+            min_share: 0.5,
             // A caliper on a nominal edge should return that edge, not every
             // edge it crosses; `Strongest` is the sane default for a model
             // whose geometry is already approximately right.
@@ -282,7 +313,7 @@ impl MetrologyObject {
 ///     center: Point2f::new(64.0, 64.0),
 ///     radius: 30.0,
 ///     arc: None,
-/// }));
+/// })).expect("an object that can be measured");
 ///
 /// // Identity fixture: the model is already in image coordinates.
 /// let results = model.apply(&img.as_view(), &Similarity2f::identity());
@@ -305,9 +336,21 @@ impl MetrologyModel {
 
     /// Add an object. Returns its index, which indexes into
     /// [`apply`](Self::apply)'s result.
-    pub fn add(&mut self, object: MetrologyObject) -> usize {
+    ///
+    /// # Errors
+    /// [`Error::InvalidConfig`] for an object that no image can be measured with, and the model
+    /// stays as it was: fewer than 2 calipers (8 for a rectangle, 12 for a slot), a nominal
+    /// shape or a caliper without a length, a side or an end that leaves no room between its
+    /// corner margins, a `min_share` outside `[0, 1]`, and a caliper or fit setting that
+    /// [`Caliper::set_config`] or [`fit_line`](crate::fit::fit_line) refuses.
+    pub fn add(&mut self, object: MetrologyObject) -> Result<usize, Error> {
+        object.fit.validate()?;
+        let cal = self.caliper.get_or_insert_with(Caliper::idle);
+        for placement in caliper_placements(&object, &Similarity2f::identity())? {
+            cal.place(placement.into(), object.measure)?;
+        }
         self.objects.push(object);
-        self.objects.len() - 1
+        Ok(self.objects.len() - 1)
     }
 
     /// The objects, in the order they will be measured.
@@ -322,13 +365,13 @@ impl MetrologyModel {
     /// [`objects`](Self::objects) order, so index `i` is always object `i` —
     /// there is no variant that drops the failures and renumbers the rest.
     /// An object that could not be measured names its [`Error`]:
-    /// - [`Error::InvalidConfig`] for fewer than 2 calipers (8 for a rectangle, 12 for a slot),
-    ///   for a nominal shape or caliper without a length, for a side or an end that leaves no
-    ///   room between its corner margins, and for a caliper or fit setting that no image can be
-    ///   measured with, as [`Caliper::set_config`] and [`fit_line`](crate::fit::fit_line)
-    ///   refuse;
+    /// - [`Error::InsufficientData`] when too few calipers found an edge;
     /// - [`Error::Degenerate`] when the edges found do not determine the shape;
-    /// - [`Error::InsufficientData`] when too few calipers found an edge.
+    /// - [`Error::InvalidConfig`] when `fixture` leaves it no place: a scale of 0, or one that
+    ///   makes a caliper too long to sample.
+    ///
+    /// An object of which too few calipers found their edge is a result with
+    /// [`FitStatus::LowCoverage`]: see [`MetrologyObject::min_share`].
     ///
     /// A rectangle or a slot of which some parts were found is a result, with
     /// [`FitStatus::Incomplete`] and the error of each missing part in its fit. It is an error
@@ -429,7 +472,13 @@ pub(crate) fn measure_placed(
             MetrologyFit::Slot(fit)
         }
     };
-    Ok(MetrologyResult { fit, hits })
+    let mut result = MetrologyResult {
+        fit,
+        hits,
+        n_placed: placements.len(),
+    };
+    result.check_coverage(obj.min_share);
+    Ok(result)
 }
 
 /// Where one caliper of a [`MetrologyObject`] sits, once placed — either a
@@ -463,6 +512,8 @@ impl From<CaliperShape> for Placement {
 #[cfg(test)]
 mod tests {
     use super::{MetrologyFit, MetrologyModel, MetrologyObject, MetrologyShape};
+    use crate::fit::{FitConfig, FitStatus};
+    use crate::measure::MeasureConfig;
     use crate::measure::diagnostics::layout;
     use vm_primitives::{Error, Image, Point2f, Similarity2f, Vec2f, Vec2fExt};
 
@@ -473,15 +524,19 @@ mod tests {
     fn a_model_is_measured_where_the_fixture_puts_it() {
         let origin = Point2f::origin();
         let mut model = MetrologyModel::new();
-        let circle = model.add(MetrologyObject::new(MetrologyShape::Circle {
-            center: origin,
-            radius: 20.0,
-            arc: None,
-        }));
-        let line = model.add(MetrologyObject::new(MetrologyShape::Line {
-            a: Point2f::new(40.0, -20.0),
-            b: Point2f::new(40.0, 20.0),
-        }));
+        let circle = model
+            .add(MetrologyObject::new(MetrologyShape::Circle {
+                center: origin,
+                radius: 20.0,
+                arc: None,
+            }))
+            .expect("an object that can be measured");
+        let line = model
+            .add(MetrologyObject::new(MetrologyShape::Line {
+                a: Point2f::new(40.0, -20.0),
+                b: Point2f::new(40.0, 20.0),
+            }))
+            .expect("an object that can be measured");
         assert_eq!((circle, line), (0, 1));
         for (tx, ty, turn, scale) in [
             (90.0f32, 80.0f32, 0.0f32, 1.0f32),
@@ -522,8 +577,61 @@ mod tests {
         }
     }
 
-    /// An object that cannot be placed says so, where it stands and at any scale, and leaves the
-    /// others alone; it does not read as a missing part.
+    /// Two thirds of a bore under a cover: what is left still fits a circle, which is 0.2 px off
+    /// in diameter with a small RMS. The result says how few calipers it rests on.
+    #[test]
+    fn a_fit_of_a_few_calipers_is_not_converged() {
+        let truth = (Point2f::new(1080.3, 79.6), 42.25);
+        let scene = |covered: f32| {
+            Image::from_fn(1160, 160, |x, y| {
+                let d = Point2f::new(x as f32, y as f32) - truth.0;
+                let turn = d.y.atan2(d.x).rem_euclid(core::f32::consts::TAU);
+                let bore = 20.0 + 180.0 * (truth.1 + 0.5 - d.norm()).clamp(0.0, 1.0);
+                let noise = ((x * 7 + y * 13) % 11) as f32 * 0.6 - 3.0;
+                (if turn < covered { 110.0 } else { bore } + noise).round() as u8
+            })
+        };
+        let object = |min_share| MetrologyObject {
+            min_share,
+            ..MetrologyObject::new(MetrologyShape::Circle {
+                center: Point2f::new(1080.0, 80.0),
+                radius: 42.0,
+                arc: None,
+            })
+        };
+        for (degrees, min_share, want) in [
+            (0.0_f32, 0.5, FitStatus::Converged),
+            (120.0, 0.5, FitStatus::Converged),
+            (120.0, 0.9, FitStatus::LowCoverage),
+            (230.0, 0.5, FitStatus::LowCoverage),
+            (230.0, 0.0, FitStatus::Converged),
+        ] {
+            let mut model = MetrologyModel::new();
+            model.add(object(min_share)).expect("an object");
+            let image = scene(degrees.to_radians());
+            let mut got = model.apply(&image, &Similarity2f::identity());
+            let got = got.remove(0).expect("a circle");
+            let MetrologyFit::Circle(fit) = &got.fit else {
+                panic!("a circle")
+            };
+            println!(
+                "{degrees}: {} of {}, {}",
+                got.n_used(),
+                got.n_placed,
+                2.0 * fit.model.radius
+            );
+            assert_eq!(got.n_placed, 32);
+            assert_eq!((got.status(), fit.status), (want, want), "{degrees}");
+        }
+        for bad in [f32::NAN, -0.1, 1.1] {
+            let got = MetrologyModel::new().add(object(bad));
+            assert!(matches!(got, Err(Error::InvalidConfig(_))), "{bad}");
+        }
+    }
+
+    /// An object that no image can be measured with is refused when it is added, and leaves the
+    /// others alone. One that a fixture leaves no place says so; it does not read as a missing
+    /// part.
     #[test]
     fn an_object_without_a_place_is_a_config_error() {
         let center = Point2f::new(32.0, 32.0);
@@ -556,29 +664,47 @@ mod tests {
             circle(20.0, Some((0.0, 0.0))),
             line(center),
             line(Point2f::new(f32::NAN, 32.0)),
+            MetrologyObject {
+                measure: MeasureConfig {
+                    max_obliquity: f32::NAN,
+                    ..MeasureConfig::default()
+                },
+                ..circle(20.0, None)
+            },
+            MetrologyObject {
+                fit: FitConfig {
+                    tol: f32::NAN,
+                    ..FitConfig::default()
+                },
+                ..circle(20.0, None)
+            },
             counted(5),
         ];
         let mut model = MetrologyModel::new();
-        for obj in objects {
-            model.add(obj);
+        for (i, obj) in objects.into_iter().enumerate() {
+            match (i, model.add(obj)) {
+                (0, Ok(at)) => assert_eq!(at, 0),
+                (13, Ok(at)) => assert_eq!(at, 1),
+                (_, got) => assert!(matches!(got, Err(Error::InvalidConfig(_))), "object {i}"),
+            }
         }
         let img = Image::<u8>::new_fill(64, 64, 0);
-        for scale in [0.5, 1.0, 2.0] {
+        for (scale, room) in [(0.5, true), (1.0, true), (2.0, true), (1e9, false)] {
             let fixture = Similarity2f::from_scaling(scale);
             let (placed, applied) = (layout(&model, &fixture), model.apply(&img, &fixture));
-            assert_eq!((placed.len(), applied.len()), (12, 12));
+            assert_eq!((placed.len(), applied.len()), (2, 2));
             for (i, (placed, applied)) in placed.iter().zip(&applied).enumerate() {
-                if let (0 | 11, Ok(calipers)) = (i, placed) {
-                    let at = |k: usize| (calipers[k].object_index, calipers[k].caliper_index);
-                    let n = objects[i].n_calipers;
-                    assert!(calipers.len() == n && (0..n).all(|k| at(k) == (i, k)));
-                    // Placed, and nothing to see.
-                    assert!(!matches!(applied, Ok(_) | Err(Error::InvalidConfig(_))));
-                } else {
-                    let why = placed.as_ref().expect_err("no place");
-                    assert!(matches!(why, Error::InvalidConfig(_)), "object {i}: {why}");
-                    assert_eq!(applied.as_ref().expect_err("no place"), why, "object {i}");
-                }
+                let calipers = placed.as_ref().expect("a place");
+                let at = |k: usize| (calipers[k].object_index, calipers[k].caliper_index);
+                let n = model.objects()[i].n_calipers;
+                assert!(calipers.len() == n && (0..n).all(|k| at(k) == (i, k)));
+                // Placed, and nothing to see, or a caliper too long to sample.
+                let why = applied.as_ref().expect_err("an empty image");
+                assert_eq!(
+                    !matches!(why, Error::InvalidConfig(_)),
+                    room,
+                    "{scale}: {why}"
+                );
             }
         }
     }

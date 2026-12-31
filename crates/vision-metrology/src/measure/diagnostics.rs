@@ -182,7 +182,7 @@ pub struct CaliperDiagnostics {
 ///     center: Point2f::new(64.0, 64.0),
 ///     radius: 30.0,
 ///     arc: None,
-/// }));
+/// })).expect("an object that can be measured");
 /// let traces = explain_model(&model, &img.as_view(), &Similarity2f::identity());
 /// let object = &traces[0];
 /// assert_eq!(object.calipers.len(), 32);
@@ -269,7 +269,7 @@ pub struct CaliperPlacement {
 ///     center: Point2f::new(0.0, 0.0),
 ///     radius: 20.0,
 ///     arc: None,
-/// }));
+/// })).expect("an object that can be measured");
 ///
 /// let placements = layout(&model, &Similarity2f::identity());
 /// assert_eq!(placements.len(), 1);
@@ -533,10 +533,12 @@ mod tests {
 
     fn placed(shape: MetrologyShape, n_calipers: usize, at: &Similarity2f) -> Vec<CaliperShape> {
         let mut model = MetrologyModel::new();
-        model.add(MetrologyObject {
-            n_calipers,
-            ..MetrologyObject::new(shape)
-        });
+        model
+            .add(MetrologyObject {
+                n_calipers,
+                ..MetrologyObject::new(shape)
+            })
+            .expect("an object that can be measured");
         let calipers = layout(&model, at).remove(0).expect("a place");
         calipers.into_iter().map(|c| c.shape).collect()
     }
@@ -676,16 +678,14 @@ mod tests {
             a: Point2f::new(x, 20.0),
             b: Point2f::new(x, 90.0),
         };
-        // The disc's rim; the bar's left edge; flat ground, where nothing can be fitted; and
-        // one caliper, which cannot be placed.
+        // The disc's rim; the bar's left edge; and flat ground, where nothing can be fitted.
         let mut model = MetrologyModel::new();
         for obj in [
             object(circle, 24),
             object(upright(119.5), 8),
             object(upright(168.0), 2),
-            object(circle, 1),
         ] {
-            model.add(obj);
+            model.add(obj).expect("an object that can be measured");
         }
         let traces = explain_model(&model, img.as_view(), &fixture);
         let applied = model.apply(img.as_view(), &fixture);
@@ -710,8 +710,8 @@ mod tests {
             }
         }
         let hits = |i: usize| traces[i].result.as_ref().ok().map(|r| r.hits.len());
-        assert_eq!([0, 1, 2, 3].map(hits), [Some(24), Some(8), None, None]);
+        assert_eq!([0, 1, 2].map(hits), [Some(24), Some(8), None]);
         assert!(traces[2].calipers.iter().all(|c| c.trace.reject.is_some()));
-        assert_eq!((traces[2].calipers.len(), traces[3].calipers.len()), (2, 0));
+        assert_eq!(traces[2].calipers.len(), 2);
     }
 }

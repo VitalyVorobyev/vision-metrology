@@ -388,13 +388,12 @@ short":
 
 A caliper that can measure no image is an error instead, and you get it when you make the
 caliper, move it or change its config: a setting is NaN, a length is infinite, 0 or negative,
-or the scan needs millions of samples. It is `Error::InvalidConfig`, `ConfigError` in Python. After such an error the caliper is as it was. For an object of a
-`MetrologyModel`, which is placed only when it is measured, `apply` returns it in the object's
-slot.
+or the scan needs millions of samples. It is `Error::InvalidConfig`, `ConfigError` in Python. After such an error the caliper is as it was. `MetrologyModel::add` refuses an object for the same reasons.
 
-There is deliberately no variant of `measure` that discards this and returns
-an empty slice instead — `Ok(&[])` is unrepresentable, because an extraction
-that found nothing always has a reason. On a production line the distinction
+An empty slice without a reason cannot occur: `Ok(&[])` is not a result of `measure`. In
+Python, `cal.measure(img)` returns `CaliperEdges`, a sequence that is empty when nothing was
+found, with the reason in `reject`: `"no_edge"`, `"too_oblique"` and so on. `measure_pairs`
+returns `CaliperPairs`, whose `reject` is `None` when there are edges but no two form a pair. On a production line the distinction
 between `NoEdge` and `TooOblique` is the difference between "the part is
 missing" and "the recipe is mis-taught", and only a typed reason tells you
 which without staring at the image.
@@ -450,7 +449,7 @@ unchanged. It allocates, so it belongs in a tool that shows why a caliper
 failed, not in the loop that measures. With the `serde` feature, `CaliperTrace`
 serializes. In Python, `cal.explain(img)` returns the same fields, with
 `profile`, `smoothed` and `response` as `float32` arrays and `reject` as the
-reason string; it does not raise `MeasureRejected`.
+reason string.
 
 A whole [`MetrologyModel`] is explained in one pass with
 `measure::diagnostics::explain_model(&model, img, fixture)`. It returns one
@@ -465,8 +464,7 @@ Each caliper is measured once. A caliper hit when its trace has edges, and its
 first edge is the one the fit used, so `result` is exactly what `apply` returns
 for the same model, image and fixture. An object whose fit failed (too few
 hits) still has every caliper's trace, which is usually where the reason is.
-In Python, `model.explain(img, x, y, angle=..., scale=..., origin=...)` takes
-`apply`'s arguments and returns `ObjectTrace`s whose `result` is a
+In Python, `model.explain(img, match)` takes `apply`'s arguments and returns `ObjectTrace`s whose `result` is a
 `MetrologyResult` or a `MetrologyError`.
 
 A ribbon tracker's run is explained the same way, every station of every pass, with
@@ -511,7 +509,7 @@ model.add(MetrologyObject::new(MetrologyShape::Circle {
     center: Point2f::new(64.0, 64.0),
     radius: 30.0,
     arc: None,
-}));
+})).expect("an object that can be measured");
 
 // Identity fixture: the model is already in image coordinates.
 let results = model.apply(&img.as_view(), &Similarity2f::identity());
@@ -530,6 +528,17 @@ measurement is visible as `Err` at its own slot rather than silently
 shortening the output. `MetrologyResult::hits` carries the caliper edges the
 fit actually used, which is the fastest way to see *why* a fit came out the
 way it did (usually one caliper that latched onto the wrong nearby edge).
+
+**Check `status()` before the numbers.** `n_used()` of `n_placed` calipers hold the fit. When that is
+less than `MetrologyObject::min_share`, half of them by default, the status is
+`FitStatus::LowCoverage`. With two thirds of a bore covered, 13 of 32 calipers still fit a circle with a
+small RMS, and its diameter was 0.2 px off. Raise `min_share` where the whole outline must be seen, and
+lower it where a part of it is all there is.
+
+In Python, `model.apply(img, match)` takes one match from `ShapeMatcher.find` with its whole pose. For a
+pose from elsewhere, write `model.apply(img, x, y, angle, scale, origin=(ox, oy))`, where `origin` is the
+point of the model that lands at `(x, y)`. Without it, a model that was drawn in an image raises
+`ConfigError`.
 
 A rotating, scaling fixture moves the calipers with the part: `caliper_half_len`
 and `caliper_half_width` scale with `fixture.scaling()`, and a `MetrologyShape::Circle`'s
@@ -555,7 +564,7 @@ let mut model = MetrologyModel::new();
 model.add(MetrologyObject::new(MetrologyShape::Line {
     a: Point2f::new(20.0, 42.0), // the nominal edge, 2.5 px from the real one
     b: Point2f::new(108.0, 42.0),
-}));
+})).expect("an object that can be measured");
 let results = model.apply(&img.as_view(), &Similarity2f::identity());
 let MetrologyFit::Line(fit) = &results[0].as_ref().expect("measured").fit else {
     panic!("a line")
@@ -587,7 +596,7 @@ let mut edge = MetrologyObject::new(MetrologyShape::Line {
 });
 edge.n_calipers = 4;
 let mut model = MetrologyModel::new();
-model.add(edge);
+model.add(edge).expect("an object that can be measured");
 
 // The part, found 5 px right of where it was taught and turned by 10°.
 let fixture = Similarity2f::new(Vec2f::new(5.0, 0.0), 10f32.to_radians(), 1.0);
@@ -601,7 +610,7 @@ for p in layout(&model, &fixture).into_iter().flatten().flatten() {
 // ...
 ```
 
-In Python, `MetrologyModel.layout(x, y, angle=..., scale=..., origin=...)` returns a list of
+In Python, `MetrologyModel.layout(match)`, or `layout(x, y, ...)` as in `apply`, returns a list of
 `CaliperPlacement`s for each object, or a `MetrologyError` in its place. The shape is
 flattened into `kind`, `center`, `angle`, `half_len`, `half_width` and `radius`.
 
