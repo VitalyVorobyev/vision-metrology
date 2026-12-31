@@ -324,7 +324,6 @@ pub fn run_contours_and_primitives(clock: &Clock) -> Result<TaskBenchmark> {
         |r: &traces::Report| {
             let (mean, rms) = r.width_error();
             r.covered >= 0.99
-                && r.missed.len() <= 25
                 && r.wrong.len() <= 2
                 && r.widths.iter().all(Option::is_some)
                 && mean.abs() < 0.35

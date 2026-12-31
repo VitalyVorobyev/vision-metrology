@@ -212,10 +212,10 @@ fn a_sharp_corner_is_no_arc() {
 }
 
 /// At 90° and 120° a rounding with too few points for a piece makes no arc of a wrong radius, one
-/// that hooks into a side. At 60° and 45° it does: see [`table`].
+/// that hooks into a side, and at 60° neither. At 45° a side and part of its corner can be one arc within the limits.
 #[test]
 fn a_short_rounding_makes_no_wrong_arc() {
-    for (sides, r) in [(4, 3.0), (4, 4.0), (3, 3.0)] {
+    for (sides, r) in [(4, 3.0), (4, 4.0), (3, 3.0), (6, 8.0)] {
         for k in 0..40 {
             let img = polygon(sides, r, f64::from(k) * 0.041, 1.0, 300 + k as u64);
             let found = outline(&img, &ContourSegmentConfig::default()).expect("closed");

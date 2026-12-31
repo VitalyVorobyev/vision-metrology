@@ -1,7 +1,7 @@
 //! What holds for every contour cut into lines and arcs: no point is lost, neighbours meet, and
 //! neither the place, the angle, the direction nor the first point matters.
 
-use std::f32::consts::{FRAC_PI_2, TAU};
+use std::f32::consts::{FRAC_PI_2, SQRT_2, TAU};
 
 use vision_metrology::contour::{
     ContourPrimitive, ContourSegmentConfig, ContourSegments, UnexplainedReason, segment_polyline,
@@ -110,12 +110,14 @@ fn contours() -> Vec<(Vec<Point2f>, bool)> {
             spikes[i] += Vec2f::new(4.0, 3.0);
         }
         out.push((spikes, is_closed));
-        let mut at = whole[0];
-        let scribble = (0..150).map(|_| {
-            at += noise.vector(3.0);
-            at
-        });
-        out.push((scribble.collect(), is_closed));
+        for n in (10..60).cycle().take(1000).chain([150]) {
+            let mut at = whole[0];
+            let scribble = (0..n).map(|_| {
+                at += noise.vector(3.0);
+                at
+            });
+            out.push((scribble.collect(), is_closed));
+        }
         out.push((vec![whole[0]; 20], is_closed));
         out.push((vec![Point2f::new(f32::INFINITY, 0.0); 6], is_closed));
     }
@@ -169,6 +171,13 @@ fn every_point_is_in_one_place() {
         let repeated = last.is_some_and(|&last| last == pts[0]);
         let n = pts.len() - usize::from(repeated);
         assert!(covers(&found, n), "{:?}: {found:?}", times(&found, n));
+        // However ragged the points are, a limit widens by its own size at most.
+        let far = |p: &ContourPrimitive| match p {
+            ContourPrimitive::Line(l) => l.max_dev > 1.001 * SQRT_2 * cfg.max_line_dev,
+            ContourPrimitive::Arc(a) => a.max_dev > 1.001 * SQRT_2 * cfg.max_arc_dev,
+            _ => true,
+        };
+        assert!(!found.primitives.iter().any(far), "{found:?}");
         reasons.extend(found.unexplained.iter().map(|u| u.reason));
 
         // The check itself: a stretch that is dropped or one point too long shows.
@@ -383,5 +392,74 @@ fn a_circle_is_one_arc_from_any_point() {
             a.sweep_angle == TAU && (a.circle.radius - 19.0).abs() < 0.05,
             "{a:?}"
         );
+    }
+}
+
+/// A part that is not quite round stays one arc while it is within the limits: neither the slow
+/// error nor the fine noise beside it buys a break.
+#[test]
+fn a_form_error_within_the_limits_cuts_no_arc() {
+    let cfg = ContourSegmentConfig::default();
+    let mut noise = Noise(3);
+    for phase in 0..12 {
+        let pts: Vec<_> = (0..94)
+            .map(|i| {
+                let along = i as f32 / 93.0;
+                let r = 60.0 + 0.5 * (2.0 * TAU * along + phase as f32 * TAU / 12.0).sin();
+                let (s, c) = (0.1 + FRAC_PI_2 * along).sin_cos();
+                Point2f::new(300.0 + r * c, 300.0 + r * s) + noise.vector(0.08)
+            })
+            .collect();
+        let found = segment_polyline(&pts, false, &cfg).unwrap();
+        let [ContourPrimitive::Arc(a)] = &found.primitives[..] else {
+            panic!("phase {phase}: {found:?}");
+        };
+        assert!((a.circle.radius - 60.0).abs() < 1.5, "{phase}: {a:?}");
+    }
+}
+
+/// Two sides with a gap before their corner share an end only where both reach it.
+#[test]
+fn no_end_leaves_its_piece_across_a_gap() {
+    let cfg = ContourSegmentConfig::default();
+    let mut together = 0;
+    for turn in [45.0f32, 90.0, 120.0] {
+        for gap in 1..=12 {
+            let corner = Point2f::new(300.0, 300.0);
+            let (s, c) = turn.to_radians().sin_cos();
+            // The straight distance between the two sides is the gap.
+            let before = 0.5 * gap as f32 / (0.5 * turn.to_radians()).cos();
+            let side = |dir: Vec2f, i: usize| corner + dir * (before + i as f32);
+            let mut pts: Vec<_> = (0..40).rev().map(|i| side(-Vec2f::x(), i)).collect();
+            pts.extend((0..40).map(|i| side(Vec2f::new(c, s), i)));
+            let found = segment_polyline(&pts, false, &cfg).unwrap();
+            assert_eq!(found.primitives.len(), 2, "{turn}, {gap}: {found:?}");
+            for p in &found.primitives {
+                let off = off(p, ends(p).0).max(off(p, ends(p).1));
+                assert!(off <= cfg.max_line_dev, "{turn}, {gap} px: {off} {p:?}");
+            }
+            together += joints(&found, pts.len(), false).1;
+        }
+    }
+    assert!((10..36).contains(&together), "{together}");
+}
+
+/// The first point does not matter where noise leaves the place of a break open.
+#[test]
+fn a_noisy_outline_is_the_same_from_any_point() {
+    let cfg = ContourSegmentConfig::default();
+    let mut noise = Noise(9);
+    for k in 0..40 {
+        let round = (5.0 + 1.4 * k as f32, FRAC_PI_2, 0.0);
+        let parts = [(80.0, 0.0, 0.0), round, (50.0, 0.0, 0.0), round].repeat(2);
+        let pts = path(&parts, 0.17, &mut noise);
+        let cut = |p: &[Point2f]| segment_polyline(p, true, &cfg).unwrap();
+        let base = cut(&pts);
+        for first in (1..pts.len()).step_by(9) {
+            let mut other = pts.clone();
+            other.rotate_left(first);
+            let d = apart(&base, &cut(&other), |p| p);
+            assert!(d.is_some_and(|d| d < 0.05), "{k}, from {first}: {d:?}");
+        }
     }
 }

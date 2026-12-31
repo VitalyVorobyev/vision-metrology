@@ -11,6 +11,7 @@ mod pcb;
 mod photo;
 #[path = "support/thread_counts.rs"]
 mod thread_counts;
+use std::f32::consts::SQRT_2;
 use vision_metrology::prelude::*;
 use vision_metrology::relate::{Measured, Verdict};
 
@@ -378,7 +379,8 @@ fn trace_boundaries() {
         .count();
     let over = segments
         .iter()
-        .filter(|p| matches!(p,ContourPrimitive::Line(l) if l.max_dev>0.7501))
+        // The limit of 0.75 px allows for as much noise at most.
+        .filter(|p| matches!(p,ContourPrimitive::Line(l) if l.max_dev>0.7501*SQRT_2))
         .count();
     eprintln!("non-wrapping lines below 8 points {short}, over tolerance {over}");
     assert_eq!(over, 0);

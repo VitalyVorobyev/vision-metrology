@@ -1,10 +1,11 @@
-//! Where a contour is cut into pieces: all pieces of a contour are chosen together, at the
-//! least total cost.
+//! Where a contour is cut into pieces: of the breaks that its points show, those between the
+//! fewest pieces within the limits.
 
 use std::f64::consts::TAU;
 
 use vm_primitives::{Circle2f, Point2f, Vec2f, wrap_angle};
 
+use super::evidence::SHORTEST;
 use super::moments::{Central, Moments, Round, between};
 use super::settle::settle;
 
@@ -22,25 +23,6 @@ pub(super) struct Stretch {
     pub(super) start: usize,
     pub(super) end: usize,
     pub(super) kind: Kind,
-}
-
-/// What [`Path::model`] finds.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Fits {
-    /// The kind and its cost.
-    As(Kind, f64),
-    No,
-    /// Nor will the stretch when more points follow: it is off by more than twice the limits.
-    Never,
-}
-
-impl Fits {
-    fn cost(self) -> Option<f64> {
-        match self {
-            Self::As(_, cost) => Some(cost),
-            _ => None,
-        }
-    }
 }
 
 /// The limits of a piece, in the unit of the points.
@@ -65,7 +47,7 @@ impl Limits {
     }
 
     /// The smallest scale of a deviation that matters.
-    fn finest(&self) -> f64 {
+    pub(super) fn finest(&self) -> f64 {
         let positive = |v: f64| if v > 0.0 { v } else { f64::INFINITY };
         positive(self.line_dev).min(positive(self.arc_dev))
     }
@@ -89,29 +71,44 @@ impl Limits {
     }
 }
 
-/// Cost of a line and of an arc beside the squares of their points, in units of the points'
-/// variance. A piece is worth its price when it lowers the squares by more. An arc has one number
-/// more to fit, so noise alone makes it better than a line by 1 on average.
+/// Cost of a line and of an arc while breaks are searched, beside the squares of their points in
+/// units of the points' variance: a break is offered when it lowers the squares by more.
 const LINE_PRICE: f64 = 20.0;
-const ARC_PRICE: f64 = 23.0;
-/// Two models in place of one count as evidence of a break when they lower the squares by this
-/// much, and by an rms of this share of the limits over the window. Real edges are never quite
-/// straight, and a bend this low is no corner.
-const EVIDENCE: f64 = 9.0;
-const VISIBLE: f64 = 0.3;
-/// The standard deviation of a point is at least this share of the limits.
+const ARC_PRICE: f64 = LINE_PRICE + CURVED;
+/// An arc must lower the squares of a line by more than this. It has one number more to fit, so
+/// noise alone lowers them by 1 on average.
+const CURVED: f64 = 3.0;
+/// A deviation within the limits may have this many standard deviations of noise beside it.
+const NOISE: f64 = 3.0;
+/// Two lines are a sharp corner when they stay within this share of the limit with the points of
+/// its rounding: a detector rounds it by up to about 0.7 px, and a radius of 5 px takes 1.1 px off
+/// each line.
+const CORNER: f64 = 0.85;
+/// The most breaks of a closed contour at which a search for the others begins.
+const STARTS: usize = 8;
+/// While breaks are searched, the standard deviation of a point is at least this share of the
+/// limits: real edges are never quite straight.
 const STEADY: f64 = 0.1;
-/// A window of points bends sharply when their squares about a line are this share of their
-/// spread along it: its two halves turn by 70 degrees.
-const SHARP: f64 = 0.12;
-/// Points at each end of a side that a detector may bend towards a sharp corner, and by how much
-/// an arc must lower the squares of the others.
-const ROUNDED: usize = 2;
-const STRAIGHT: f64 = 0.5;
 /// The fewest points of an arc.
 const ARC_POINTS: usize = 5;
-/// Points of the shortest window that is looked at on either side of a break.
-const SHORTEST: usize = 4;
+
+/// What a piece costs. The two rules differ only in these numbers.
+#[derive(Debug, Clone, Copy, Default)]
+struct Rule {
+    line: f64,
+    arc: f64,
+    /// Cost of a point's squared distance from its piece.
+    weight: f64,
+    /// Cost of one point that no piece describes.
+    left_out: f64,
+}
+
+/// A possible piece between two nodes.
+struct Piece {
+    /// What it costs, or at least costs while it is not `known`. Infinite beyond the limits.
+    cost: f64,
+    known: bool,
+}
 
 pub(super) struct Path<'a> {
     pub(super) pts: &'a [Point2f],
@@ -119,11 +116,17 @@ pub(super) struct Path<'a> {
     /// over, so that no stretch or its neighbour runs past the end.
     xy: Vec<[f64; 2]>,
     pub(super) closed: bool,
+    /// The limits in force: `searched` at first, `allowed` from [`Self::fewest`] on.
     pub(super) limits: Limits,
+    /// The limits with which breaks are searched, and those of the pieces in the end. More breaks
+    /// than needed do no harm in the search.
+    searched: Limits,
+    allowed: Limits,
+    /// The larger limit of the caller.
+    pub(super) reach: f64,
     /// 1 / σ² of a point.
-    weight: f64,
-    /// Cost of one point that no piece describes.
-    left_out: f64,
+    pub(super) weight: f64,
+    rule: Rule,
 }
 
 impl<'a> Path<'a> {
@@ -141,8 +144,11 @@ impl<'a> Path<'a> {
             xy,
             closed,
             limits,
+            searched: limits,
+            allowed: limits,
+            reach: limits.largest(),
             weight: 0.0,
-            left_out: 0.0,
+            rule: Rule::default(),
         };
         if n < limits.min_points.max(2) {
             return (
@@ -155,25 +161,27 @@ impl<'a> Path<'a> {
             );
         }
         let quarter = path.windows();
-        path.scale(&quarter);
-        let mut nodes = path.candidates(quarter);
-        let round = path.whole_round();
-        if closed && (nodes.len() < 2 || round.is_some()) {
-            path.spread_nodes(&mut nodes);
-        }
-        path.split_failures(&mut nodes);
-        let (cost, mut cuts) = path.cheapest(&nodes);
-        if round.is_some_and(|c| c <= cost) {
+        let half = path.doubled(&quarter, SHORTEST);
+        let circles: Vec<Option<Round>> = half.iter().map(|m| m.central().circle()).collect();
+        path.scale(&half, &circles);
+        let whole = path.whole();
+        if whole != Kind::Nothing {
             return (
                 path,
                 vec![Stretch {
                     start: 0,
                     end: n,
-                    kind: Kind::Arc,
+                    kind: whole,
                 }],
             );
         }
-        settle(&path, &mut cuts);
+        let mut nodes = path.candidates(quarter, half, &circles);
+        if closed && nodes.len() < 2 {
+            path.spread_nodes(&mut nodes);
+        }
+        path.split_failures(&mut nodes);
+        let mut cuts = path.cheapest(&nodes, 1);
+        settle(&mut path, &mut cuts);
         let stretches = path.stretches(&cuts);
         (path, stretches)
     }
@@ -200,52 +208,18 @@ impl<'a> Path<'a> {
         m
     }
 
-    /// Sums over the [`SHORTEST`] points from each index on, about the first of them.
-    fn windows(&self) -> Vec<Moments> {
-        let n = self.pts.len();
-        let count = if self.closed {
-            n
-        } else {
-            (n + 1).saturating_sub(SHORTEST)
-        };
-        if n < SHORTEST {
-            return Vec::new();
-        }
-        (0..count).map(|i| self.sum(i, i + SHORTEST, i)).collect()
-    }
-
-    /// Windows of `2 w` points from those of `w`.
-    fn doubled(&self, half: &[Moments], w: usize) -> Vec<Moments> {
-        let n = self.pts.len();
-        if 2 * w > n {
-            return Vec::new();
-        }
-        let count = if self.closed { n } else { n + 1 - 2 * w };
-        (0..count)
-            .map(|i| {
-                let k = if i + w < n { i + w } else { i + w - n };
-                half[i].with(&half[k], self.between(i, i + w))
-            })
-            .collect()
-    }
-
-    /// Set the costs from the scatter of the points about the best arc of 8 neighbours. Its
-    /// median ignores the corners.
-    fn scale(&mut self, quarter: &[Moments]) {
-        let mut scatter: Vec<f64> = self
-            .doubled(quarter, SHORTEST)
-            .iter()
-            .map(|m| {
-                let c = m.central();
-                c.circle().map_or(c.line_ssr(), |r| r.ssr)
-            })
+    /// Set the costs and the limits from the scatter of the points about the best arc of 8
+    /// neighbours. Its lower quartile ignores the corners of a shape whose sides have 11 points.
+    fn scale(&mut self, windows: &[Moments], circles: &[Option<Round>]) {
+        let mut scatter: Vec<f64> = (windows.iter().zip(circles))
+            .map(|(m, circle)| circle.map_or_else(|| m.central().line_ssr(), |r| r.ssr))
             .collect();
-        let middle = scatter.len() / 2;
-        // Of 8 points and 3 parameters, 5 squares are left, whose median is 4.35.
+        let quarter = scatter.len() / 4;
+        // Of 8 points and 3 parameters, 5 squares are left, whose lower quartile is 2.67.
         let noise = if scatter.is_empty() {
             0.0
         } else {
-            *scatter.select_nth_unstable_by(middle, f64::total_cmp).1 / 4.35
+            *scatter.select_nth_unstable_by(quarter, f64::total_cmp).1 / 2.67
         };
         let finest = self.limits.finest();
         let floor = if finest.is_finite() {
@@ -260,249 +234,93 @@ impl<'a> Path<'a> {
         let rounding = f64::from(rounding) * f64::from(f32::EPSILON);
         let sigma2 = noise.max(floor * floor).max(rounding * rounding).max(1e-60);
         self.weight = 1.0 / sigma2;
-        self.left_out = (self.limits.largest().powi(2) / sigma2).clamp(9.0, 1e9);
+        let (noise, rounding) = (NOISE * noise.sqrt(), NOISE * rounding);
+        let Limits {
+            line_dev, arc_dev, ..
+        } = self.limits;
+        self.limits.line_dev = line_dev.max(rounding);
+        self.limits.arc_dev = arc_dev.max(rounding);
+        self.searched = self.limits;
+        // Scatter as large as the limit is no noise about a piece, and does not widen it further.
+        let widened = |limit: f64| limit.hypot(noise.min(limit)).max(rounding);
+        self.allowed = Limits {
+            line_dev: widened(line_dev),
+            arc_dev: widened(arc_dev),
+            ..self.limits
+        };
+        self.rule = Rule {
+            line: LINE_PRICE,
+            arc: ARC_PRICE,
+            weight: self.weight,
+            left_out: (self.limits.largest().powi(2) / sigma2).clamp(9.0, 1e9),
+        };
     }
 
     /// The best circle, if it may describe an arc by its radius and its rough sweep.
-    fn round(&self, c: &Central) -> Option<Round> {
-        let round = c.circle().filter(|r| r.radius <= self.limits.max_radius)?;
+    pub(super) fn round(&self, c: &Central) -> Option<Round> {
+        c.circle().filter(|r| self.may_be_arc(c, r))
+    }
+
+    pub(super) fn may_be_arc(&self, c: &Central, round: &Round) -> bool {
         // The points of a short arc spread by chord²/12.
-        ((12.0 * c.spread()).sqrt() >= self.limits.min_sweep * round.radius).then_some(round)
+        round.radius <= self.limits.max_radius
+            && (12.0 * c.spread()).sqrt() >= self.limits.min_sweep * round.radius
     }
 
-    /// Weighted squares about the best model of a window. The line's when they are at most
-    /// `enough`.
-    fn misfit(&self, m: &Moments, enough: f64) -> f64 {
-        let c = m.central();
-        let line = self.weight * c.line_ssr();
-        if line <= enough {
-            return line;
-        }
-        self.round(&c)
-            .map_or(line, |r| line.min(self.weight * r.ssr))
-    }
-
-    /// Indices where two models describe the windows on both sides much better than one does, at
-    /// any window length: the point there begins a piece. In ascending order; an open contour's
-    /// ends are among them.
-    fn candidates(&self, mut half: Vec<Moments>) -> Vec<usize> {
-        let n = self.pts.len();
-        let mut found = Vec::new();
-        let mut w = SHORTEST;
-        let mut gain = vec![0.0f64; n];
-        loop {
-            let whole = self.doubled(&half, w);
-            if whole.is_empty() {
-                break;
-            }
-            if w == SHORTEST {
-                self.sharp(&half, &whole, &mut found);
-            }
-            gain.fill(0.0);
-            let enough = EVIDENCE
-                .max(2.0 * w as f64 * self.weight * (VISIBLE * self.limits.finest()).powi(2));
-            for (i, m) in whole.iter().enumerate() {
-                let one = self.misfit(m, enough);
-                if one > enough {
-                    let k = if i + w < n { i + w } else { i + w - n };
-                    let two = self.misfit(&half[i], 0.5) + self.misfit(&half[k], 0.5);
-                    gain[k] = one - two;
-                }
-            }
-            let reach = w / 2;
-            for i in 0..n {
-                let g = gain[i];
-                if g <= enough {
-                    continue;
-                }
-                let higher = |k: usize, tie: bool| gain[k] > g || (tie && gain[k] == g);
-                let beaten = (1..=reach).any(|d| {
-                    if self.closed {
-                        higher((i + d) % n, false) || higher((i + n - d) % n, true)
-                    } else {
-                        (i + d < n && higher(i + d, false)) || (i >= d && higher(i - d, true))
-                    }
-                });
-                if !beaten {
-                    found.push(i);
-                }
-            }
-            half = whole;
-            w *= 2;
-        }
-        if !self.closed {
-            found.extend([0, n]);
-        }
-        found.sort_unstable();
-        found.dedup();
-        found
-    }
-
-    /// The points at which short windows bend most, by [`SHARP`] or more. Beside a sharp corner
-    /// other places have more evidence, as a circle fits an uneven bend worse.
-    fn sharp(&self, half: &[Moments], whole: &[Moments], found: &mut Vec<usize>) {
-        let n = self.pts.len();
-        let wrap = |k: usize| if k < n { k } else { k - n };
-        let mut bend = vec![0.0f64; n];
-        for (i, m) in whole.iter().enumerate() {
-            let c = m.central();
-            let ssr = c.line_ssr();
-            if ssr > SHARP * c.spread() {
-                let k = wrap(i + SHORTEST);
-                bend[k] = ssr - half[i].central().line_ssr() - half[k].central().line_ssr();
-            }
-        }
-        for i in 0..n {
-            let beaten = |d: usize| {
-                let after = if self.closed || i + d < n {
-                    bend[wrap(i + d)]
-                } else {
-                    0.0
-                };
-                let before = if self.closed || i >= d {
-                    bend[wrap(i + n - d)]
-                } else {
-                    0.0
-                };
-                after > bend[i] || before >= bend[i]
-            };
-            if bend[i] > 0.0 && !(1..=SHORTEST / 2).any(beaten) {
-                found.push(i);
-            }
+    /// A cost that `a..b` has at least, `None` when no piece of these points is within the limits.
+    /// The deviation of one point is never below the root mean square, which the moments of a circle
+    /// give to within a few percent.
+    fn bound(&self, c: &Central) -> Option<f64> {
+        let (rule, limits) = (&self.rule, &self.limits);
+        let short = c.n < limits.fewest(Kind::Line) as f64;
+        let line = c.line_ssr();
+        let line = (!short && line <= c.n * limits.line_dev.powi(2))
+            .then_some(rule.line + rule.weight * line);
+        let arc = (c.n >= ARC_POINTS as f64)
+            .then(|| self.round(c))
+            .flatten()
+            .filter(|r| r.ssr <= 1.1 * c.n * limits.arc_dev.powi(2))
+            .map(|r| rule.arc + rule.weight * r.ssr);
+        match (line, arc) {
+            (Some(l), Some(a)) => Some(l.min(a)),
+            (one, other) => one.or(other),
         }
     }
 
-    /// A few more breaks for a closed contour that shows none or that one circle describes: the
-    /// corners of a small square are among the points farthest from its middle.
-    fn spread_nodes(&self, nodes: &mut Vec<usize>) {
-        let n = self.pts.len();
-        let mean = self.sum(0, n, 0).central().mean;
-        let farthest = |from: [f64; 2]| {
-            let far = |i: usize| {
-                let [x, y] = self.between(0, i);
-                (x - from[0]).hypot(y - from[1])
-            };
-            (0..n).max_by(|&a, &b| far(a).total_cmp(&far(b)).then(b.cmp(&a)))
-        };
-        let first = farthest(mean).unwrap_or(0);
-        nodes.extend([first, farthest(self.between(0, first)).unwrap_or(0)]);
-        nodes.push((first + n / 4) % n);
-        nodes.push((first + 3 * n / 4) % n);
-        nodes.sort_unstable();
-        nodes.dedup();
-    }
-
-    /// Add nodes inside the stretches between two neighbouring nodes that neither a line nor an
-    /// arc describes. A slow change of curvature shows in no window.
-    fn split_failures(&self, nodes: &mut Vec<usize>) {
-        let n = self.pts.len();
-        let mut open: Vec<(usize, usize)> = nodes.windows(2).map(|w| (w[0], w[1])).collect();
-        if self.closed {
-            open.push((nodes[nodes.len() - 1], nodes[0] + n));
-        }
-        let least = self.limits.min_points.max(SHORTEST);
-        while let Some((a, b)) = open.pop() {
-            // Each part keeps an eighth, so that the work stays near linear.
-            let margin = least.max((b - a) / 8);
-            if b - a < 2 * margin || self.best(a, b).0 != Kind::Nothing {
-                continue;
-            }
-            let t = self.split(a, b, margin);
-            nodes.push(t % n);
-            open.extend([(a, t), (t, b)]);
-        }
-        nodes.sort_unstable();
-        nodes.dedup();
-    }
-
-    /// The place in `a..b`, `margin` or more from both ends, where two models cost least.
-    fn split(&self, a: usize, b: usize, margin: usize) -> usize {
-        let mut costs = vec![0.0f64; b - a + 1];
-        let mut m = Moments::default();
-        for t in a..b - margin {
-            m.add(self.between(a, t));
-            costs[t + 1 - a] = self.misfit(&m, 0.0);
-        }
-        let mut m = Moments::default();
-        for t in (a + margin..b).rev() {
-            m.add(self.between(b - 1, t));
-            costs[t - a] += self.misfit(&m, 0.0);
-        }
-        (a + margin..=b - margin)
-            .min_by(|&s, &t| costs[s - a].total_cmp(&costs[t - a]))
-            .unwrap_or(a + margin)
-    }
-
-    /// The cheaper of a line and an arc for `a..b` within the limits, and its cost. `m` is
-    /// about point `a`.
-    fn model(&self, m: &Moments, a: usize, b: usize) -> Fits {
-        let count = b - a;
-        let short = count < self.limits.fewest(Kind::Line);
-        if short && count < ARC_POINTS {
-            return Fits::No;
-        }
-        let c = m.central();
-        let line = if short {
-            f64::INFINITY
-        } else {
-            LINE_PRICE + self.weight * c.line_ssr()
-        };
-        let limits = &self.limits;
-        let mut line_dev = None;
-        let mut arc_dev = f64::INFINITY;
-        if line > ARC_PRICE
-            && count >= ARC_POINTS
-            && let Some(round) = self.round(&c)
-        {
-            // It is no piece yet: it has to find room in its neighbours, or is left out.
-            let extra = if short { EVIDENCE } else { 0.0 };
-            let arc = ARC_PRICE + extra + self.weight * round.ssr;
-            if arc < line || *line_dev.insert(self.line_dev(&c, a, b)) > limits.line_dev {
-                arc_dev = self.round_dev(&round, a, b);
-                if arc_dev <= limits.arc_dev && self.goes_round(&round, a, b) {
-                    return Fits::As(Kind::Arc, arc);
-                }
-            }
-        }
-        if short {
-            return Fits::No;
-        }
-        let line_dev = line_dev.unwrap_or_else(|| self.line_dev(&c, a, b));
-        if line_dev <= limits.line_dev {
-            Fits::As(Kind::Line, line)
-        } else if line_dev > 2.0 * limits.line_dev && arc_dev > 2.0 * limits.arc_dev {
-            Fits::Never
-        } else {
-            Fits::No
-        }
-    }
-
-    /// What describes `a..b` best, and its cost.
+    /// What describes `a..b` best, and its cost: the line when it is within its limit, unless the
+    /// points show that they are an arc.
     pub(super) fn best(&self, a: usize, b: usize) -> (Kind, f64) {
-        match self.model(&self.sum(a, b, a), a, b) {
-            Fits::As(kind, cost) => (kind, cost),
-            _ if a == b => (Kind::Nothing, 0.0),
-            _ => (Kind::Nothing, ARC_PRICE + self.left_out * (b - a) as f64),
+        if a == b {
+            return (Kind::Nothing, 0.0);
+        }
+        let c = &self.sum(a, b, a).central();
+        let (rule, limits) = (&self.rule, &self.limits);
+        let count = b - a;
+        let ssr = c.line_ssr();
+        let line = count >= limits.fewest(Kind::Line)
+            && ssr <= c.n * limits.line_dev.powi(2)
+            && self.line_dev(c, a, b) <= limits.line_dev;
+        if count >= ARC_POINTS
+            && let Some(round) = self.round(c)
+            && (!line || self.weight * (ssr - round.ssr) > CURVED)
+            && self.round_dev(&round, a, b) <= limits.arc_dev
+            && self.goes_round(&round, a, b)
+        {
+            return (Kind::Arc, rule.arc + rule.weight * round.ssr);
+        }
+        if line {
+            (Kind::Line, rule.line + rule.weight * ssr)
+        } else {
+            (Kind::Nothing, rule.arc + rule.left_out * count as f64)
         }
     }
 
-    /// What describes a piece between two breaks. The detector rounds a sharp corner over a few
-    /// points, which bend the ends of the sides beside it: a side is an arc only if it is one
-    /// without them.
+    /// What describes a piece between two breaks.
     fn kind(&self, a: usize, b: usize) -> Kind {
         if b - a < self.limits.min_points {
             return Kind::Nothing;
         }
-        let kind = self.best(a, b).0;
-        if kind != Kind::Arc || b - a < 5 * ROUNDED {
-            return kind;
-        }
-        let (from, to) = (a + ROUNDED, b - ROUNDED);
-        let inner = self.sum(from, to, from).central();
-        let bend = inner.line_ssr() - inner.circle().map_or(f64::INFINITY, |r| r.ssr);
-        let straight = self.weight * bend <= STRAIGHT
-            && self.line_dev(&self.sum(a, b, a).central(), a, b) <= self.limits.line_dev;
-        if straight { Kind::Line } else { Kind::Arc }
+        self.best(a, b).0
     }
 
     /// The cost of points as a piece of a given kind, without its price and the limits.
@@ -511,10 +329,16 @@ impl<'a> Path<'a> {
             return 0.0;
         }
         match kind {
-            Kind::Nothing => self.left_out * m.n,
+            Kind::Nothing => self.rule.left_out * m.n,
             Kind::Line => self.weight * m.central().line_ssr(),
             Kind::Arc => (m.central().circle()).map_or(f64::INFINITY, |r| self.weight * r.ssr),
         }
+    }
+
+    /// Whether two lines `a..to` and `to..b` are a sharp corner, which a detector rounds a little.
+    pub(super) fn is_corner(&self, a: usize, to: usize, b: usize) -> bool {
+        let dev = |a, b| self.line_dev(&self.sum(a, b, a).central(), a, b);
+        dev(a, to).max(dev(to, b)) <= CORNER * self.searched.line_dev
     }
 
     fn line_dev(&self, c: &Central, a: usize, b: usize) -> f64 {
@@ -567,71 +391,178 @@ impl<'a> Path<'a> {
         round.map_or(0.0, |r| self.sweep(&r, a, b - 1).0.abs())
     }
 
-    /// The cost of a closed contour as one circle.
-    fn whole_round(&self) -> Option<f64> {
+    /// The kind of a contour that is one piece.
+    fn whole(&self) -> Kind {
         let n = self.pts.len();
-        if !self.closed || n < ARC_POINTS {
-            return None;
+        if !self.closed {
+            return self.best(0, n).0;
         }
-        let round = self.round(&self.sum(0, n, 0).central())?;
-        let (net, _) = self.sweep(&round, 0, n);
-        (self.round_dev(&round, 0, n) <= self.limits.arc_dev && (net.abs() - TAU).abs() < 0.25)
-            .then_some(ARC_PRICE + self.weight * round.ssr)
+        let c = self.sum(0, n, 0).central();
+        let round = (n >= ARC_POINTS).then(|| self.round(&c)).flatten();
+        let is_circle = round.is_some_and(|round| {
+            let (net, _) = self.sweep(&round, 0, n);
+            (net.abs() - TAU).abs() < 0.25 && self.round_dev(&round, 0, n) <= self.limits.arc_dev
+        });
+        if is_circle { Kind::Arc } else { Kind::Nothing }
     }
 
-    /// The breaks of the cheapest way to cover the contour with pieces between `nodes`.
-    fn cheapest(&self, nodes: &[usize]) -> (f64, Vec<usize>) {
-        let (n, m) = (self.pts.len(), nodes.len());
+    /// Of the breaks `cuts`, those between the fewest pieces within the limits, and of equally
+    /// many the ones with the least squares.
+    pub(super) fn fewest(&mut self, cuts: &[usize]) -> Vec<usize> {
+        let n = self.pts.len() as f64;
+        self.limits = self.allowed;
+        // All squares together cost less than a piece, and a piece less than a point.
+        let largest = self.limits.largest();
+        let weight = if largest.is_finite() {
+            0.5 / (n * largest.powi(2))
+        } else {
+            0.0
+        };
+        let found = std::mem::replace(
+            &mut self.rule,
+            Rule {
+                line: 1.0,
+                arc: 1.0,
+                weight,
+                left_out: n,
+            },
+        );
+        let mut nodes = cuts[..cuts.len() - usize::from(self.closed)].to_vec();
+        if !self.closed {
+            // Two breaks about a stretch that nothing describes may have met at an end.
+            nodes.dedup();
+        }
+        let cuts = self.cheapest(&nodes, STARTS);
+        self.rule = found;
+        cuts
+    }
+
+    /// The breaks of the cheapest way to cover the contour with pieces between `nodes`. On a
+    /// closed contour the last one is the first again, a round later.
+    fn cheapest(&self, nodes: &[usize], starts: usize) -> Vec<usize> {
+        let mut pieces = self.pieces(nodes);
+        let mut best = self.shortest(nodes, &mut pieces, 0);
+        if !self.closed {
+            return best.1;
+        }
+        // The way must have a break somewhere: begin at each break of the best way so far.
+        let n = self.pts.len();
+        let mut tried = vec![nodes[0]];
+        while tried.len() < starts {
+            let next = best.1.iter().map(|b| b % n).find(|b| !tried.contains(b));
+            let Some(next) = next else {
+                break;
+            };
+            tried.push(next);
+            let first = nodes.partition_point(|&k| k < next);
+            let way = self.shortest(nodes, &mut pieces, first);
+            if way.0 < best.0 {
+                best = way;
+            }
+        }
+        best.1
+    }
+
+    /// Node `k`, on a closed contour counted on round it.
+    fn place(&self, nodes: &[usize], k: usize) -> usize {
+        nodes[k % nodes.len()] + self.pts.len() * (k / nodes.len())
+    }
+
+    /// What may begin at each node, in the order of the nodes at which it ends.
+    fn pieces(&self, nodes: &[usize]) -> Vec<Vec<Piece>> {
+        let m = nodes.len();
         let steps = if self.closed { m } else { m - 1 };
-        let place = |k: usize| if k >= m { nodes[k - m] + n } else { nodes[k] };
+        let place = |k: usize| self.place(nodes, k);
         let parts: Vec<Moments> = (0..steps)
             .map(|k| self.sum(place(k), place(k + 1), place(k)))
             .collect();
-        // Every piece that begins at a node, as the number of nodes it passes and its cost.
-        let mut pieces: Vec<Vec<(usize, f64)>> = Vec::with_capacity(steps);
-        for i in 0..steps {
-            let a = place(i);
-            let mut sums = Moments::default();
+        let begin = |i: usize| {
             let mut list = Vec::new();
+            let mut sums = Moments::default();
             for j in i + 1..=(if self.closed { i + m - 1 } else { steps }) {
-                sums = sums.with(&parts[(j - 1) % m], self.between(a, place(j - 1)));
-                let b = place(j);
-                let fits = self.model(&sums, a, b);
-                let mut cost = fits.cost();
-                if j == i + 1 {
-                    let none = ARC_PRICE + self.left_out * (b - a) as f64;
-                    cost = Some(cost.map_or(none, |c| c.min(none)));
-                }
-                if let Some(cost) = cost {
-                    list.push((j - i, cost));
-                }
-                if fits == Fits::Never {
+                let offset = self.between(place(i), place(j - 1));
+                sums = sums.with(&parts[(j - 1) % m], offset);
+                let c = sums.central();
+                let cost = self.bound(&c);
+                if cost.is_none() && self.hopeless(&c) {
                     break;
                 }
+                list.push(Piece {
+                    cost: cost.unwrap_or(f64::INFINITY),
+                    known: cost.is_none(),
+                });
             }
-            pieces.push(list);
-        }
-        if !self.closed {
-            return shortest(steps, |i| &pieces[i], place);
-        }
-        // Every solution has a break within the reach of the pieces over any one gap: begin
-        // at each of them, where the choice is smallest.
-        let mut reach = vec![0usize; m];
-        for (i, list) in pieces.iter().enumerate() {
-            let far = list.iter().map(|p| p.0).max().unwrap_or(1);
-            for d in 0..far {
-                let gap = (i + d) % m;
-                reach[gap] = reach[gap].max(far - d);
+            list
+        };
+        (0..steps).map(begin).collect()
+    }
+
+    /// The cheapest way from node `first` to the last node, or on a closed contour once round it,
+    /// and its cost.
+    fn shortest(
+        &self,
+        nodes: &[usize],
+        pieces: &mut [Vec<Piece>],
+        first: usize,
+    ) -> (f64, Vec<usize>) {
+        let steps = pieces.len();
+        let place = |k: usize| self.place(nodes, first + k);
+        // The pieces that may end at each node: what they cost at least, and where they begin.
+        let mut ending: Vec<Vec<(f64, usize)>> = vec![Vec::new(); steps + 1];
+        let mut best = vec![(f64::INFINITY, 0usize); steps + 1];
+        best[0].0 = 0.0;
+        for to in 0..=steps {
+            if to > 0 {
+                // One gap may stay without a piece.
+                let gap = (place(to) - place(to - 1)) as f64;
+                let none = self.rule.arc + self.rule.left_out * gap;
+                best[to] = (best[to - 1].0 + none, to - 1);
+                // The limits take a look at every point, so ask only where a gain is possible.
+                let mut open = std::mem::take(&mut ending[to]);
+                while let Some(k) = (0..open.len()).min_by(|&i, &k| open[i].0.total_cmp(&open[k].0))
+                {
+                    let (least, i) = open.swap_remove(k);
+                    if least >= best[to].0 {
+                        break;
+                    }
+                    let piece = &mut pieces[(first + i) % steps][to - i - 1];
+                    if !piece.known {
+                        piece.known = true;
+                        let (kind, cost) = self.best(place(i), place(to));
+                        piece.cost = if kind == Kind::Nothing {
+                            f64::INFINITY
+                        } else {
+                            cost
+                        };
+                    }
+                    let cost = best[i].0 + piece.cost;
+                    if cost < best[to].0 {
+                        best[to] = (cost, i);
+                    }
+                }
+            }
+            let list = pieces.get((first + to) % steps).into_iter().flatten();
+            for (k, piece) in list.enumerate().take(steps - to) {
+                if piece.cost.is_finite() {
+                    ending[to + k + 1].push((best[to].0 + piece.cost, to));
+                }
             }
         }
-        let gap = (0..m).min_by_key(|&g| reach[g]).unwrap_or(0);
-        (1..=reach[gap])
-            .map(|d| {
-                let first = (gap + d) % m;
-                shortest(m, |i| &pieces[(first + i) % m], |k| place(first + k))
-            })
-            .min_by(|a, b| a.0.total_cmp(&b.0))
-            .expect("a gap has a reach")
+        let mut cuts = vec![place(steps)];
+        let mut k = steps;
+        while k > 0 {
+            k = best[k].1;
+            cuts.push(place(k));
+        }
+        cuts.reverse();
+        (best[steps].0, cuts)
+    }
+
+    /// Whether these points are so far off that no more points make a piece of them.
+    fn hopeless(&self, c: &Central) -> bool {
+        let off = |ssr: f64, limit: f64| ssr > 4.0 * c.n * limit * limit;
+        off(c.line_ssr(), self.limits.line_dev)
+            && c.circle().is_none_or(|r| off(r.ssr, self.limits.arc_dev))
     }
 
     fn stretches(&self, cuts: &[usize]) -> Vec<Stretch> {
@@ -649,30 +580,4 @@ impl<'a> Path<'a> {
         }
         out
     }
-}
-
-/// The cheapest way from node 0 to node `steps`, and the places of the nodes on it.
-fn shortest<'p>(
-    steps: usize,
-    pieces: impl Fn(usize) -> &'p Vec<(usize, f64)>,
-    place: impl Fn(usize) -> usize,
-) -> (f64, Vec<usize>) {
-    let mut best = vec![(f64::INFINITY, 0usize); steps + 1];
-    best[0].0 = 0.0;
-    for i in 0..steps {
-        for &(over, cost) in pieces(i) {
-            let (to, cost) = (i + over, best[i].0 + cost);
-            if to <= steps && cost < best[to].0 {
-                best[to] = (cost, i);
-            }
-        }
-    }
-    let mut cuts = vec![place(steps)];
-    let mut k = steps;
-    while k > 0 {
-        k = best[k].1;
-        cuts.push(place(k));
-    }
-    cuts.reverse();
-    (best[steps].0, cuts)
 }

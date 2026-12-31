@@ -1935,7 +1935,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         // C1-smooth noisy stadium contour primitive segmentation (arc radius err at R=20 px).
-        // Measured: |bias| 0.0148, sigma 0.0301. ~1.5x, rounded.
+        // Measured: |bias| 0.0113, sigma 0.0268. ~1.5x of 0.5.0, rounded.
         name: "contour_primitive_radius",
         measure: shapes_and_laser::contour_primitive_sweep,
         bias_envelope: 0.025,
@@ -1951,7 +1951,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         // At 5 DN, the corners of 45° with a radius of 12 px are the worst. Measured: |bias|
-        // 1.200, sigma 0.980. ~1.5x, rounded.
+        // 1.100, sigma 0.943. ~1.5x, rounded.
         name: "contour_rounded_polygon_pieces_noise_5",
         measure: rounded::wrong_pieces_noisy,
         bias_envelope: 1.8,

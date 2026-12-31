@@ -21,25 +21,35 @@ struct Breaks<'p, 'a> {
     list: Vec<usize>,
 }
 
-/// Move the breaks and drop short pieces that are not worth their price. On a closed contour the
-/// last cut is the first one again, a round later.
-pub(super) fn settle(path: &Path<'_>, cuts: &mut Vec<usize>) {
+/// Move the breaks to their best places, keep those of the fewest pieces, and see to the pieces that
+/// are too short. On a closed contour the last cut is the first one again, a round later.
+pub(super) fn settle(path: &mut Path<'_>, cuts: &mut Vec<usize>) {
+    adjust(path, cuts, |breaks| {
+        breaks.normalise();
+        breaks.slide();
+        for _ in 0..3 {
+            if !breaks.drop_short() {
+                break;
+            }
+            breaks.slide();
+        }
+    });
+    *cuts = path.fewest(cuts);
+    adjust(path, cuts, |breaks| {
+        breaks.normalise();
+        breaks.slide();
+        breaks.resolve_short_arcs();
+        breaks.fill();
+    });
+}
+
+fn adjust(path: &Path<'_>, cuts: &mut Vec<usize>, steps: impl Fn(&mut Breaks<'_, '_>)) {
     let mut list = std::mem::take(cuts);
     if path.closed {
         list.pop();
     }
     let mut breaks = Breaks { path, list };
-    breaks.normalise();
-    breaks.slide();
-    for _ in 0..3 {
-        if !(breaks.join() | breaks.drop_short()) {
-            break;
-        }
-        breaks.slide();
-    }
-    breaks.share_out(|kind| kind == Kind::Line);
-    breaks.widen();
-    breaks.share_out(|kind| kind != Kind::Nothing);
+    steps(&mut breaks);
     *cuts = breaks.list;
     if path.closed {
         cuts.push(cuts[0] + path.pts.len());
@@ -114,7 +124,11 @@ impl Breaks<'_, '_> {
         let path = self.path;
         let cost = |t: usize| (path.best(a, t), path.best(t, c));
         let (left, right) = cost(b);
-        let to = self.downhill((a, b, c), (left.0, right.0), PATIENCE);
+        let to = self.downhill(
+            (a, b, c),
+            (left.0, right.0),
+            PATIENCE.max((c - a) / 16).min(4 * PATIENCE),
+        );
         if to == b {
             return b;
         }
@@ -132,7 +146,8 @@ impl Breaks<'_, '_> {
     ) -> usize {
         let path = self.path;
         // Points are added and taken away about one origin near all of them.
-        let (from_a, to_c) = (path.sum(a, b, b.min(c - 1)), path.sum(b, c, b.min(c - 1)));
+        let origin = b.min(c.saturating_sub(1));
+        let (from_a, to_c) = (path.sum(a, b, origin), path.sum(b, c, origin));
         let cost = |l: &Moments, r: &Moments| path.squares(left, l) + path.squares(right, r);
         let mut best = (cost(&from_a, &to_c), b);
         for forward in [true, false] {
@@ -149,7 +164,7 @@ impl Breaks<'_, '_> {
                     break;
                 }
                 let next = if forward { t } else { t - 1 };
-                let p = path.between(b.min(c - 1), next);
+                let p = path.between(origin, next);
                 if forward {
                     l.add(p);
                     r.remove(p);
@@ -170,47 +185,9 @@ impl Breaks<'_, '_> {
         best.1
     }
 
-    /// Take out each break without which its two pieces are one at no higher cost. Whether there
-    /// was one.
-    fn join(&mut self) -> bool {
-        let fewest = 3;
-        let before = self.list.len();
-        let mut k = 1;
-        while self.list.len() >= fewest && k < self.inner().end {
-            let (a, b, c) = (self.at(k - 1), self.at(k), self.at(k + 1));
-            let path = self.path;
-            if path.best(a, c).1 <= path.best(a, b).1 + path.best(b, c).1 {
-                let gone = k % self.list.len();
-                self.list.remove(gone);
-            } else {
-                k += 1;
-            }
-        }
-        self.list.len() < before
-    }
-
-    /// Give the points of each arc that is shorter than a piece may be to its two neighbours, if
-    /// both are of a kind that `takes` them and stay so within their limits.
-    fn share_out(&mut self, takes: impl Fn(Kind) -> bool) {
-        let path = self.path;
-        let mut k = 1;
-        while let Some((a, b, c, d)) = self.piece(k) {
-            let (left, right) = (path.best(a, b).0, path.best(c, d).0);
-            if c - b < path.limits.min_points && takes(left) && takes(right) {
-                let to = self.downhill((a, b + (c - b) / 2, d), (left, right), SHORT);
-                if path.best(a, to).0 == left && path.best(to, d).0 == right {
-                    self.replace(k, to);
-                    continue;
-                }
-            }
-            k += 1;
-        }
-    }
-
-    /// Let each arc that is shorter than a piece may be take the missing points from its two
-    /// neighbours where that costs least, if it stays an arc over the same bend and they stay
-    /// pieces.
-    fn widen(&mut self) {
+    /// An arc that is shorter than a piece may be goes to its two neighbours or takes the missing
+    /// points from them, whichever costs less. It stays as it is when neither is possible.
+    fn resolve_short_arcs(&mut self) {
         let path = self.path;
         let enough = path.limits.min_points;
         let mut k = 1;
@@ -219,30 +196,88 @@ impl Breaks<'_, '_> {
             if c - b >= enough || path.best(b, c).0 != Kind::Arc {
                 continue;
             }
-            let (left, right) = (path.best(a, b).0, path.best(c, d).0);
-            if left == Kind::Nothing || right == Kind::Nothing {
+            let kinds = (path.best(a, b).0, path.best(c, d).0);
+            if kinds.0 == Kind::Nothing || kinds.1 == Kind::Nothing {
                 continue;
             }
+            // What the neighbours cost with these breaks, if they stay what they are.
+            let beside = |to: usize, from: usize| {
+                let (left, right) = (path.best(a, to), path.best(from, d));
+                ((left.0, right.0) == kinds).then_some(left.1 + right.1)
+            };
+            let to = self.downhill((a, b + (c - b) / 2, d), kinds, SHORT);
+            let shared = beside(to, to);
             let bend = path.turn(b, c);
             let first = c.max(a + 2 * enough) - enough;
             let last = b.min(d.saturating_sub(2 * enough));
-            let cost = |from: usize| {
-                let sides = [path.best(a, from), path.best(from + enough, d)];
-                let arc = path.best(from, from + enough);
-                let same = sides[0].0 == left && sides[1].0 == right && arc.0 == Kind::Arc;
-                (same && path.turn(from, from + enough) >= KEPT * bend)
-                    .then_some(sides[0].1 + arc.1 + sides[1].1)
-            };
-            let best = (first..=last)
-                .filter_map(|from| Some((cost(from)?, from)))
+            let widened = (first..=last)
+                .filter_map(|from| {
+                    let arc = path.best(from, from + enough);
+                    let same = arc.0 == Kind::Arc && path.turn(from, from + enough) >= KEPT * bend;
+                    Some((beside(from, from + enough).filter(|_| same)? + arc.1, from))
+                })
                 .min_by(|s, t| s.0.total_cmp(&t.0));
-            if let Some((_, from)) = best {
-                let count = self.list.len();
-                self.list[(k - 1) % count] = from;
-                self.list[k % count] = from + enough;
-                self.normalise();
+            // Two lines need no arc between them.
+            if shared.is_some() && kinds == (Kind::Line, Kind::Line) && path.is_corner(a, to, d) {
+                k -= 1;
+                self.replace(k, to);
+                continue;
+            }
+            match (shared, widened) {
+                (Some(two), wide) if wide.is_none_or(|w| two <= w.0) => {
+                    k -= 1;
+                    self.replace(k, to);
+                }
+                (_, Some((_, from))) => {
+                    let count = self.list.len();
+                    self.list[(k - 1) % count] = from;
+                    self.list[k % count] = from + enough;
+                    self.normalise();
+                }
+                _ => {}
             }
         }
+    }
+
+    /// Let the neighbours of a stretch that is too short for a piece take its points as far as
+    /// their limits allow: first the one before it, then the one after it.
+    fn fill(&mut self) {
+        let path = self.path;
+        let last = self.list.len() - usize::from(!path.closed);
+        for k in 0..last {
+            let (b, c) = (self.at(k), self.at(k + 1));
+            if c - b >= path.limits.min_points {
+                continue;
+            }
+            let count = self.list.len();
+            let inside = |k: usize| path.closed || (0..count).contains(&k);
+            let mut from = b;
+            if count > 2 && (k > 0 || path.closed) {
+                // Break k - 1, on a closed contour a round later.
+                let round = if k == 0 { path.pts.len() } else { 0 };
+                let a = self.at(k + count * usize::from(k == 0) - 1);
+                let kind = path.best(a, b + round).0;
+                if kind != Kind::Nothing {
+                    let far = |t: &usize| path.best(a, t + round).0 == kind;
+                    from = (b + 1..=c).rev().find(far).unwrap_or(b);
+                }
+            }
+            let mut to = c;
+            if count > 2 && inside(k + 2) {
+                let d = self.at(k + 2);
+                let kind = path.best(c, d).0;
+                if kind != Kind::Nothing {
+                    to = (from..c).find(|&t| path.best(t, d).0 == kind).unwrap_or(c);
+                }
+            }
+            self.list[k] = from;
+            if k + 1 < count {
+                self.list[k + 1] = to;
+            } else {
+                self.list[0] = to % path.pts.len();
+            }
+        }
+        self.normalise();
     }
 
     /// The breaks about the piece between break `k` and the next, if two other pieces stay

@@ -160,11 +160,11 @@ pub(super) fn primitives(
             } else {
                 return None;
             };
-            Some(joint(
+            joint(
                 (fits[k].as_ref()?, &points[k]),
                 (fits[next].as_ref()?, &points[next]),
-                path.limits.largest(),
-            ))
+                path.reach,
+            )
         })
         .collect();
     let whole = path.closed && count == 1;
@@ -233,12 +233,13 @@ fn fitted(kind: Kind, pts: &[Point2f], limits: &Limits) -> Option<Fitted> {
 }
 
 /// The common end of two neighbours: where their shapes meet when that is near the points,
-/// otherwise at the points.
+/// otherwise at the points. `None` when that is off a shape by more than `reach`: they have a gap
+/// between them.
 fn joint(
     (a, before): (&Fitted, &[Point2f]),
     (b, after): (&Fitted, &[Point2f]),
     reach: f64,
-) -> Point2f {
+) -> Option<Point2f> {
     let origin = after[0];
     let gap = super::moments::between(origin, before[before.len() - 1]);
     let at = middle(gap, [0.0; 2]);
@@ -250,14 +251,15 @@ fn joint(
             || after[..after.len().div_ceil(2)].iter().any(close)
             || norm(sub(m, at)) <= 2.0 * reach
     };
+    let off = |m: [f64; 2]| norm(sub(m, p.foot(m))).max(norm(sub(m, q.foot(m))));
     let best = p
         .meet(&q)
         .into_iter()
         .flatten()
-        .filter(|&m| norm(sub(m, p.foot(m))) <= reach && near(m))
+        .filter(|&m| off(m) <= reach && near(m))
         .min_by(|&m, &k| norm(sub(m, at)).total_cmp(&norm(sub(k, at))))
-        .unwrap_or_else(|| middle(p.foot(at), q.foot(at)));
-    origin + Vec2f::new(best[0] as f32, best[1] as f32)
+        .or_else(|| Some(middle(p.foot(at), q.foot(at))).filter(|&m| off(m) <= reach))?;
+    Some(origin + Vec2f::new(best[0] as f32, best[1] as f32))
 }
 
 fn primitive(

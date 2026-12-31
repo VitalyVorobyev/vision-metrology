@@ -20,8 +20,7 @@ pub struct ContourSegmentConfig {
     pub max_arc_dev: f32,
     /// Fewest points of a piece; an arc needs five in any case. An arc with fewer points than this
     /// goes to the two pieces beside it or takes points from them, within the limits, and is
-    /// otherwise [unexplained](ContourSegments::unexplained). With points of the sides its radius
-    /// can be far too large where a corner turns by 60 degrees or less. An edge detector rounds a
+    /// otherwise [unexplained](ContourSegments::unexplained). An edge detector rounds a
     /// sharp corner over about 5 points. Set 5 to find arcs with a radius of about 3 px, and
     /// accept that some sharp corners are arcs too.
     pub min_segment_points: usize,
@@ -73,7 +72,8 @@ impl ContourSegmentConfig {
 pub struct LineSegmentPrimitive {
     /// Where the piece begins. Neighbours share the point: where the two shapes meet or come
     /// closest, if that is near the data, and else the middle of the break projected onto both.
-    /// The other ends are projected onto `line`.
+    /// When that is farther than the limits from one of the shapes, as it can be across a gap,
+    /// neither shares it. The ends that no neighbour shares are projected onto `line`.
     pub start: Point2f,
     /// Where the piece ends, as for `start`.
     pub end: Point2f,
@@ -121,6 +121,15 @@ pub enum ContourPrimitive {
     Line(LineSegmentPrimitive),
     /// A circular arc (or full closed circle).
     Arc(ArcPrimitive),
+}
+
+impl ContourPrimitive {
+    fn range(&self) -> (usize, usize) {
+        match self {
+            Self::Line(l) => l.range,
+            Self::Arc(a) => a.range,
+        }
+    }
 }
 
 /// Iterative Ramer–Douglas–Peucker polyline simplification returning the sorted indices of kept
@@ -246,27 +255,32 @@ pub fn segment_contour_edge(
 
 /// Segment a contour into straight lines and circular arcs within the limits in `cfg`.
 ///
-/// All pieces are chosen together, so that the contour as a whole costs least. A point costs the
-/// square of its distance from its piece, in units of the variance of the points, and a piece has
-/// a price, an arc a little more than a line. So the data decide how many pieces there are. The
-/// variance is measured on the contour, and its square root is taken as at least a tenth of the
-/// smaller limit: a bend below about a third of that limit does not cut a line.
+/// The result has the fewest pieces that each stay within the limits, and of equally many the ones
+/// with the least squares. So the limits decide how finely a contour is cut: a part that is not
+/// quite round or straight stays one piece within them. Where a line and an arc both do, the piece
+/// is a line unless its points show a curve.
 ///
+/// - **The limits allow for noise.** A limit `L` holds as `√(L² + (3σ)²)`, with the noise `σ` of a
+///   point measured on the contour, and as `√2 L` at most. `max_dev` of a piece can be that large.
 /// - **Every point is in exactly one place,** in the range of a piece or in one of the
 ///   [`unexplained`](ContourSegments::unexplained) stretches, with the reason. A point that is
 ///   not finite is one of these, and it opens a closed contour. A repeated closing point is the
 ///   first point again.
 /// - **Neighbours share their end,** where the line and the arc or the two lines meet, or in the
 ///   middle of their closest approach. When that is far from the points, the end is at the
-///   points, up to the limits off both shapes. A smooth join is found but not enforced.
+///   points. Across a gap where no such place is within the limits of both, each piece keeps its own
+///   end. A smooth join is found but not enforced.
 /// - **A closed contour has no first point:** beginning elsewhere on it gives the same pieces.
-///   Neither does its direction matter, nor its place or unit when the limits change with it.
-/// - **A corner is an arc when its rounding takes about 0.75 px or more off it.** One that is less
-///   rounded comes back as two lines that meet.
-/// - **A gentle arc and its tangent can come back as one arc,** when one circle fits both to
-///   within the noise.
+///   Its place and its unit do not matter either, when the limits change with it. In noise, reversing
+///   the points can move a break between a line and an arc that it touches.
+/// - **A corner is an arc when its rounding shows,** from about 0.75 px off the sharp corner on. One
+///   that is less rounded comes back as two lines that meet.
+/// - **What fits one piece is one piece:** a gentle arc and its tangent, or two sides at a few
+///   degrees. Lower the limits to tell them apart.
+/// - **A break that the points do not show is not found.** The search looks where two shapes describe
+///   the points beside a place better than one does.
 ///
-/// The time grows with the number of points, and with the square of the number of corners that
+/// The time grows with the number of points, and with the square of the number of breaks that
 /// one line or arc could span.
 ///
 /// # Errors
@@ -292,7 +306,12 @@ pub fn segment_polyline(
     let finite = |p: &Point2f| p.x.is_finite() && p.y.is_finite();
     let mut out = ContourSegments::default();
     let Some(bad) = pts.iter().position(|p| !finite(p)) else {
-        segment_run(pts, is_closed, limits, |i| i % n, &mut out);
+        // A closed contour begins at a point that its shape chooses, and not the caller.
+        let first = if is_closed { leftmost(pts) } else { 0 };
+        let work = [&pts[first..], &pts[..first]].concat();
+        segment_run(&work, is_closed, limits, |i| (first + i) % n, &mut out);
+        out.primitives.sort_by_key(|p| p.range().0);
+        out.unexplained.sort_by_key(|u| u.range.0);
         return Ok(out);
     };
     // A bad point opens the contour. A closed one begins after a bad point, so that no run is cut.
@@ -314,6 +333,17 @@ pub fn segment_polyline(
     Ok(out)
 }
 
+/// The point with the smallest x, and of several the one with the smallest y.
+fn leftmost(pts: &[Point2f]) -> usize {
+    let key = |i: &usize| pts[*i];
+    (0..pts.len())
+        .min_by(|i, k| {
+            let (a, b) = (key(i), key(k));
+            a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y))
+        })
+        .unwrap_or(0)
+}
+
 /// Segment a contour of finite points, whose point `i` is point `index(i)` of the caller's.
 fn segment_run(
     pts: &[Point2f],
@@ -325,7 +355,14 @@ fn segment_run(
     if pts.is_empty() {
         return;
     }
-    let (path, stretches) = Path::cut(pts, closed, limits);
+    let (path, mut stretches) = Path::cut(pts, closed, limits);
+    if let [whole] = &mut stretches[..]
+        && closed
+    {
+        // What goes all the way round begins at the caller's first point.
+        whole.start = (0..pts.len()).find(|&i| index(i) == 0).unwrap_or(0);
+        whole.end = whole.start + pts.len();
+    }
     let pieces = primitives(&path, &stretches, &index);
     for (s, piece) in stretches.iter().zip(pieces) {
         match piece {
@@ -464,6 +501,9 @@ mod tests {
                 for min in [11, 14] {
                     let cfg = ContourSegmentConfig {
                         min_segment_points: min,
+                        // No piece reaches round a corner.
+                        max_line_dev: 0.3,
+                        max_arc_dev: 0.3,
                         ..Default::default()
                     };
                     let fits = segment_polyline(&closed, true, &cfg).unwrap().primitives;
@@ -565,23 +605,23 @@ mod tests {
         }
     }
 
-    /// One circle would fit a gentle arc and its tangent to within the limits. An arc under
-    /// `min_arc_sweep_rad` is told in lines.
+    /// One circle fits a gentle arc and its tangent within the default tolerance.
     #[test]
-    fn a_gentle_arc_is_told_from_its_tangent() {
+    fn a_gentle_arc_merges_with_its_tangent_until_the_tolerance_is_lowered() {
         let pts = lead_and_arc(60, 0.0, 367.0, 10.5_f32.to_radians());
-        let cfg = ContourSegmentConfig {
-            min_arc_sweep_rad: 5.0_f32.to_radians(),
-            ..Default::default()
+        let mut cfg = ContourSegmentConfig::default();
+        let prims = segment_polyline(&pts, false, &cfg).unwrap().primitives;
+        let [ContourPrimitive::Arc(a)] = &prims[..] else {
+            panic!("{prims:?}");
         };
+        assert!((a.circle.radius - 666.0).abs() < 5.0, "{}", a.circle.radius);
+        (cfg.max_line_dev, cfg.max_arc_dev) = (0.5, 0.5);
+        cfg.min_arc_sweep_rad = 5.0_f32.to_radians();
         let prims = segment_polyline(&pts, false, &cfg).unwrap().primitives;
         let [ContourPrimitive::Line(_), ContourPrimitive::Arc(a)] = &prims[..] else {
             panic!("{prims:?}");
         };
         assert!((a.circle.radius - 367.0).abs() < 4.0, "{}", a.circle.radius);
-        let found = segment_polyline(&pts, false, &ContourSegmentConfig::default()).unwrap();
-        let line = |p| matches!(p, &ContourPrimitive::Line(_));
-        assert!(found.primitives.iter().all(line) && found.unexplained.is_empty());
     }
 
     /// Straight sides and arcs that are tangent to each other, about 1.5 px between points.

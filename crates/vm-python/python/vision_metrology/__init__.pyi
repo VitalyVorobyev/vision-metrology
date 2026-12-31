@@ -3019,10 +3019,10 @@ class ContourSegmentConfig:
     """How a polyline is split into lines and arcs.
 
     `max_line_dev` and `max_arc_dev` are the largest distances of a point from its line or
-    arc, in pixels. `min_segment_points` is the least support of a segment. An
+    arc, in pixels, beside the noise of the points. They decide how finely a contour is cut.
+    `min_segment_points` is the least support of a segment. An
     arc with fewer points goes to the two pieces beside it or takes points from them, within the
-    limits, and is otherwise unexplained. With points of the sides its radius can be far too large
-    where a corner turns by 60 degrees or less. Set 5 to find arcs with a radius of about 3 px, and accept that some sharp
+    limits, and is otherwise unexplained. Set 5 to find arcs with a radius of about 3 px, and accept that some sharp
     corners are arcs too. An arc has a radius of at most `max_arc_radius` and sweeps at least `min_arc_sweep_rad` (default 10 degrees). A
     NaN or a negative value raises `ConfigError` where the settings are used."""
 
@@ -4760,10 +4760,13 @@ def segment_polyline(
     is_closed: bool = False,
     config: Optional[ContourSegmentConfig] = None,
 ) -> ContourSegments:
-    """Split an ordered `(N, 2)` polyline into lines and arcs. All pieces are chosen together,
-    at the least cost: the squares of the distances over the scatter of the points, and a price
-    per piece. Neighbours share their end point. A closed contour has no first point. A corner is
-    an arc when its rounding takes about 0.75 px or more off it, and else two lines."""
+    """Split an ordered `(N, 2)` polyline into lines and arcs. The result has the
+    fewest pieces that each stay within `max_line_dev` and `max_arc_dev`, and of equally many the
+    ones that fit best. The limits allow for the noise of a point, measured on the contour: a limit
+    `L` holds as `sqrt(L**2 + (3 * sigma)**2)`, and as `1.41 * L` at most. Neighbours share their end point, except across a
+    gap where no place is within the limits of both. A closed contour has no first point. What fits
+    one piece is one piece, such as a gentle arc and its tangent: lower the limits to tell them
+    apart."""
 def box_mean(img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
     """Box mean of width 2*radius+1, rounded half up, exact in integers."""
 def binomial(img: ImageU8, order: int, border: str = "clamp", value: int = 0) -> ImageU8:

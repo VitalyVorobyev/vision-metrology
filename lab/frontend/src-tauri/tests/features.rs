@@ -54,7 +54,7 @@ fn features_of_the_samples() {
         features::features_edges(&lab.state, request(edges)).expect("edges")
     };
     let (edges, tight) = (edges(1.0), edges(0.1));
-    assert!(tight.line_count > edges.line_count);
+    assert!(tight.arc_count > edges.arc_count);
     assert!(edges.node_count > 0 && edges.junction_count == 0);
     assert!(edges.edgel_count > 100 && edges.contour_count >= 4);
     assert!(edges.line_count + edges.arc_count >= 4 && !edges.overlay.is_empty());

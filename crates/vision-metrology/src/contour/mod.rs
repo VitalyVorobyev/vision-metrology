@@ -18,6 +18,8 @@
 mod breaks;
 mod build;
 mod chain;
+#[cfg(feature = "fit")]
+mod evidence;
 mod graph;
 mod grid;
 #[cfg(feature = "fit")]
