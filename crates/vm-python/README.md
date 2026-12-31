@@ -145,7 +145,7 @@ Each Rust config is a Python class with keyword arguments, for example
 | `profile` (experimental) | `Profile` (`from_laser`, `from_points`, `line`, `circle`, `extremum`, `area`, `end_of_face`), `ProfileFrame`, `PieceConfig`, `LinePiece`, `CirclePiece`, `step`, `Step`, `corner`, `Corner`, `seam`, `Sheet`, `Seam`, `Extremum`, `Area`; `HeightMap` (`from_image`, `add`, `add_at`, `plane`, `flatness`, `volume`, `over`, `between`, `fill_holes`), `HeightGrid`, `Flatness`, `Volume`, `plane_step`, `PlaneStep` |
 | `matching` | `ShapeModel` (incl. `save`/`load`, `resample_at`, `level_info`), `LevelInfo`, `ShapeMatcher`, `ShapeMatch`, `PoseConstraint`, `find_shape_model`, `ShapeModelConfig`, `ShapeSearchConfig`, `ShapeSearchTuning`, `Contrast`, `CropSpec` (`ShapeMatch.model_frame_map`) |
 | `measure` | `Caliper` (`rect`/`arc`/`radial`/`strip`, `move_to_*`, `measure`, `measure_pairs`, `profile`, `levels`, `spacing`, `explain`), `MeasureEdge`, `MeasurePair`, `CaliperTrace`, `MeasureConfig`, `Locate`, `LevelEdge`, `MetrologyModel` (`apply`, `layout`, `explain`), `ObjectTrace`, `CaliperDiagnostics`, `MetrologyObject`, `MetrologyShape`, `MetrologyResult`, `MetrologyError`, `CaliperPlacement`, `MeasureRejected` |
-| `measure` (bead) | `BeadTracker` (`track`, `explain`, `config`), `TrackedBead` (per-station arrays, reject strings, statistics), `BeadPass`, `BeadSolve`, `BeadTrace`, `BeadPassTrace` (per-station arrays), `BeadStationTrace`, `BeadConfig`, `BeadCaliper` (`to_measure_config`), `BeadTuning`, `BeadCoupling` (`BeadConfig.pairing`), `BeadCapConfig` and `BeadCapTuning` (`BeadConfig.ends`), `BeadEnds`, `BeadEnd`, `BeadCap` (`TrackedBead.ends`), `BeadCapTrace` (`BeadTrace.start_cap`, `end_cap`), `BeadCapper` (`measure`, raising `BeadCapRejected`) |
+| `measure` (ribbon) | `RibbonTracker` (`track`, `explain`, `config`), `TrackedRibbon` (per-station arrays, reject strings, statistics), `RibbonPass`, `RibbonSolve`, `RibbonTrace`, `RibbonPassTrace` (per-station arrays), `RibbonStationTrace`, `RibbonConfig`, `RibbonCaliper` (`to_measure_config`), `RibbonTuning`, `RibbonCoupling` (`RibbonConfig.pairing`), `RibbonCapConfig` and `RibbonCapTuning` (`RibbonConfig.ends`), `RibbonEnds`, `RibbonEnd`, `RibbonCap` (`TrackedRibbon.ends`), `RibbonCapTrace` (`RibbonTrace.start_cap`, `end_cap`), `RibbonCapper` (`measure`, raising `RibbonCapRejected`) |
 | `measure` (edge) | `EdgeTracker` (`track`, `explain`, `config`), `TrackedEdge` (the refined curve, per-station observation arrays, reject strings, summary), `EdgeTrace`, `EdgeTrackConfig`, `EdgeCaliper`, `EdgeExpectation`, `EdgeCoupling`, `EdgeTrackTuning` |
 | `warp` | `Map` (`affine`, `projective`, `polar`, `log_polar`, `apply`, `apply_with_mask`) |
 | `metric` | `CameraModel`, `PinholeIntrinsics`, `BrownConrady5`, `Plane3`, `PlaneGrid`, `pixel_to_plane`, `pixel_to_ray`, `ray_plane_intersect`, `plane_to_pixel`, `plane_grid_map`, `mosaic`, `Mosaic`, `MosaicView`, `fit_line_on_plane`, `fit_circle_on_plane`, `undistort_map`, `load_rig_extrinsics`, `load_laser_plane`, `load_table_calibration`; `LaserPlane`, `laser_line_to_profile` (`LaserProfileConfig` is its `min_incidence_deg` keyword), `LaserProfile` (per-sample arrays, reject strings) |
@@ -159,9 +159,9 @@ Each Rust config is a Python class with keyword arguments, for example
 | `morph` | `erode_binary`, `dilate_binary`, `open_binary`, `close_binary`, `thin_binary`, `chamfer_distance`, `euclidean_distance` |
 
 **Not bound:**
-- `BeadSample` and `BeadHit` as objects: `TrackedBead` flattens them into arrays, which
+- `RibbonSample` and `RibbonHit` as objects: `TrackedRibbon` flattens them into arrays, which
   carry the edges' positions but not their amplitudes;
-- a tracking pass's chosen pairs: `BeadPassTrace` carries each pair's offset
+- a tracking pass's chosen pairs: `RibbonPassTrace` carries each pair's offset
   (`observed`), and its `calipers` every edge the pair was chosen from;
 - `Edge1DConfig::validate`: the detectors check their config on every call and raise
   `ConfigError`;

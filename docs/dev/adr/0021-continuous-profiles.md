@@ -16,7 +16,7 @@ the knots in.
 
 The remedy is to evaluate the derivative of a Gaussian at the continuous point, straight
 from the pixels: `R(p) = Σ_q I(q) ∇G_σ(p − q)·n`. A hard cut-off of its support makes `R`
-jump whenever a pixel enters or leaves it, which moves a peak refined next to it. Bead
+jump whenever a pixel enters or leaves it, which moves a peak refined next to it. Ribbon
 tracking, the strips of `measure` and later evidence fusion all need such samples along
 arbitrary normals, with a validity mask.
 
@@ -90,7 +90,7 @@ arbitrary normals, with a validity mask.
 
 - Profiles along any normal, with a mask, are public, allocation-free API with Python
   parity (`ProfileSampler`).
-- Any caliper, and through `BeadCaliper::profile` the bead tracker, can locate edges
+- Any caliper, and through `RibbonCaliper::profile` the ribbon tracker, can locate edges
   without locking to the grid. A caller chooses σ by the sweep's numbers.
 - Even this operator has a residual sampling bias on an ideal, pixel-integrated step with
   no optical blur. It is odd in the phase and falls with σ and with blur; the sweep

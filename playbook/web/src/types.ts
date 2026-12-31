@@ -1,4 +1,4 @@
-export type SceneId = "plate" | "blobs" | "laser" | "bead" | "matching" | "ellipse" | "upload";
+export type SceneId = "plate" | "blobs" | "laser" | "ribbon" | "matching" | "ellipse" | "upload";
 
 export type RecipeId =
   | "filters"
@@ -7,7 +7,7 @@ export type RecipeId =
   | "fit"
   | "caliper"
   | "laser"
-  | "bead"
+  | "ribbon"
   | "matching";
 
 export interface ScenePayload {
@@ -124,7 +124,7 @@ export interface LaserResult {
   samples: LaserSampleDto[];
 }
 
-export interface BeadStationDto {
+export interface RibbonStationDto {
   x: number;
   y: number;
   hit: boolean;
@@ -134,14 +134,14 @@ export interface BeadStationDto {
   reason: string | null;
 }
 
-export interface BeadResult {
+export interface RibbonResult {
   support: number;
   longest_gap: number;
   n_used: number;
   center_rms: number | null;
   width_mean: number | null;
   width_std: number | null;
-  stations: BeadStationDto[];
+  stations: RibbonStationDto[];
 }
 
 export interface MatchDto {

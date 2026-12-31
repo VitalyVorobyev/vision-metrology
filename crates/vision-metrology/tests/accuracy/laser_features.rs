@@ -305,7 +305,7 @@ fn seam_cells(trials: u64, head: &Scanner, j: Joint, take: Take) -> [Cell; 2] {
     ]
 }
 
-// ── corners, bends and beads ─────────────────────────────────────────────
+// ── corners, bends and ribbons ─────────────────────────────────────────────
 
 /// Angle, height and place of the corner, and radius, of a bend of `open` degrees.
 fn bend_cells(trials: u64, open: f64, r: f64) -> [Cell; 4] {
@@ -384,10 +384,10 @@ fn beside(p: &Profile, e: f32) -> Option<vision_metrology::fit::Fit<vision_metro
     line(&Profile::new(sides), -14.0, 14.0, &wide)?.fit.ok()
 }
 
-/// Area and crown of a bead `w` wide and `c` high, a segment of a circle, on a sheet.
-fn bead_cells(trials: u64, w: f64, c: f64) -> [Cell; 2] {
+/// Area and crown of a ribbon `w` wide and `c` high, a segment of a circle, on a sheet.
+fn ribbon_cells(trials: u64, w: f64, c: f64) -> [Cell; 2] {
     let r = (w * w / 4.0 + c * c) / (2.0 * c);
-    let bead = move |x: f64| {
+    let ribbon = move |x: f64| {
         if x.abs() < w / 2.0 {
             (r * r - x * x).sqrt() - (r - c)
         } else {
@@ -400,7 +400,7 @@ fn bead_cells(trials: u64, w: f64, c: f64) -> [Cell; 2] {
     let one = |seed: u64| {
         let mut n = Noise::new(seed ^ 0x55);
         let (x0, z0) = (0.2 * n.unit() - 0.1, 0.4 * n.unit() - 0.8);
-        let p = flat(&head.scan(&|x, _| Some(z0 + bead(x - x0)), seed));
+        let p = flat(&head.scan(&|x, _| Some(z0 + ribbon(x - x0)), seed));
         let e = (w / 2.0 + 0.5) as f32;
         let sheet = beside(&p, e)?;
         let a = p.area(-e..e, &sheet, 0.3).unwrap();
@@ -630,18 +630,18 @@ pub(super) fn bend_radius() -> super::Measured {
     worst([radius])
 }
 
-/// Section of beads of 0.8 and 14 mm², mm².
-pub(super) fn bead_section() -> super::Measured {
+/// Section of ribbons of 0.8 and 14 mm², mm².
+pub(super) fn ribbon_section() -> super::Measured {
     worst([(4.0, 0.3), (8.0, 2.5)].map(|(w, c)| {
-        let [area, _] = bead_cells(24, w, c);
+        let [area, _] = ribbon_cells(24, w, c);
         area
     }))
 }
 
-/// Crown of the same beads, mm.
-pub(super) fn bead_crown() -> super::Measured {
+/// Crown of the same ribbons, mm.
+pub(super) fn ribbon_crown() -> super::Measured {
     worst([(4.0, 0.3), (8.0, 2.5)].map(|(w, c)| {
-        let [_, crown] = bead_cells(24, w, c);
+        let [_, crown] = ribbon_cells(24, w, c);
         crown
     }))
 }
@@ -697,7 +697,7 @@ fn the_stated_sigma_is_the_spread() {
     check("bend", angle);
     check("corner height", height);
     check("corner across", across);
-    let [area, crown] = bead_cells(100, 6.0, 1.0);
+    let [area, crown] = ribbon_cells(100, 6.0, 1.0);
     check("section", area);
     check("crown", crown);
 }

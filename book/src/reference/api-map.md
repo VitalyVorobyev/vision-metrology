@@ -20,7 +20,7 @@ Quick lookup mapping every algorithm family to its **Rust** module and Cargo fea
 | Thresholding, CCL, Watershed, Regions, Blobs | `vision_metrology::segment` | `segment` | `otsu_threshold`, `threshold_binary`, `adaptive_threshold`, `threshold_band`, `threshold_hysteresis`, `threshold_local_contrast`, `combine_masks`, `invert_mask`, `fill_holes`, `label_components`, `keep_regions`, `remove_border_regions`, `component_stats`, `blob_features`, `gray_features`, `inscribed_circles`, `watershed`, `grow_regions`, `boundaries`, `boundaries_of_mask`, `iso_contours` |
 | Robust Line / Circle / Ellipse Fitting, Pose from Point Pairs | `vision_metrology::fit` | `fit` | `Fitter`, `FitConfig`, `fit_line`, `fit_circle`, `fit_ellipse`, `fit_rect`, `fit_slot`, `fit_plane`, `fit_rigid`, `fit_similarity`, `PoseFit` |
 | Line Segment Detector (LSD) | `vision_metrology::lsd` | `lsd` | `LsdDetector`, `LsdConfig`, `detect_line_segments` |
-| Calipers, Metrology Models & Bead Tracking | `vision_metrology::measure` | `measure` | `Caliper.rect`, `Caliper.arc`, `Caliper.radial`, `Caliper.strip`, `MetrologyModel`, `BeadTracker`, `BeadConfig`, `BeadCapper`, `EdgeTracker`, `EdgeTrackConfig` |
+| Calipers, Metrology Models & Ribbon Tracking | `vision_metrology::measure` | `measure` | `Caliper.rect`, `Caliper.arc`, `Caliper.radial`, `Caliper.strip`, `MetrologyModel`, `RibbonTracker`, `RibbonConfig`, `RibbonCapper`, `EdgeTracker`, `EdgeTrackConfig` |
 | Dimensions & Tolerances | `vision_metrology::relate` | `relate` | `Measured`, `gap`, `point_line_distance`, `concentricity`, `parallelism`, `Tolerance` |
 | Planar Curve Geometry | `vision_metrology::curve` | `curve` (+ `metric` for `to_plane`) | `Curve`, `CurveFrames`, `CurvePoint`, `NearestPoint`, `OffsetCurve`, `OffsetDefect` |
 | Laser Stripe Extraction | `vision_metrology::laser` | `laser` | `LaserExtractor`, `LaserExtractConfig`, `LaserLine`, `LaserSample`, `extract_laser_line` |
@@ -43,7 +43,7 @@ Run Rust examples with `cargo run --release -p vision-metrology --example <name>
 | `line_segments.rs`, `measure_circles.rs` | LSD line segments & end-to-end circle metrology |
 | `part_dimensions.rs` | Image to pass or fail in millimetres |
 | `profile_dimensions.rs` | Laser scan to a gap, a step and a volume in millimetres |
-| `laserline.rs`, `laser_profile.rs`, `bead_track.rs` | Laser stripe extraction, stripes lifted to millimetres & multi-pass bead tracking |
+| `laserline.rs`, `laser_profile.rs`, `ribbon_track.rs` | Laser stripe extraction, stripes lifted to millimetres & multi-pass ribbon tracking |
 | `edge_tracker.rs`, `part_outline.rs` | Following one edge along a prior, and a part's outline from a rough mask |
 | `curve.rs` | Arc length, frames, curvature, nearest points and offsets of a contour mapped onto a calibrated plane |
 | `shape_matching.rs`, `align_crops.rs`, `birdseye_mosaic.rs` | Shape matching, crop alignment & calibrated mosaicking |
@@ -51,7 +51,7 @@ Run Rust examples with `cargo run --release -p vision-metrology --example <name>
 Python scripts covering matching workflows live under `examples/python/` (see `examples/python/README.md`:
 `filtering_and_morphology.py`, `edge_detection.py`, `contour_primitives_and_blobs.py`,
 `segmentation.py`, `fit_ellipse.py`, `line_segments.py`, `measure_circles.py`, `calipers.py`, `part_dimensions.py`, `profile_dimensions.py`,
-`laser_and_edge1d.py`, `bead_track.py`, `shape_matching.py`, `masked_registration.py`).
+`laser_and_edge1d.py`, `ribbon_track.py`, `shape_matching.py`, `masked_registration.py`).
 
 ## Further Reading
 

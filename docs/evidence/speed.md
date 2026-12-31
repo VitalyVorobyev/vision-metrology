@@ -142,9 +142,9 @@ cargo bench -p vision-metrology --bench five_megapixels
 Two harder scenes of that size †: `watershed` of continuous noise takes 281 ms, and the translation with 1% of the
 pixels masked at random 253 ms.
 
-### Bead tracking
+### Ribbon tracking
 
-The 1280×1024 frame contains an S-shaped bead 50 px wide and 1080 px long.
+The 1280×1024 frame contains an S-shaped ribbon 50 px wide and 1080 px long.
 The prior is 2 px off and bent by a further 1 px. Every configured pass runs.
 
 | Operation | Time |
@@ -154,13 +154,13 @@ The prior is 2 px off and bent by a further 1 px. Every configured pass runs.
 | `track`, 300 stations, 3 passes | 2.71 ms |
 | Same, reach ±30 px | 3.16 ms |
 | Same as 3 passes at default reach, 30% gaps and a distractor | 2.70 ms |
-| `explain_bead`, 300 stations, 3 passes | 3.78 ms |
+| `explain_ribbon`, 300 stations, 3 passes | 3.78 ms |
 
 Each pass measures one strip per station. The final stage adds another
 strip at each station, for 1200 strips with 300 stations and three passes.
 A gap still requires sampling the strips.
 
-The narrow case uses the same bend, a 6 px bead, width bounds of 2–12 px,
+The narrow case uses the same bend, a 6 px ribbon, width bounds of 2–12 px,
 a reach of ±8 px and 300 stations. The tracking grid is 1 px and the final
 grid is 0.5 px.
 
@@ -176,16 +176,16 @@ Continuous sampling in both stages dominates the cost of enabling visibility.
 The all-visible mask keeps the work comparable and gives an identical result.
 It excludes mask construction and says little about scenes with large holes.
 
-### Measured bead ends
+### Measured ribbon ends
 
-On the 50 px bead, the default `BeadCapConfig` fans 61 rays out to two half
+On the 50 px ribbon, the default `RibbonCapConfig` fans 61 rays out to two half
 chords, 25 px here, sampled every 0.25 px. That gives 6,161 continuous
-derivative samples per end. The sample count grows with bead width.
+derivative samples per end. The sample count grows with ribbon width.
 
 | Operation | Time |
 |---|---|
 | `track`, 300 stations, 3 passes, both ends measured | 5.38 ms |
-| `BeadCapper::measure`, one end | 1.32 ms |
+| `RibbonCapper::measure`, one end | 1.32 ms |
 
 `measure`'s crate-private numerical cores (`benches/measure_numeric.rs`):
 
@@ -201,7 +201,7 @@ The periodic variants against the open ones, measured together:
 | min-path, 300 layers × 41 bins × 2 planes, band 8, with every layer's rival | 166 µs | 377 µs |
 | the same, path only | | 163 µs |
 
-The smoother of the bead and edge trackers, 5 reweighted solves:
+The smoother of the ribbon and edge trackers, 5 reweighted solves:
 
 | Samples | Open † | Cyclic † |
 |---|---:|---:|
@@ -210,7 +210,7 @@ The smoother of the bead and edge trackers, 5 reweighted solves:
 | 100 000 | 10.2 ms | 12.9 ms |
 
 - **The smoother is linear in its length,** at the same time per sample from 300 samples to
-  10 000. The bead tracker's own solves are a few hundred samples long.
+  10 000. The ribbon tracker's own solves are a few hundred samples long.
 - **The min-path is linear in its states.** It costs about 3.7 ns per state for the
   forward pass, the backward pass and the backtrack together. Most of that is the band
   passes.

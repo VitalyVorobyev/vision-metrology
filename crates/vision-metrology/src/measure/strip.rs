@@ -1,4 +1,4 @@
-//! What the bead and edge trackers share: their strips' geometry and the saturating gain.
+//! What the ribbon and edge trackers share: their strips' geometry and the saturating gain.
 
 use std::num::NonZeroUsize;
 

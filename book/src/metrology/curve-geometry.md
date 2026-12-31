@@ -1,6 +1,6 @@
 # Planar Curve Geometry
 
-A traced edge, a tracked bead's centreline and a laser profile are all the same object once
+A traced edge, a tracked ribbon's centreline and a laser profile are all the same object once
 measured: an ordered run of points. `vision_metrology::curve::Curve` gives that run the
 geometry downstream code asks for: arc length, uniform resampling, tangent frames, signed
 curvature, and the nearest point to a query. It works on open and closed curves, in pixels or

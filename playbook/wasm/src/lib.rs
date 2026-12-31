@@ -72,15 +72,15 @@ pub fn run_fit_shape_json(
 }
 
 #[wasm_bindgen]
-pub fn run_bead_json(
+pub fn run_ribbon_json(
     pixels: &[u8],
     w: usize,
     h: usize,
     params_json: &str,
 ) -> Result<String, JsValue> {
-    let params: ops::BeadParams =
+    let params: ops::RibbonParams =
         serde_json::from_str(params_json).map_err(|e| to_js_err(e.to_string()))?;
-    let res = ops::run_bead(pixels, w, h, &params).map_err(to_js_err)?;
+    let res = ops::run_ribbon(pixels, w, h, &params).map_err(to_js_err)?;
     serialize_json(&res)
 }
 
@@ -215,14 +215,14 @@ mod tests {
         .expect("laser");
         assert!(laser.valid_count > 200);
 
-        let bead_scene = scenes::generate_scene("bead", 1.5, 0.0);
-        let bead = ops::run_bead(
-            &bead_scene.pixels,
-            bead_scene.width,
-            bead_scene.height,
-            &ops::BeadParams {
-                prior: bead_scene.prior.clone(),
-                light_bead: true,
+        let ribbon_scene = scenes::generate_scene("ribbon", 1.5, 0.0);
+        let ribbon = ops::run_ribbon(
+            &ribbon_scene.pixels,
+            ribbon_scene.width,
+            ribbon_scene.height,
+            &ops::RibbonParams {
+                prior: ribbon_scene.prior.clone(),
+                light_ribbon: true,
                 min_width: 8.0,
                 max_width: 20.0,
                 spacing: 6.0,
@@ -230,8 +230,8 @@ mod tests {
                 coupled: true,
             },
         )
-        .expect("bead");
-        assert!(bead.support > 0.7 && bead.support < 0.99);
+        .expect("ribbon");
+        assert!(ribbon.support > 0.7 && ribbon.support < 0.99);
 
         let match_scene = scenes::generate_scene("matching", 2.0, 20.0);
         let m = shape_match::run(

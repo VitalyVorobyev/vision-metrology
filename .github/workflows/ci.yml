@@ -412,7 +412,7 @@ jobs:
       - name: Run self-asserting examples
         run: |
           set -euo pipefail
-          for ex in bead_track contour_graph curve edge_1d edge_2d edge_tracker laser_profile \
+          for ex in ribbon_track contour_graph curve edge_1d edge_2d edge_tracker laser_profile \
                     line_segments mask_boundaries measure_circles morphology \
                     part_dimensions part_outline profile_dimensions pyramid segmentation \
                     shape_matching surface_inspection; do

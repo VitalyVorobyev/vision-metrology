@@ -3,7 +3,7 @@
 //! directly (no GUI, no `tauri::State` needed to exercise this layer).
 
 pub mod batch;
-pub mod bead;
+pub mod ribbon;
 pub mod calibration;
 pub mod displacement;
 pub mod features;

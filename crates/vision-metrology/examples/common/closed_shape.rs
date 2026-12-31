@@ -15,13 +15,13 @@
 //! A gap ([`Part::gap`]) removes the part's contrast wherever the nearest outline point
 //! falls in a stretch of arc length: the edge is absent there, cut square at both ends.
 //!
-//! Include this file beside `ribbon.rs`, whose `P2`, `Raster` and `phi` it uses.
+//! Include this file beside `ribbon_scene.rs`, whose `P2`, `Raster` and `phi` it uses.
 
 #![allow(dead_code)]
 
 use std::f64::consts::{PI, TAU};
 
-use super::ribbon::{P2, Raster, phi};
+use super::ribbon_scene::{P2, Raster, phi};
 
 /// A filled region with a closed-form signed distance.
 #[derive(Debug, Clone, Copy, PartialEq)]

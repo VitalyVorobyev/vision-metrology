@@ -8,7 +8,7 @@
 Three `measure` operations choose a sequence of states under a continuity penalty:
 - the coupled two-boundary extraction (ADR-0019), over (centre, width) bins per
   station;
-- the bead-end rim, over a radius per ray, with its end rays pinned to the walls;
+- the ribbon-end rim, over a radius per ray, with its end rays pinned to the walls;
 - the fusion of boundary evidence, which is not built.
 
 Each needs an exact layered min-path and its max-marginals. ADR-0018's regularised offset
@@ -49,7 +49,7 @@ more than one caller.
 - **The smoother.** It has ADR-0018's penalty (damping, tension and bending lengths over
   the spacing) and per-sample base weights: 0 is a gap and a heavy weight is a pin. It
   runs IRLS under a schedule from the caller, so `fit::RobustLoss` and its annealing stay
-  in the bead adaptor. ADR-0018's solve runs on it.
+  in the ribbon adaptor. ADR-0018's solve runs on it.
   - *The solve* eliminates the samples in order. What they say about the current value and
     step is kept as a sum of two squares whose coefficients are updated without a
     subtraction, so no stiffness and no gap costs accuracy and a constant passes exactly.
@@ -99,7 +99,7 @@ more than one caller.
   generic optimiser with a semver promise, bindings and no inspection case of its own.
   Reopen it when a module outside `measure` needs a core, by moving the core to a
   crate-private module first.
-- **Keeping the banded solve inside `bead`.** The coupled extraction would then
+- **Keeping the banded solve inside `ribbon`.** The coupled extraction would then
   duplicate the solve or reach into another tool's internals.
 - **`f64` tables.** They are simpler, but they double the tables' memory and halve the
   vector width of the band passes, which take most of the min-path's time, for no
@@ -120,7 +120,7 @@ more than one caller.
 
 ## Consequences
 
-- ADR-0019's coupled pairing is the min-path's first caller; the bead-end rim (ADR-0018)
+- ADR-0019's coupled pairing is the min-path's first caller; the ribbon-end rim (ADR-0018)
   is the second, and the first to pin.
 - `benches/measure_numeric.rs` tracks both cores. Its numbers are in
   `docs/performance.md`.

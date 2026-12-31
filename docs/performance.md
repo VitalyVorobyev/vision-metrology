@@ -32,14 +32,14 @@ No task is fully proven.
 | Trust the stated standard deviation | **Not proven** | The same parts; the printed board | [Too small for 6 of 12](evidence/repeatability.md#is-the-stated-sigma-right) dimensions, by up to 2.8 times, and [about 5 times](evidence/physical.md#table-set-lengths) on the board. It is right for [independent noise](evidence/dimensions.md) | What all calipers read alike: [add an allowance](dimensions.md#what-the-standard-deviation-covers) |
 | Trace outlines as lines and arcs | **Partly** | A part of one photo; an AI model, not a person, read the outlines and widths from it | [99% within 2 px](evidence/pcb.md#outlines-and-widths-of-traces), 68 right pieces and 3 false; widths 0.38 px rms, where two readings differ by 0.37 px | Labels by a person, other photos, solder joints, whether the pieces connect |
 | Find straight edges as segments | **Partly** | Seven edges of one photo | [81% covered](evidence/pcb.md#straight-edges), 0.21 px off | Ends, false segments, other photos |
-| Follow a bead or a crack | **Partly** | 8680 public cracks with hand-drawn masks | [85% of the calls](evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks) lock. Of the others 91% still report good support, 0.5 or more | The width, and a real bead of adhesive |
+| Follow a ribbon or a crack | **Partly** | 8680 public cracks with hand-drawn masks | [85% of the calls](evidence/ribbon.md#real-data-ribbon-tracking-on-damsegment-cracks) lock. Of the others 91% still report good support, 0.5 or more | The width, and a real ribbon of adhesive |
 | Follow one edge | **Partly** | Straight and round edges on reduced photographs | [0.012 and 0.003 px](evidence/reduced-photographs.md#reduced-4-times-lens-noise-of-1-grey-level) with the phase | Wrong locks on real images |
 | Pick parts by blob analysis | **Not proven** | One photo, which chose the threshold and the area | [41 of 43 pad holes, 6 extra](evidence/pcb.md#pad-holes-as-blobs) | Labelled regions in uneven light, and parts that touch |
 | Find defective parts | **Partly** | 107 private parts | [Missed](evidence/surface.md#good-and-defective-parts) 1 to 15 of 28 defective parts of one product, by light, and 12 of 33 of the other; false alarms on 0 to 3 of 22 or 24 good ones. AUC 0.099 higher than with one good part | Where the defect is |
 | Register two frames | **Partly** | Two private sequences; reduced photographs | [6 to 27%](evidence/registration.md#real-data-masked-translation) of the pairs accepted; [0.009 px](evidence/reduced-photographs.md#what-it-shows) on parts at low noise, and no result on 34% of the patches. At a noise of 3 grey levels 43% of the answers on images of the eye are over 0.5 px off. With a background clipped to black or white, shifts of [drawn scenes](../CHANGELOG.md#unreleased) are good to about 0.04 px (rms) only | A real motion that is known |
 | Join cameras to a mosaic | **Partly** | One pair of cameras | [1 µm short](evidence/physical.md#table-set-heights-and-mosaic) over 1.35 mm across the seam | A plane whose height is known from elsewhere |
 | Read a height from a laser stripe | **Partly** | 117 profiles of a flat plate | [0.003 mm off, spread 0.08 mm](evidence/physical.md#laser-set); 1.4% false points. With a lit target in view and no stripe, [52% of the columns](laser.md#a-lit-target-in-view) report one by default | A known height, and shiny surfaces |
-| Measure steps, gaps, beads and volumes on profiles | **Not proven** | Simulated scans | [Gap to 0.04 mm, step to 0.001 mm](#accuracy-envelopes) (bias) | Scans of parts with known heights |
+| Measure steps, gaps, ribbons and volumes on profiles | **Not proven** | Simulated scans | [Gap to 0.04 mm, step to 0.001 mm](#accuracy-envelopes) (bias) | Scans of parts with known heights |
 
 ## Speed
 
@@ -53,7 +53,7 @@ On photographs. All but the 2-D edges and the line segments are the times of the
 | Contours | The same photo: edges, graph, lines and arcs | 23.8 ms |
 | Line segments | Arduino board, 960×720, 1167 segments, with an angle tolerance of 15° and a density of 0.6 | 16.2 ms |
 | Calipers and circle fit | 48 calipers on the far rim of a bearing's bore | 0.32 ms |
-| Bead tracking | A crack in concrete, 197 stations | 1.1 ms |
+| Ribbon tracking | A crack in concrete, 197 stations | 1.1 ms |
 | Masked translation | A tabletop photo and its shifted copy, 480×320 | 17 ms |
 
 On synthetic frames of 1280×1024:
@@ -66,7 +66,7 @@ On synthetic frames of 1280×1024:
 | 2-D edges | one slanted step | 2.6 ms |
 | Gaussian, σ 2 | an `f32` image | 1.33 ms |
 | Median, 3×3 | a `u8` image | 0.24 ms |
-| Bead tracking | 300 stations, 3 passes and the final stage | 2.7 ms |
+| Ribbon tracking | 300 stations, 3 passes and the final stage | 2.7 ms |
 | Masked translation | with refinement and the regional check | 112 ms |
 
 Edge detection costs more on a textured photo than on a clean frame, because its cost grows
@@ -178,7 +178,7 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 | the same, flush | mm | 0.0017 | 0.0076 | 0.0026 / 0.012 |
 | `profile::corner` angle | rad | 0.0004 | 0.0014 | 0.0006 / 0.0021 |
 | `Profile::circle` radius of a 90° bend | mm | 0.0007 | 0.0292 | 0.003 / 0.044 |
-| `Profile::area`, beads of 0.8 and 14 mm² | mm² | 0.0076 | 0.0217 | 0.012 / 0.033 |
+| `Profile::area`, ribbons of 0.8 and 14 mm² | mm² | 0.0076 | 0.0217 | 0.012 / 0.033 |
 | `Profile::extremum`, the crown of the same | mm | 0.0004 | 0.0068 | 0.001 / 0.01 |
 | `HeightMap::volume`, 9.4 mm³ | mm³ | 0.0131 | 0.0190 | 0.02 / 0.029 |
 | `plane_step`, 0.8 mm | mm | 0.0000 | 0.0006 | 0.0005 / 0.001 |
@@ -241,7 +241,7 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 | [Dimensions on can ends under three lights](evidence/repeatability.md) | Error 0.11–0.21 px on 8 of 10 lengths, 0.44 and 0.77 px where an edge is double or the shape does not fit; the stated `sigma` is 0.36–1.38 times the error | 35 held-out private parts; 42 defective ones agree |
 | [One contrast threshold for many images](evidence/contrast.md) | Teaching: no unit works on 90% of held-out images, the best on 85% and 43%. Finding: any low value works on 98% | 342 images of private can ends, less the 28 (teaching) and 25 (finding) on which no value works, and 81 HPatches sequences |
 | [Defective parts by a learned reference](evidence/surface.md) | AUC above the difference to one good part, for each condition: +0.137, +0.034 (not certain), +0.150 and +0.076; the mean is +0.099 (0.062–0.135) | 107 held-out private parts of two products, the four of six conditions without a known difference in recording. Labels per part: it tells parts apart, not that a defect was found |
-| [Bead tracking on concrete cracks](evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks) | 85% (84–86) of 156,240 calls lock onto the crack | 8680 cracks, priors up to 8 px off; the whole dataset, no held-out split |
+| [Ribbon tracking on concrete cracks](evidence/ribbon.md#real-data-ribbon-tracking-on-damsegment-cracks) | 85% (84–86) of 156,240 calls lock onto the crack | 8680 cracks, priors up to 8 px off; the whole dataset, no held-out split |
 | [Lengths on a printed board](evidence/physical.md#table-set-lengths) | Distance of like edges, 1.35 mm: bias 0.03 µm, spread 2.8 µm, of which 0.8 µm (0.06 px) is the measurement. A white square reads 7 µm too wide, which depends on the edge operator. The stated `sigma` is 0.19 times the measurement's spread | 30 held-out images of two private cameras, 0.013 mm per pixel; scale and truth come from the same print |
 | [Laser stripe against a flat plate](evidence/physical.md#laser-set) | Median of a profile: bias 0.003 mm, spread 0.08 mm; one point scatters by 0.24 px, which is 0.05 to 0.23 mm at 9° between sheet and ray. 1.4% are false, nearly all where there is no light | 117 held-out profiles of a private head with six cameras. A robot supports the scale of its plate to 2%; no height is known |
 | [Masked translation on camera strips](evidence/registration.md#real-data-masked-translation) | 6–27% of held-out pairs accepted | Two private held-out sequences; most rejects are real departures from a pure translation |
@@ -264,7 +264,7 @@ cargo bench -p vm-primitives
 ```
 
 The crack study needs the public DamSegment dataset; its
-[README](../tools/bead_eval/README.md) downloads it and runs it. The private folders are
+[README](../tools/ribbon_eval/README.md) downloads it and runs it. The private folders are
 not distributed.
 
 ## Evidence files
@@ -274,10 +274,10 @@ not distributed.
 | [pcb](evidence/pcb.md) | Matching and contours on board photos: scores, pose limits, stage timings, allocations |
 | [edges-and-calipers](evidence/edges-and-calipers.md) | 1-D and 2-D edges, calipers, subpixel bias, laser profiles |
 | [dimensions](evidence/dimensions.md) | The stated standard deviation of fits and dimensions, overlapping calipers, ellipse, rectangle and slot objects |
-| [profiles](evidence/profiles.md) | Steps, gaps, bends, beads and height maps on rendered laser scans: errors, stated standard deviation, confident wrong results |
+| [profiles](evidence/profiles.md) | Steps, gaps, bends, ribbons and height maps on rendered laser scans: errors, stated standard deviation, confident wrong results |
 | [repeatability](evidence/repeatability.md) | Dimensions on real parts: error between lights, variation of the parts, stated `sigma`, what fails |
 | [physical](evidence/physical.md) | Millimetres on real images: lengths, heights, a mosaic, a laser stripe |
-| [bead](evidence/bead.md) | Bead tracking: accuracy, ends, convergence, concrete cracks |
+| [ribbon](evidence/ribbon.md) | Ribbon tracking: accuracy, ends, convergence, concrete cracks |
 | [edge-tracker](evidence/edge-tracker.md) | Single-edge tracking on open and closed curves |
 | [curve](evidence/curve.md) | Curve length, frames, projection, offsets |
 | [pose-and-rig](evidence/pose-and-rig.md) | Mosaics, pose from point pairs, planar rigs |

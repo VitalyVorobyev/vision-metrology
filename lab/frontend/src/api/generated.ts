@@ -73,7 +73,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/features/bead": {
+    "/api/features/ribbon": {
         parameters: {
             query?: never;
             header?: never;
@@ -82,8 +82,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Features Bead */
-        post: operations["features_bead_api_features_bead_post"];
+        /** Features Ribbon */
+        post: operations["features_ribbon_api_features_ribbon_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -727,8 +727,8 @@ export interface components {
             /** Items */
             items: components["schemas"]["BatchFindItemOut"][];
         };
-        /** BeadRequest */
-        BeadRequest: {
+        /** RibbonRequest */
+        RibbonRequest: {
             /**
              * Coupled
              * @default true
@@ -783,8 +783,8 @@ export interface components {
              */
             threshold: number;
         };
-        /** BeadResponse */
-        BeadResponse: {
+        /** RibbonResponse */
+        RibbonResponse: {
             /** Center Max Dev */
             center_max_dev?: number | null;
             /** Center Rms */
@@ -802,7 +802,7 @@ export interface components {
             /** Station Count */
             station_count: number;
             /** Stations */
-            stations: components["schemas"]["BeadStationOut"][];
+            stations: components["schemas"]["RibbonStationOut"][];
             /** Stop */
             stop: string;
             /** Support */
@@ -816,8 +816,8 @@ export interface components {
             /** Width Std */
             width_std?: number | null;
         };
-        /** BeadStationOut */
-        BeadStationOut: {
+        /** RibbonStationOut */
+        RibbonStationOut: {
             /** Confidence */
             confidence?: number | null;
             /** Offset */
@@ -2878,7 +2878,7 @@ export interface operations {
             };
         };
     };
-    features_bead_api_features_bead_post: {
+    features_ribbon_api_features_ribbon_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -2887,7 +2887,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["BeadRequest"];
+                "application/json": components["schemas"]["RibbonRequest"];
             };
         };
         responses: {
@@ -2897,7 +2897,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BeadResponse"];
+                    "application/json": components["schemas"]["RibbonResponse"];
                 };
             };
             /** @description Validation Error */

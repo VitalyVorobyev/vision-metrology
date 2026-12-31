@@ -15,8 +15,8 @@ use vision_metrology::measure::{
 };
 use vm_primitives::Image;
 
-use super::bead::rows;
 use super::caliper::CaliperTrace;
+use super::ribbon::rows;
 use crate::config::EdgeTrackConfig;
 use crate::shared::Shared;
 

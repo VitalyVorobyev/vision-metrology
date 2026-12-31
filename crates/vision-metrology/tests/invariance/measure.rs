@@ -1,17 +1,17 @@
-//! Calipers, metrology models, and the edge and bead trackers.
+//! Calipers, metrology models, and the edge and ribbon trackers.
 
 use std::num::NonZeroUsize;
 
 use vision_metrology::curve::Curve;
 use vision_metrology::fit::RobustLoss;
 use vision_metrology::measure::diagnostics::{
-    CaliperShape, explain, explain_bead, explain_edge, explain_model, layout,
+    CaliperShape, explain, explain_edge, explain_model, explain_ribbon, layout,
 };
 use vision_metrology::measure::*;
 use vision_metrology::{Image, Isometry2f, Point2f, Similarity2f, Vec2f};
 
 use crate::relations::*;
-use crate::scenes::{BEAD, BEAD_ENDS, BEAD_WIDTH, PART, bead_line};
+use crate::scenes::{PART, RIBBON, RIBBON_ENDS, RIBBON_WIDTH, ribbon_line};
 
 const PIXELS: Claim =
     No("its kernel and its reach are numbers of pixels, whatever the scene's size");
@@ -275,13 +275,13 @@ fn placements(_: &Raster, f: &Frame) -> Reading {
     }))
 }
 
-/// The line along the bead, 1 px off, and one of its walls.
+/// The line along the ribbon, 1 px off, and one of its walls.
 fn along(f: &Frame, off: f32) -> Curve {
-    let (a, b) = (BEAD_ENDS.0 as i32 + 4, BEAD_ENDS.1 as i32 - 4);
+    let (a, b) = (RIBBON_ENDS.0 as i32 + 4, RIBBON_ENDS.1 as i32 - 4);
     let points = (a..=b)
         .step_by(4)
         .map(|x| x as f32)
-        .map(|x| f.at(x, bead_line(x) + off))
+        .map(|x| f.at(x, ribbon_line(x) + off))
         .collect();
     Curve::open(points).expect("a line")
 }
@@ -317,36 +317,36 @@ fn tracked_edge(e: &TrackedEdge) -> Reading {
     Reading::of(curve.chain(hits))
 }
 fn edge_tracker(i: &Raster, f: &Frame) -> Reading {
-    let prior = along(f, 1.0 - BEAD_WIDTH / 2.0);
+    let prior = along(f, 1.0 - RIBBON_WIDTH / 2.0);
     let mut t = EdgeTracker::new(edge_config(f)).expect("valid");
     on_any_depth!(i, |v| t.track(v, &prior, None))
         .map_or_else(Reading::refused, |e| tracked_edge(&e))
 }
 fn edge_explained(i: &Raster, f: &Frame) -> Reading {
-    let prior = along(f, 1.0 - BEAD_WIDTH / 2.0);
+    let prior = along(f, 1.0 - RIBBON_WIDTH / 2.0);
     let mut t = EdgeTracker::new(edge_config(f)).expect("valid");
     on_any_depth!(i, |v| explain_edge(&mut t, v, &prior, None))
         .map_or_else(Reading::refused, |e| tracked_edge(&e.result))
 }
 
-fn bead_config(f: &Frame) -> BeadConfig {
-    let d = BeadConfig {
+fn ribbon_config(f: &Frame) -> RibbonConfig {
+    let d = RibbonConfig {
         min_width: 8.0,
         max_width: 22.0,
         ..Default::default()
     };
-    let lit = |c: BeadCaliper, max_offset| BeadCaliper {
+    let lit = |c: RibbonCaliper, max_offset| RibbonCaliper {
         threshold: f.contrast(c.threshold),
         max_offset,
         ..c
     };
-    BeadConfig {
+    RibbonConfig {
         track: lit(d.track, 5.0),
         measure: lit(d.measure, 3.0),
         ..d
     }
 }
-fn tracked_bead(b: &TrackedBead) -> Reading {
+fn tracked_ribbon(b: &TrackedRibbon) -> Reading {
     let hits = b.samples.iter().filter_map(|s| s.hit.as_ref().ok());
     let hits: Vec<Feature> = hits
         .map(|h| Feature::at(h.pair.center).with(Unit::Length, h.pair.width))
@@ -362,43 +362,48 @@ fn tracked_bead(b: &TrackedBead) -> Reading {
             .chain(hits.iter().cloned()),
     )
 }
-fn bead_tracker(i: &Raster, f: &Frame) -> Reading {
-    let mut t = BeadTracker::new(bead_config(f)).expect("valid");
+fn ribbon_tracker(i: &Raster, f: &Frame) -> Reading {
+    let mut t = RibbonTracker::new(ribbon_config(f)).expect("valid");
     on_any_depth!(i, |v| t.track(v, &along(f, 1.0), None))
-        .map_or_else(Reading::refused, |b| tracked_bead(&b))
+        .map_or_else(Reading::refused, |b| tracked_ribbon(&b))
 }
-fn bead_explained(i: &Raster, f: &Frame) -> Reading {
-    let mut t = BeadTracker::new(bead_config(f)).expect("valid");
-    on_any_depth!(i, |v| explain_bead(&mut t, v, &along(f, 1.0), None))
-        .map_or_else(Reading::refused, |b| tracked_bead(&b.result))
+fn ribbon_explained(i: &Raster, f: &Frame) -> Reading {
+    let mut t = RibbonTracker::new(ribbon_config(f)).expect("valid");
+    on_any_depth!(i, |v| explain_ribbon(&mut t, v, &along(f, 1.0), None))
+        .map_or_else(Reading::refused, |b| tracked_ribbon(&b.result))
 }
 /// A mask that hides nothing changes nothing.
-fn bead_masked(i: &Raster, f: &Frame) -> Reading {
+fn ribbon_masked(i: &Raster, f: &Frame) -> Reading {
     // A mask needs the derivative that reads whole pixels.
-    let mut cfg = bead_config(f);
+    let mut cfg = ribbon_config(f);
     for stage in [&mut cfg.track, &mut cfg.measure] {
         stage.profile.derivative = Derivative::Continuous;
     }
-    let mut t = BeadTracker::new(cfg).expect("valid");
+    let mut t = RibbonTracker::new(cfg).expect("valid");
     let mask = Image::new_fill(i.w, i.h, 255u8);
     let mask = vision_metrology::AsImageView::as_view(&mask);
-    on_any_depth!(i, |v| explain_bead(&mut t, v, &along(f, 1.0), Some(&mask)))
-        .map_or_else(Reading::refused, |b| tracked_bead(&b.result))
+    on_any_depth!(i, |v| explain_ribbon(
+        &mut t,
+        v,
+        &along(f, 1.0),
+        Some(&mask)
+    ))
+    .map_or_else(Reading::refused, |b| tracked_ribbon(&b.result))
 }
-fn bead_cap(i: &Raster, f: &Frame) -> Reading {
-    let x = BEAD_ENDS.0 + 6.0;
-    let walls = [-1.0, 1.0].map(|s| f.at(x, bead_line(x) + s * BEAD_WIDTH / 2.0));
-    let cfg = BeadCapConfig {
+fn ribbon_cap(i: &Raster, f: &Frame) -> Reading {
+    let x = RIBBON_ENDS.0 + 6.0;
+    let walls = [-1.0, 1.0].map(|s| f.at(x, ribbon_line(x) + s * RIBBON_WIDTH / 2.0));
+    let cfg = RibbonCapConfig {
         saturation: f.contrast(10.0),
         ..Default::default()
     };
-    let mut c = BeadCapper::new(cfg).expect("valid");
+    let mut c = RibbonCapper::new(cfg).expect("valid");
     on_any_depth!(i, |v| c.measure(
         v,
         None,
         walls,
         f.dir(-1.0, 0.0),
-        BeadPolarity::Light
+        RibbonPolarity::Light
     ))
     .map_or_else(Reading::refused, |c| {
         Reading::of(
@@ -429,12 +434,12 @@ pub const TABLE: &[OnImage] = &[
     OnImage("measure::MetrologyModel::apply",              &PART, 12, metrology,             [Ulps(4), PIXELS, Ulps(4), Exact, Ulps(4), Exact, Exact, Exact, Exact]),
     OnImage("measure::diagnostics::explain_model",         &PART, 12, metrology_explained,   [Ulps(4), PIXELS, Ulps(4), Exact, Ulps(4), Exact, Exact, Exact, Exact]),
     OnImage("measure::diagnostics::layout",                &PART, 12, placements,            [Ulps(4), PIXELS, Ulps(4), Exact, Exact,   Exact, Exact, Exact, Exact]),
-    OnImage("measure::EdgeTracker::track",                 &BEAD, 12, edge_tracker,          [Ulps(8), PIXELS, Ulps(8), Exact, Ulps(8), Exact, Exact, Exact, Exact]),
-    OnImage("measure::diagnostics::explain_edge",          &BEAD, 12, edge_explained,        [Ulps(8), PIXELS, Ulps(8), Exact, Ulps(8), Exact, Exact, Exact, Exact]),
-    OnImage("measure::BeadTracker::track",                 &BEAD, 16, bead_tracker,          [Ulps(8), PIXELS, Ulps(8), Exact, Ulps(8), Exact, Exact, Exact, Exact]),
-    OnImage("measure::diagnostics::explain_bead",          &BEAD, 16, bead_explained,        [Ulps(8), PIXELS, Ulps(8), Exact, Ulps(8), Exact, Exact, Exact, Exact]),
-    OnImage("measure::diagnostics::explain_bead, mask",     &BEAD, 16, bead_masked,          [Ulps(8), PIXELS, Ulps(8), Exact, Ulps(8), Exact, Exact, Exact, Exact]),
-    OnImage("measure::BeadCapper::measure",                &BEAD, 12, bead_cap,              [Ulps(4), PIXELS, Ulps(4), Exact, Ulps(4), Exact, Exact, Exact, Exact]),
+    OnImage("measure::EdgeTracker::track",                 &RIBBON, 12, edge_tracker,        [Ulps(8), PIXELS, Ulps(8), Exact, Ulps(8), Exact, Exact, Exact, Exact]),
+    OnImage("measure::diagnostics::explain_edge",          &RIBBON, 12, edge_explained,      [Ulps(8), PIXELS, Ulps(8), Exact, Ulps(8), Exact, Exact, Exact, Exact]),
+    OnImage("measure::RibbonTracker::track",               &RIBBON, 16, ribbon_tracker,      [Ulps(8), PIXELS, Ulps(8), Exact, Ulps(8), Exact, Exact, Exact, Exact]),
+    OnImage("measure::diagnostics::explain_ribbon",        &RIBBON, 16, ribbon_explained,    [Ulps(8), PIXELS, Ulps(8), Exact, Ulps(8), Exact, Exact, Exact, Exact]),
+    OnImage("measure::diagnostics::explain_ribbon, mask",  &RIBBON, 16, ribbon_masked,       [Ulps(8), PIXELS, Ulps(8), Exact, Ulps(8), Exact, Exact, Exact, Exact]),
+    OnImage("measure::RibbonCapper::measure",              &RIBBON, 12, ribbon_cap,          [Ulps(4), PIXELS, Ulps(4), Exact, Ulps(4), Exact, Exact, Exact, Exact]),
 ];
 
 #[test]
@@ -471,33 +476,33 @@ fn a_constant_offset_passes_at_any_stiffness() {
             .map(|p| (p.y - 19.5).abs())
             .fold(0.0, f32::max);
 
-        let d = BeadConfig {
+        let d = RibbonConfig {
             min_width: 10.0,
             max_width: 30.0,
             ..Default::default()
         };
-        let tuning = BeadTuning {
+        let tuning = RibbonTuning {
             bending_px,
             loss: RobustLoss::None,
             ..d.tuning
         };
         let prior = Curve::open(vec![Point2f::new(20.0, 31.5), Point2f::new(380.0, 31.5)]);
         let prior = prior.expect("a line");
-        let bead = BeadTracker::new(BeadConfig { tuning, ..d })
+        let ribbon = RibbonTracker::new(RibbonConfig { tuning, ..d })
             .expect("valid")
             .track(&image, &prior, None)
-            .expect("a bead");
-        let bead_off = bead
+            .expect("a ribbon");
+        let ribbon_off = ribbon
             .centerline
             .iter()
             .map(|p| (p.y - 29.5).abs())
             .fold(0.0, f32::max);
-        worst.push((bending_px, off, bead_off));
+        worst.push((bending_px, off, ribbon_off));
     }
     // Every station reads the same profile, to a few steps of `f32` at 40 px.
     assert!(
         worst.iter().all(|w| w.1 < 1e-4 && w.2 < 1e-4),
-        "(bending, edge, bead) off by {worst:?}"
+        "(bending, edge, ribbon) off by {worst:?}"
     );
 }
 
@@ -534,27 +539,27 @@ fn half(near: f32, far: f32, tol_px: f32, min_contrast: f32) -> Reading {
 fn edge_with(change: impl Fn(&mut EdgeTrackConfig)) -> Reading {
     let mut cfg = edge_config(&STILL);
     change(&mut cfg);
-    let prior = along(&STILL, 1.0 - BEAD_WIDTH / 2.0);
-    let image = BEAD.render(&STILL, BEAD.w, BEAD.h);
+    let prior = along(&STILL, 1.0 - RIBBON_WIDTH / 2.0);
+    let image = RIBBON.render(&STILL, RIBBON.w, RIBBON.h);
     EdgeTracker::new(cfg)
         .and_then(|mut t| t.track(&image, &prior, None))
         .map_or_else(Reading::refused, |e| tracked_edge(&e))
 }
-fn bead_with(change: impl Fn(&mut BeadConfig)) -> Reading {
-    let mut cfg = bead_config(&STILL);
+fn ribbon_with(change: impl Fn(&mut RibbonConfig)) -> Reading {
+    let mut cfg = ribbon_config(&STILL);
     change(&mut cfg);
-    let image = BEAD.render(&STILL, BEAD.w, BEAD.h);
-    BeadTracker::new(cfg)
+    let image = RIBBON.render(&STILL, RIBBON.w, RIBBON.h);
+    RibbonTracker::new(cfg)
         .and_then(|mut t| t.track(&image, &along(&STILL, 1.0), None))
-        .map_or_else(Reading::refused, |b| tracked_bead(&b))
+        .map_or_else(Reading::refused, |b| tracked_ribbon(&b))
 }
-fn cap_with(change: impl Fn(&mut BeadCapConfig)) -> Reading {
-    let mut cfg = BeadCapConfig::default();
+fn cap_with(change: impl Fn(&mut RibbonCapConfig)) -> Reading {
+    let mut cfg = RibbonCapConfig::default();
     change(&mut cfg);
-    BeadCapper::new(cfg).map_or_else(Reading::refused, |_| Reading::of([Feature::default()]))
+    RibbonCapper::new(cfg).map_or_else(Reading::refused, |_| Reading::of([Feature::default()]))
 }
 
-/// The bead tracker, the edge tracker and the capper refuse a bad config when it is set.
+/// The ribbon tracker, the edge tracker and the capper refuse a bad config when it is set.
 #[rustfmt::skip]
 const SETTINGS: &[Setting] = &[
     //       setting                            run                                                                         NaN    +inf   −1
@@ -576,15 +581,15 @@ const SETTINGS: &[Setting] = &[
     Setting("EdgeTrackTuning::bending_px",      |v| edge_with(|c| c.tuning.bending_px = v),                                    [Exact, Exact, Exact]),
     Setting("EdgeTrackTuning::tension_px",      |v| edge_with(|c| c.tuning.tension_px = v),                                    [Exact, Exact, Exact]),
     Setting("EdgeTrackTuning::loss",            |v| edge_with(|c| c.tuning.loss = RobustLoss::Huber { k: v }),                 [Exact, Exact, Exact]),
-    Setting("BeadConfig::spacing",              |v| bead_with(|c| c.spacing = v),                                              [Exact, Exact, Exact]),
-    Setting("BeadConfig::min_width",            |v| bead_with(|c| c.min_width = v),                                            [Exact, Exact, Exact]),
-    Setting("BeadConfig::max_width",            |v| bead_with(|c| c.max_width = v),                                            [Exact, Exact, Exact]),
-    Setting("BeadConfig::clearance",            |v| bead_with(|c| c.clearance = Some(v)),                                      [Exact, Exact, Exact]),
-    Setting("BeadTuning::bending_px",           |v| bead_with(|c| c.tuning.bending_px = v),                                    [Exact, Exact, Exact]),
-    Setting("BeadTuning::damping",              |v| bead_with(|c| c.tuning.damping = v),                                       [Exact, Exact, Exact]),
-    Setting("BeadCapConfig::sigma",             |v| cap_with(|c| c.sigma = v),                                                 [Exact, Exact, Exact]),
-    Setting("BeadCapConfig::saturation",        |v| cap_with(|c| c.saturation = v),                                            [Exact, Exact, Exact]),
-    Setting("BeadCapConfig::reach",             |v| cap_with(|c| c.reach = v),                                                 [Exact, Exact, Exact]),
+    Setting("RibbonConfig::spacing",            |v| ribbon_with(|c| c.spacing = v),                                            [Exact, Exact, Exact]),
+    Setting("RibbonConfig::min_width",          |v| ribbon_with(|c| c.min_width = v),                                          [Exact, Exact, Exact]),
+    Setting("RibbonConfig::max_width",          |v| ribbon_with(|c| c.max_width = v),                                          [Exact, Exact, Exact]),
+    Setting("RibbonConfig::clearance",          |v| ribbon_with(|c| c.clearance = Some(v)),                                    [Exact, Exact, Exact]),
+    Setting("RibbonTuning::bending_px",         |v| ribbon_with(|c| c.tuning.bending_px = v),                                  [Exact, Exact, Exact]),
+    Setting("RibbonTuning::damping",            |v| ribbon_with(|c| c.tuning.damping = v),                                     [Exact, Exact, Exact]),
+    Setting("RibbonCapConfig::sigma",           |v| cap_with(|c| c.sigma = v),                                                 [Exact, Exact, Exact]),
+    Setting("RibbonCapConfig::saturation",      |v| cap_with(|c| c.saturation = v),                                            [Exact, Exact, Exact]),
+    Setting("RibbonCapConfig::reach",           |v| cap_with(|c| c.reach = v),                                                 [Exact, Exact, Exact]),
 ];
 const FLOOR: Claim = No("a gate that every edge passes, or a window cut to the profile");
 const FIRST: Claim = No("every move is within it: one iteration, as documented");

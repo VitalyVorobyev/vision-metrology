@@ -76,7 +76,7 @@ mod offset;
 mod plane;
 pub(crate) mod stations;
 
-// The slice-level entries have one caller, the bead tracker.
+// The slice-level entries have one caller, the ribbon tracker.
 #[cfg(feature = "measure")]
 pub(crate) mod uniform;
 

@@ -21,7 +21,7 @@ include = [
   "/benches/**",
   "/tests/**",
   "/examples/common/corr.rs",
-  "/examples/common/ribbon.rs",
+  "/examples/common/ribbon_scene.rs",
   "/examples/common/laser_scene.rs",
   "/examples/common/scanner.rs",
   "!/tests/caliperbench_protocol.rs",
@@ -67,7 +67,7 @@ curve = []
 ## with reported residuals.
 fit = []
 ## Calipers and metrology models. Measured points are fitted, so this implies `fit`;
-## the bead tracker's stations are `curve`'s, so it implies that too.
+## the ribbon tracker's stations are `curve`'s, so it implies that too.
 measure = ["curve", "fit"]
 ## Laser stripe extraction via opposite-polarity edge pairs.
 laser = []
@@ -175,7 +175,7 @@ harness = false
 required-features = ["measure"]
 
 [[bench]]
-name = "bead"
+name = "ribbon"
 harness = false
 required-features = ["measure"]
 
@@ -312,7 +312,7 @@ required-features = ["measure"]
 
 # The shared overlay helpers draw shape matches too, so they need `matching`.
 [[example]]
-name = "bead_track"
+name = "ribbon_track"
 required-features = ["matching", "measure"]
 
 # The shared overlay helpers draw shape matches too, so they need `matching`.
@@ -393,7 +393,7 @@ name = "corrmatch_bridge"
 required-features = ["corr", "matching"]
 
 [[test]]
-name = "bead"
+name = "ribbon"
 required-features = ["measure"]
 
 [[test]]
@@ -405,11 +405,11 @@ name = "measure_numeric_alloc"
 required-features = ["measure"]
 
 [[test]]
-name = "bead_alloc"
+name = "ribbon_alloc"
 required-features = ["measure"]
 
 [[test]]
-name = "bead_cap"
+name = "ribbon_cap"
 required-features = ["measure"]
 
 [[test]]

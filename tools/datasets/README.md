@@ -76,7 +76,7 @@ A new dataset is registered before anything is evaluated on it:
 
 - **DamSegment**, by image, within each difficulty: 150 dev and 350 test images in each
   of Easy, Medium and Hard. One image yields several crack paths, so paths of one image
-  never straddle the split. `tools/bead_eval/paths.py --split dev` (or `test`) builds the
+  never straddle the split. `tools/ribbon_eval/paths.py --split dev` (or `test`) builds the
   reference paths of one side; the default, `all`, reproduces the published numbers,
   which predate the split and pool all 1500 images.
 - **HRF**, by image, within each subject group (healthy, diabetic retinopathy,
@@ -105,7 +105,7 @@ Synthetic stand-ins for testing are never committed. `tools/check-invariants.py`
 all of this.
 
 - **`hrf/`, `damsegment/`**: cross-sections with two walls each, for the
-  [two-boundary benchmark](../bead_eval/README.md#hand-annotated-cross-sections). The
+  [two-boundary benchmark](../ribbon_eval/README.md#hand-annotated-cross-sections). The
   stations are frozen, 120 per dataset, split by image as above. Annotation is pending.
 - **`commons-parts/`**: circles seen nearly face on, read by eye, for the
   [reduced photographs](../decimation_eval/README.md).

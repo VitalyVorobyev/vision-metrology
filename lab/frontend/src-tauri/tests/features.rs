@@ -1,4 +1,4 @@
-//! `commands::{preprocess, features, features_seg, bead, scale_find, displacement}` over the
+//! `commands::{preprocess, features, features_seg, ribbon, scale_find, displacement}` over the
 //! lab's samples, as `lab/backend/tests/test_features.py` has it for the browser server.
 
 mod common;
@@ -6,7 +6,7 @@ mod common;
 use common::{Lab, teach};
 use serde_json::{Value, json};
 use vm_lab_desktop::commands::{
-    bead, displacement, features, features_seg, images, preprocess, samples, scale_find,
+    ribbon, displacement, features, features_seg, images, preprocess, samples, scale_find,
 };
 
 /// A request as Tauri reads it, with the defaults of the fields it leaves out.
@@ -78,13 +78,13 @@ fn features_of_the_samples() {
     let laser = features::features_laser(&lab.state, request(laser)).expect("laser");
     assert!(laser.sample_count > 150 && laser.coverage > 0.6 && laser.overlay.len() > 50);
 
-    let bead = json!({"image_id": lab.sample("sample_bead_ribbon.png"), "polarity": "light",
+    let ribbon = json!({"image_id": lab.sample("sample_ribbon.png"), "polarity": "light",
                       "prior": [[16.0, 96.0], [240.0, 96.0]], "min_width": 6.0,
                       "max_width": 36.0, "spacing": 4.0, "max_offset": 28.0, "coupled": true});
-    let bead = bead::features_bead(&lab.state, request(bead)).expect("bead");
-    assert!(bead.station_count >= 50 && bead.n_used >= 35 && bead.support > 0.7);
-    assert!(bead.path_evidence.expect("coupled") > 0.4 && bead.overlay.len() > 50);
-    let width = bead.width_mean.expect("a width");
+    let ribbon = ribbon::features_ribbon(&lab.state, request(ribbon)).expect("ribbon");
+    assert!(ribbon.station_count >= 50 && ribbon.n_used >= 35 && ribbon.support > 0.7);
+    assert!(ribbon.path_evidence.expect("coupled") > 0.4 && ribbon.overlay.len() > 50);
+    let width = ribbon.width_mean.expect("a width");
     assert!((width - 18.0).abs() < 2.0, "{width}");
 }
 

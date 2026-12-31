@@ -19,7 +19,7 @@ use super::sampling::{fill_profile, fill_strip_profile, local_gradient};
 use super::select::{Candidate, MeasureEdge, MeasurePair, pair_edges, select_edges};
 
 /// Image and optional visibility travelling together through sampling, refinement
-/// and the obliquity gate. Only bead tracking supplies a mask, after validation.
+/// and the obliquity gate. Only ribbon tracking supplies a mask, after validation.
 #[derive(Clone, Copy)]
 pub(super) struct Input<'a, P: Pixel> {
     pub image: &'a ImageView<'a, P>,

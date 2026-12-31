@@ -94,7 +94,7 @@ It is carried through unchanged and never scored as an annotation.
 
 The annotations file is `{version, protocol, sections, annotations}`. `sections` lists every
 station with its arc position and `source`: `uniform`, `span`, or `user` (added on the
-page), or `stratified`, chosen by another tool such as `tools/bead_eval/crosssections.py`.
+page), or `stratified`, chosen by another tool such as `tools/ribbon_eval/crosssections.py`.
 `protocol` records the seed, the count, the curve source and the profile settings. A
 resumed file keeps its `half_length_px` unless `--half-length` is given.
 
@@ -116,7 +116,7 @@ and filtering. Native-only timings are in the Criterion `corr` bench.
 
 `--propagate` transports one immutable seed into future and past frames with cumulative
 substrate translation: the curve, the walls and the sections all move together.
-`BeadTracker` measures the visible part of the transported curve. Independent wall
+`RibbonTracker` measures the visible part of the transported curve. Independent wall
 calipers search ±4 px along each section's normal on the original image, and need
 exactly one edge of the expected light-object polarity; several candidates are reported
 as ambiguous. Those measurements never update registration or the seed, and rejected
@@ -306,10 +306,10 @@ try other `RegionCheck` values.
 
 ## The synthetic sequence: `synthetic.py`
 
-A textured substrate under known similarity motion, with a light two-boundary bead that
-rides on it and a stationary block. Masks exclude the bead and the block; visibility
+A textured substrate under known similarity motion, with a light two-boundary ribbon that
+rides on it and a stationary block. Masks exclude the ribbon and the block; visibility
 excludes the block. The sequence splits into two groups, so its middle pair is a
-handover. `truth` holds every pose and both boundaries, and `seed` the bead at frame 0.
+handover. `truth` holds every pose and both boundaries, and `seed` the ribbon at frame 0.
 The tests use it to check the evaluators end to end, with no private data.
 
 ## Results
@@ -360,7 +360,7 @@ calibrated regional check. Sequences A–F keep their development/held-out split
 groups and masks, and E and F ran once with the settings frozen. The raw multi-strip
 sequence G has 141 frames, with each of its three strips evaluated independently using the
 explicit caller-selected valid texture ROI x/y/w/h = 5/5/100/85. It has no camera groups,
-foreground mask, blank pair or reference curve; there is no invented bead seed.
+foreground mask, blank pair or reference curve; there is no invented ribbon seed.
 
 Native acceptance is distinct from caller-owned sequence support. Sequence steps require
 accepted reverse registration and at most 0.25 px maximum corner closure. Anchors obey the

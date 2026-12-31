@@ -158,11 +158,11 @@ def positions(rec, key, images, ij, n, chosen, circles, vessels):
     for prior in vessel_priors(vessels, n, chosen['shape']):
         got = []
         for (i, j), image in zip(ij, images):
-            centre, width = op.track_bead(image, to_output(prior, n, i, j))
+            centre, width = op.track_ribbon(image, to_output(prior, n, i, j))
             got.append(at_stations(prior, to_source(centre, n, i, j), width, n))
         for k, value in enumerate(('centre', 'width')):
             for e in np.array(got)[:, :, k].T:
-                rec.add((*key, 'bead', 'BeadTracker', value), e, ij, n, False)
+                rec.add((*key, 'ribbon', 'RibbonTracker', value), e, ij, n, False)
 
 
 def stations(rec, key, name, images, ij, n, prior, closed):

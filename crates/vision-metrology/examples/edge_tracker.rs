@@ -24,8 +24,8 @@
 
 #[path = "common/overlay.rs"]
 mod overlay;
-#[path = "common/ribbon.rs"]
-mod ribbon;
+#[path = "common/ribbon_scene.rs"]
+mod ribbon_scene;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -33,7 +33,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result, ensure};
 use clap::Parser;
 use overlay::{GREEN, ORANGE, RED, YELLOW, blit, dot, line};
-use ribbon::{P2, Ribbon, Scene, Stripe, Width};
+use ribbon_scene::{P2, RibbonShape, Scene, Stripe, Width};
 use vision_metrology::curve::Curve;
 use vision_metrology::measure::{
     EdgeReject, EdgeSelection, EdgeTrackConfig, EdgeTracker, PolaritySelect, TrackedEdge,
@@ -56,9 +56,9 @@ const GAP: (f64, f64) = (290.0, 335.0);
 const GREY: [u8; 3] = [105, 105, 105];
 
 /// The scene: the ribbon, its truth, and the rendered `u8` image.
-fn scene() -> (Ribbon, Image<u8>) {
-    let ribbon = Ribbon::new(
-        ribbon::Curve::s_bend(P2::new(80.0, 300.0), 0.0, 260.0, -0.9),
+fn scene() -> (RibbonShape, Image<u8>) {
+    let ribbon = RibbonShape::new(
+        ribbon_scene::Curve::s_bend(P2::new(80.0, 300.0), 0.0, 260.0, -0.9),
         Width::Const(2.0 * WALL),
     )
     .gap(GAP.0, GAP.1);
@@ -78,7 +78,7 @@ fn scene() -> (Ribbon, Image<u8>) {
 
 /// The prior: the true wall from 10 px in from each end, a vertex every 8 px, moved 4 px
 /// along the normal, with a 3 px Gaussian bump (σ 15 px of arc) at 30% of its length.
-fn prior(ribbon: &Ribbon) -> Result<Curve> {
+fn prior(ribbon: &RibbonShape) -> Result<Curve> {
     let len = ribbon.length();
     let n = ((len - 20.0) / 8.0).ceil() as usize;
     let pts = (0..=n)
@@ -93,7 +93,7 @@ fn prior(ribbon: &Ribbon) -> Result<Curve> {
 
 /// The observations that are not the wall: further than 1.5 px from it, or more than 3 px
 /// inside the gap.
-fn wrong_locks(edge: &TrackedEdge, ribbon: &Ribbon) -> Vec<Point2f> {
+fn wrong_locks(edge: &TrackedEdge, ribbon: &RibbonShape) -> Vec<Point2f> {
     edge.stations
         .iter()
         .filter_map(|st| st.hit.ok())

@@ -1,6 +1,6 @@
-"""Centre lines of the vessels in HRF's hand-drawn segmentations, for the bead tracker.
+"""Centre lines of the vessels in HRF's hand-drawn segmentations, for the ribbon tracker.
 
-The skeleton is that of `tools/bead_eval`; it needs scikit-image."""
+The skeleton is that of `tools/ribbon_eval`; it needs scikit-image."""
 from __future__ import annotations
 
 import argparse
@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-sys.path.append(str(Path(__file__).resolve().parents[1] / 'bead_eval'))
+sys.path.append(str(Path(__file__).resolve().parents[1] / 'ribbon_eval'))
 
 
 def centrelines(path, min_length=200.):

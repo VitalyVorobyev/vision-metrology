@@ -12,7 +12,7 @@
   "half_length_px": 20.0,
   "selection": {
    "rule": "candidates every `step` px of each centreline segment, at least max(10, 2w) px from its ends and max(15, 2w + 6) px from any skeleton junction, with a chord over +-max(8, 1.5w) px at least `straightness` of its arc, a width w in `width`, one mask run across the normal at the station and w/2 either side, the profile inside the frame and the visibility mask, and a contrast of at least `min_contrast`; per split, an equal quota per width x contrast tercile cell, candidates in sha256 rank order, at most ceil(1.5 count / images) per image and 40 px apart on one image",
-   "generator": "tools/bead_eval/crosssections.py",
+   "generator": "tools/ribbon_eval/crosssections.py",
    "seed": "vision-metrology-crosssections-v1",
    "config": {
     "count": 120,

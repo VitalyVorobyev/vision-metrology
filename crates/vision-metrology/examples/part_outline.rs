@@ -25,13 +25,13 @@
 
 #[path = "common/closed_shape.rs"]
 mod closed_shape;
-#[path = "common/ribbon.rs"]
-mod ribbon;
+#[path = "common/ribbon_scene.rs"]
+mod ribbon_scene;
 
 use anyhow::{Context, Result, ensure};
 use closed_shape::Shape;
 use nalgebra::{Translation3, UnitQuaternion};
-use ribbon::{P2, Raster, phi};
+use ribbon_scene::{P2, Raster, phi};
 use vision_metrology::Connectivity;
 use vision_metrology::contour::simplify_polyline_rdp;
 use vision_metrology::curve::{Curve, OffsetConfig, OffsetCurve, OffsetDefectKind};

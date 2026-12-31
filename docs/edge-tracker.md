@@ -24,7 +24,7 @@ Its cost grows with the number and length of the strips, not with the image area
 - **One boundary along a known approximate curve.** Each station measures along its own
   normal, so the tool follows any curve, open or closed, whose prior is within the
   search half-width of the edge.
-- **Use [`BeadTracker`](bead.md) instead** when the object has two walls and a width.
+- **Use [`RibbonTracker`](ribbon.md) instead** when the object has two walls and a width.
 - **Use a [`Caliper`](measure.md) or a `MetrologyModel` instead** for the lines and
   circles of a located part.
 

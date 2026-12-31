@@ -22,7 +22,7 @@ is missing. Green is what the library found, and rose is what it missed or got w
 <tr>
 <td width="33%"><img src="docs/assets/showcase-lsd.png" alt="Seven straight edges of an Arduino Uno board, covered by segments except for some gaps"><br><strong>Line segments:</strong> 81% of seven straight edges covered, 0.2 px off on average, checked to 0.5 px</td>
 <td width="33%"><img src="docs/assets/showcase-blobs.png" alt="Holes of the pads of a circuit board in boxes, with six other regions"><br><strong>Blobs:</strong> chosen by area alone, 41 of 43 pad holes and 6 other regions (amber); places checked to 4 px</td>
-<td width="33%"><img src="docs/assets/showcase-bead.png" alt="A concrete crack with its tracked walls and centreline inside the outline of a mask"><br><strong>Bead tracking:</strong> all of the centreline lies on the hand-drawn mask of the crack (white), 1.1 px from its middle in the median, checked to 4 px</td>
+<td width="33%"><img src="docs/assets/showcase-ribbon.png" alt="A concrete crack with its tracked walls and centreline inside the outline of a mask"><br><strong>Ribbon tracking:</strong> all of the centreline lies on the hand-drawn mask of the crack (white), 1.1 px from its middle in the median, checked to 4 px</td>
 </tr>
 <tr>
 <td width="33%"><img src="docs/assets/showcase-registration.png" alt="Two frames and their difference before and after registration"><br><strong>Registration:</strong> a simulated shift recovered to 0.11 px</td>
@@ -96,8 +96,8 @@ and [Python bindings](crates/vm-python).
   metrology model, reading `RejectReason`, and tracing a failure with `explain`.
 - [Dimensions and tolerances](docs/dimensions.md): slot widths, diameters and squareness in
   millimetres, each with its standard deviation, and a pass or fail.
-- [Tracking a bead](docs/bead.md): the width and centre of a band along a rough path, when to
-  trust them, the settings, the ends, and following the bead from frame to frame.
+- [Tracking a ribbon](docs/ribbon.md): the width and centre of a band along a rough path, when to
+  trust them, the settings, the ends, and following the ribbon from frame to frame.
 - [Tracking an edge](docs/edge-tracker.md): one boundary followed along an open or closed
   prior curve, the coupled selection, the mask and the expected offset, and reading the
   observations and the quality summary.
@@ -107,7 +107,7 @@ and [Python bindings](crates/vm-python).
   it, choosing the limits, and what it misses.
 - [Laser stripes and profiles](docs/laser.md): stripe centres per row or column, and
   3-D points in millimetres from a calibrated light sheet.
-- [Measuring on laser profiles](docs/profiles.md): a step, gap, bead section, flatness or volume in
+- [Measuring on laser profiles](docs/profiles.md): a step, gap, ribbon section, flatness or volume in
   millimetres, with its standard deviation. Experimental.
 - [Metric measurement](docs/metric.md): pixels to millimetres on a plane, poses,
   rectified views and calibration import.

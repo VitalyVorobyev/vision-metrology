@@ -193,7 +193,7 @@ GUIDE_TIMES = {
     "Shape matching, full 360°": "shape-matching",
     "Contours": "contours",
     "Calipers and circle fit": "outliers",
-    "Bead tracking": "bead",
+    "Ribbon tracking": "ribbon",
     "Masked translation": "registration",
 }
 

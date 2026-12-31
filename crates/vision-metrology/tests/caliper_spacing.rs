@@ -4,16 +4,17 @@
 //! when the extent is not a whole number of steps. σ, the smoothing radius and the
 //! half-contrast distances are converted to samples with that real spacing.
 
-#[path = "../examples/common/ribbon.rs"]
-mod ribbon;
+#[path = "../examples/common/ribbon_scene.rs"]
+mod ribbon_scene;
 
 use std::num::NonZeroUsize;
 
-use ribbon::{Curve, P2, Ribbon, Scene, Width};
-use vision_metrology::measure::diagnostics::{explain, explain_bead, explain_edge};
+use ribbon_scene::{Curve, P2, RibbonShape, Scene, Width};
+use vision_metrology::measure::diagnostics::{explain, explain_edge, explain_ribbon};
 use vision_metrology::measure::{
-    BeadConfig, BeadTracker, Caliper, Derivative, EdgeTrackConfig, EdgeTracker, Locate, MeasureArc,
-    MeasureConfig, MeasureRadial, MeasureRect, MeasureStrip, PolaritySelect, ProfileConfig,
+    Caliper, Derivative, EdgeTrackConfig, EdgeTracker, Locate, MeasureArc, MeasureConfig,
+    MeasureRadial, MeasureRect, MeasureStrip, PolaritySelect, ProfileConfig, RibbonConfig,
+    RibbonTracker,
 };
 use vision_metrology::{Image, Point2f};
 
@@ -127,23 +128,23 @@ fn every_placement_smooths_over_the_same_distance() {
 fn every_station_of_a_tracker_has_the_same_spacing() {
     let a = P2::new(60.0, 70.0);
     let curve = Curve::line(a, a + P2::polar(17f64.to_radians()) * 220.0);
-    let ribbon = Ribbon::new(curve, Width::Const(50.0));
-    let img = Scene::new(340, 280, ribbon.clone(), 40.0, 180.0, 1.2)
+    let shape = RibbonShape::new(curve, Width::Const(50.0));
+    let img = Scene::new(340, 280, shape.clone(), 40.0, 180.0, 1.2)
         .render()
         .to_u8();
     let along = |off: f64| -> Vec<Point2f> {
         (0..=40)
             .map(|k| {
                 let s = 15.0 + 4.7 * f64::from(k);
-                (ribbon.curve.center(s) + ribbon.curve.normal(s) * off).point()
+                (shape.curve.center(s) + shape.curve.normal(s) * off).point()
             })
             .collect()
     };
 
-    let cfg = BeadConfig::default();
-    let mut tracker = BeadTracker::new(cfg).expect("a valid config");
+    let cfg = RibbonConfig::default();
+    let mut tracker = RibbonTracker::new(cfg).expect("a valid config");
     let prior = vision_metrology::curve::Curve::open(along(2.0)).expect("a prior");
-    let trace = explain_bead(&mut tracker, &img, &prior, None).expect("a trace");
+    let trace = explain_ribbon(&mut tracker, &img, &prior, None).expect("a trace");
     let (track, measure) = (cfg.track.profile.step, cfg.measure.profile.step);
     let mut stations = 0;
     for (st, step) in trace
@@ -152,7 +153,7 @@ fn every_station_of_a_tracker_has_the_same_spacing() {
         .flat_map(|p| p.stations.iter().map(|s| (s, track)))
         .chain(trace.measure.iter().map(|s| (s, measure)))
     {
-        assert_eq!(st.caliper.spacing, step, "bead station at {:?}", st.point);
+        assert_eq!(st.caliper.spacing, step, "ribbon station at {:?}", st.point);
         stations += 1;
     }
     assert!(stations > 100, "{stations} stations");

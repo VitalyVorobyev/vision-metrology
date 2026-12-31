@@ -695,11 +695,11 @@ fn displacement_accepts_any_search_radius() {
     }
 }
 
-/// A straight bead fixes the shift across it and not along it. With the search radius along
+/// A straight ribbon fixes the shift across it and not along it. With the search radius along
 /// it at 0, the shift across it is measured, up to a few degrees off the axis.
 #[test]
-fn displacement_measures_a_straight_bead_across_its_axis() {
-    let bead = |deg: f32, shift: f32| {
+fn displacement_measures_a_straight_ribbon_across_its_axis() {
+    let ribbon = |deg: f32, shift: f32| {
         let (s, c) = deg.to_radians().sin_cos();
         Image::from_fn(160, 160, |x, y| {
             let d = (y as f32 - 80.0 - shift) * c - (x as f32 - 80.0) * s;
@@ -712,7 +712,7 @@ fn displacement_measures_a_straight_bead_across_its_axis() {
     };
     for deg in [0.0, 1.0, -1.0, 3.0] {
         for shift in [-4.3, 0.4, 2.7] {
-            let d = tracked(&bead(deg, 0.0), &bead(deg, shift), &cfg);
+            let d = tracked(&ribbon(deg, 0.0), &ribbon(deg, shift), &cfg);
             assert_eq!(d.status, DisplacementStatus::Accepted);
             let (v, c) = (by(&d), d.covariance.expect("refined"));
             assert!(

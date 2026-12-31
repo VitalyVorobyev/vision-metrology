@@ -27,7 +27,7 @@ from test_array_inputs import (
     HOMOGRAPHY,
     ROI,
     arc_points,
-    bead_image,
+    ribbon_image,
     bracket,
     camera,
     canon,
@@ -438,13 +438,13 @@ def metrology(name):
     return dict(call=lambda: method(img, 0.0, 0.0), arrays=[img], intrude=intrude)
 
 
-@gil("BeadTracker.track", "BeadTracker.explain")
-def bead_tracker(name):
-    image, prior = bead_image()
+@gil("RibbonTracker.track", "RibbonTracker.explain")
+def ribbon_tracker(name):
+    image, prior = ribbon_image()
     mask = keep_mask(image.shape, (slice(40, 110), slice(90, 130)))
     stage = dict(derivative="continuous")
-    tracker = vm.BeadTracker(vm.BeadConfig(
-        track=vm.BeadCaliper(**stage), measure=vm.BeadCaliper(max_offset=3.0, **stage)))
+    tracker = vm.RibbonTracker(vm.RibbonConfig(
+        track=vm.RibbonCaliper(**stage), measure=vm.RibbonCaliper(max_offset=3.0, **stage)))
     method = getattr(tracker, name.split(".")[1])
 
     spare = image.copy(), prior.copy()
@@ -457,11 +457,11 @@ def bead_tracker(name):
                 intrude=intrude)
 
 
-@gil("BeadCapper.measure")
-def bead_capper(_):
+@gil("RibbonCapper.measure")
+def ribbon_capper(_):
     image, walls, heading = capsule()
     mask = keep_mask(image.shape, (slice(118, 126), slice(176, 186)))
-    capper = vm.BeadCapper(vm.BeadCapConfig(tuning=vm.BeadCapTuning(rays=361)))
+    capper = vm.RibbonCapper(vm.RibbonCapConfig(tuning=vm.RibbonCapTuning(rays=361)))
 
     def intrude():
         capper.config = capper.config

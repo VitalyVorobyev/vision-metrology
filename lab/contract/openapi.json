@@ -176,7 +176,7 @@
         "title": "BatchFindResponse",
         "type": "object"
       },
-      "BeadRequest": {
+      "RibbonRequest": {
         "properties": {
           "coupled": {
             "default": true,
@@ -262,10 +262,10 @@
           "image_id",
           "prior"
         ],
-        "title": "BeadRequest",
+        "title": "RibbonRequest",
         "type": "object"
       },
-      "BeadResponse": {
+      "RibbonResponse": {
         "properties": {
           "center_max_dev": {
             "anyOf": [
@@ -325,7 +325,7 @@
           },
           "stations": {
             "items": {
-              "$ref": "#/components/schemas/BeadStationOut"
+              "$ref": "#/components/schemas/RibbonStationOut"
             },
             "title": "Stations",
             "type": "array"
@@ -393,10 +393,10 @@
           "stations",
           "overlay"
         ],
-        "title": "BeadResponse",
+        "title": "RibbonResponse",
         "type": "object"
       },
-      "BeadStationOut": {
+      "RibbonStationOut": {
         "properties": {
           "confidence": {
             "anyOf": [
@@ -455,7 +455,7 @@
           "x",
           "y"
         ],
-        "title": "BeadStationOut",
+        "title": "RibbonStationOut",
         "type": "object"
       },
       "BlobOut": {
@@ -5627,14 +5627,14 @@
         ]
       }
     },
-    "/api/features/bead": {
+    "/api/features/ribbon": {
       "post": {
-        "operationId": "features_bead_api_features_bead_post",
+        "operationId": "features_ribbon_api_features_ribbon_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/BeadRequest"
+                "$ref": "#/components/schemas/RibbonRequest"
               }
             }
           },
@@ -5645,7 +5645,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BeadResponse"
+                  "$ref": "#/components/schemas/RibbonResponse"
                 }
               }
             },
@@ -5662,7 +5662,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Features Bead",
+        "summary": "Features Ribbon",
         "tags": [
           "features"
         ]

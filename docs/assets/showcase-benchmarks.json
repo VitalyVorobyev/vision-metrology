@@ -100,10 +100,10 @@
       "source_credit": "Raspberry Pi Pico 2 top view (Wikimedia Commons, CC0-1.0)"
     },
     {
-      "id": "bead",
-      "title": "Bead & Crack Wall Tracking",
-      "module": "measure::bead",
-      "image": "showcase-bead.png",
+      "id": "ribbon",
+      "title": "Ribbon & Crack Wall Tracking",
+      "module": "measure::ribbon",
+      "image": "showcase-ribbon.png",
       "width": 640,
       "height": 640,
       "pixel_format": "u8",

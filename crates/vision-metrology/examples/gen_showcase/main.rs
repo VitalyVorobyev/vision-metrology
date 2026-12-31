@@ -37,7 +37,7 @@ fn main() -> Result<()> {
         scenes_a::run_lsd(&clock)?,
         scenes_a::run_morphology(&clock)?,
         scenes_b::run_blobs(&clock)?,
-        scenes_b::run_bead_tracking(&clock)?,
+        scenes_b::run_ribbon_tracking(&clock)?,
         scenes_b::run_registration(&clock)?,
         scenes_b::run_laser(&clock)?,
     ];

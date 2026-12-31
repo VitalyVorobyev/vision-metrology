@@ -112,7 +112,7 @@ LIMIT_PX, LIMIT_GROSS = .02, 1.     # the decision rule, at `lens` and a noise o
 def rows_of(summary, turned_scenes):
     """(group, operator, value) in the order of the harness."""
     seen = dict.fromkeys(k[4:] for k in summary if (k[-1] == 'raw') == turned_scenes)
-    groups = ['edge, clean', 'edge, crowded', 'bar', 'line', 'circle', 'edge tracker', 'bead', 'shift', 'turned']
+    groups = ['edge, clean', 'edge, crowded', 'bar', 'line', 'circle', 'edge tracker', 'ribbon', 'shift', 'turned']
     return sorted(seen, key=lambda r: groups.index(r[0]))
 
 

@@ -111,41 +111,41 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   `ceil(3σ)` samples long, and rounded end points can put the spacing a hair under 1 px, which
   adds a sample. Positions move by 4·10⁻⁶ px. Taking a spacing within 10⁻⁴ of `step` for `step`
   corrects it.
-- **A distractor within about 2 px of a bead's edge merges with it.** The edge detector
+- **A distractor within about 2 px of a ribbon's edge merges with it.** The edge detector
   sees one edge, so `clearance` never sees the distractor, and the width reads about
-  0.4 px short ([`docs/bead.md`](../bead.md)). A fix needs a profile-shape check, such as
+  0.4 px short ([`docs/ribbon.md`](../ribbon.md)). A fix needs a profile-shape check, such as
   edge symmetry, or a two-edge model. Coupled pairing reads the same biased wall: the merge
   happens in the derivative, before any choice between edges.
-- **A tracked bead cannot be told from another line.** The best gate, on support and path
+- **A tracked ribbon cannot be told from another line.** The best gate, on support and path
   evidence, accepts 32% of the calls that left the crack on DamSegment
-  ([numbers](../../tools/bead_eval/README.md#the-librarys-operator)). A check against the
+  ([numbers](../../tools/ribbon_eval/README.md#the-librarys-operator)). A check against the
   previous frame's contrast and width waits for a consumer with sequences.
 - **`Image::resize_zeros` clears only the pixels that it adds.** Its documentation promises an
   image of zeros: an 8×6 image of sevens resized to 4×5 stays all sevens. The library's own
   callers overwrite every pixel.
-- **`BeadCapTuning::rays` has no upper limit that keeps an end fast.** 10,000 rays take 0.8 s
+- **`RibbonCapTuning::rays` has no upper limit that keeps an end fast.** 10,000 rays take 0.8 s
   and 100,000 take 52 s, where the default is 61. Refuse a count that means nothing on any end.
-- **Decided: per-station pairing and three passes stay the bead tracker's defaults.** The
+- **Decided: per-station pairing and three passes stay the ribbon tracker's defaults.** The
   evidence is split. On DamSegment's test split, coupled pairing with one pass locks more
   often and accepts fewer wrong locks
-  ([numbers](../../tools/bead_eval/README.md#the-librarys-operator)). On the fixtures of
-  `tests/bead/basins.rs` it gives up capture range: more than 10% in 5 of 16 basins with
+  ([numbers](../../tools/ribbon_eval/README.md#the-librarys-operator)). On the fixtures of
+  `tests/ribbon/basins.rs` it gives up capture range: more than 10% in 5 of 16 basins with
   three passes, and in 14 of 16 with one, where a bump of σ 15 px converges from 2.3 px instead of 15.5 px. A default must survive a
   poor prior, so the choice stays with the caller. **To do:** add a coupled variant of the
-  basin test, record its numbers in the bead evidence, and state the trade in the
-  [guide](../bead.md), which recommends one coupled pass without naming the lost capture
+  basin test, record its numbers in the ribbon evidence, and state the trade in the
+  [guide](../ribbon.md), which recommends one coupled pass without naming the lost capture
   range. **Open:** a second and third coupled pass lock slightly less often on dev. The cause
   is untested; one candidate is that each pass re-centres the window on the chosen line.
   Keeping the first pass's window centre may help, and needs a prototype scored on the basins
   and on the dev split.
-- **The bead tracker's stopping rule stays: every correction below 0.05 px.** On real cracks it
+- **The ribbon tracker's stopping rule stays: every correction below 0.05 px.** On real cracks it
   almost never holds at the default three passes, and `PassLimit` is the honest answer there:
   the curve keeps moving by a fraction of the stations' scatter and reaches no fixed point in
   10 passes. A looser rule, an rms correction below `max(tol_px, tol_rel · residual rms)`,
   either reports `Converged` for curves that still move, or (`tol_px` 0.01, `tol_rel` 0.1)
   stops about 3% of the per-station calls and no coupled one within three passes. At
   `tol_px` 0.05 it also hides a local error. Numbers:
-  [when the loop stops](../evidence/bead.md#when-the-tracking-loop-stops). **Open:** in 40% of
+  [when the loop stops](../evidence/ribbon.md#when-the-tracking-loop-stops). **Open:** in 40% of
   the coupled calls the curve moves back and forth between passes. The cause is untested.
 - **`MeasureArc` obliquity** is checked against the arc tangent, which is right for
   features crossing the arc. A mode that measures the arc's own edge would check the radial
@@ -156,7 +156,7 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   queries a dense curve many times; it needs a spatial index or a start from the previous
   answer.
 - **`Curve::frames` has one curvature estimator:** the turn between the neighbouring
-  vertices' tangents, which is the bead tracker's. It needs fine sampling, and its noise
+  vertices' tangents, which is the ribbon tracker's. It needs fine sampling, and its noise
   grows as the spacing falls unless the window grows with it
   ([performance](../evidence/curve.md#planar-curve-geometry)). A fit-based estimate over the
   window is the alternative.
@@ -328,7 +328,7 @@ moves results or meaning.
 
 - **Some values that the lab shows are compared with nothing in its tests.** In the browser server: the gap's
   `reference`, `lk_iters`, `density_th`, the unit of a blob's angle, the sign of a line's
-  residual, and the row of a laser line along `rows`. In the frontend, saving a filtered image may drop the request. In the Python tests: `BeadPass.support`,
+  residual, and the row of a laser line along `rows`. In the frontend, saving a filtered image may drop the request. In the Python tests: `RibbonPass.support`,
   `Volume.above`, `PlaneFit.rms`, and `RigTrajectory.residual_scale`. Extend the table that is
   there when one of them is touched.
 - **The contour inventory renders every row.** Hundreds of rows are fine. Thousands, at a

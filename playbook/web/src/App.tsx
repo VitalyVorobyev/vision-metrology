@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { BarChart3, BookOpen, Code2, Home, ImageUp, RotateCcw, SlidersHorizontal, Sparkles } from "lucide-react";
 import initWasm, {
   generate_scene_json,
-  run_bead_json,
+  run_ribbon_json,
   caliper,
   run_edges_contours_json,
   run_filter_bytes,
@@ -14,7 +14,7 @@ import initWasm, {
 import { Viewport } from "./components/Viewport";
 import { Inspector } from "./components/Inspector";
 import type {
-  BeadResult,
+  RibbonResult,
   BlobsResult,
   CaliperResult,
   EdgesContoursResult,
@@ -65,10 +65,10 @@ const RECIPES: { id: RecipeId; label: string; blurb: string; defaultScene: Scene
     defaultScene: "laser",
   },
   {
-    id: "bead",
-    label: "7. Curve-Prior Bead Tracking",
+    id: "ribbon",
+    label: "7. Curve-Prior Ribbon Tracking",
     blurb: "Multi-pass normal strips + clearance gating / coupled dynamic programming along a nominal S-curve prior.",
-    defaultScene: "bead",
+    defaultScene: "ribbon",
   },
   {
     id: "matching",
@@ -82,7 +82,7 @@ const SCENES: { id: SceneId; label: string }[] = [
   { id: "plate", label: "Machined Plate" },
   { id: "blobs", label: "Multi-Blob + Ramp" },
   { id: "laser", label: "Clipped Laser Stripe" },
-  { id: "bead", label: "Adhesive Bead + Gap" },
+  { id: "ribbon", label: "Ribbon + Gap" },
   { id: "matching", label: "Brackets + Clutter" },
   { id: "ellipse", label: "Tilted Ellipse + Outlier" },
 ];
@@ -145,11 +145,11 @@ export const App: React.FC = () => {
   const [laserSigma, setLaserSigma] = useState(1.1);
   const [laserMedWin, setLaserMedWin] = useState(1);
 
-  const [beadMinW, setBeadMinW] = useState(8.0);
-  const [beadMaxW, setBeadMaxW] = useState(20.0);
-  const [beadSpacing, setBeadSpacing] = useState(6.0);
-  const [beadClearance, setBeadClearance] = useState(4.0);
-  const [beadCoupled, setBeadCoupled] = useState(true);
+  const [ribbonMinW, setRibbonMinW] = useState(8.0);
+  const [ribbonMaxW, setRibbonMaxW] = useState(20.0);
+  const [ribbonSpacing, setRibbonSpacing] = useState(6.0);
+  const [ribbonClearance, setRibbonClearance] = useState(4.0);
+  const [ribbonCoupled, setRibbonCoupled] = useState(true);
 
   const [matchMinScore, setMatchMinScore] = useState(0.7);
   const [matchPolarity, setMatchPolarity] = useState<"match" | "ignore_global" | "ignore_local">("match");
@@ -160,7 +160,7 @@ export const App: React.FC = () => {
   const [fitRes, setFitRes] = useState<FitResult | null>(null);
   const [caliperRes, setCaliperRes] = useState<CaliperResult | null>(null);
   const [laserRes, setLaserRes] = useState<LaserResult | null>(null);
-  const [beadRes, setBeadRes] = useState<BeadResult | null>(null);
+  const [ribbonRes, setRibbonRes] = useState<RibbonResult | null>(null);
   const [matchRes, setMatchRes] = useState<MatchResult | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -295,25 +295,25 @@ export const App: React.FC = () => {
           })
         );
         setLaserRes(JSON.parse(json) as LaserResult);
-      } else if (recipe === "bead") {
+      } else if (recipe === "ribbon") {
         if (prior.length >= 2) {
-          const json = run_bead_json(
+          const json = run_ribbon_json(
             pixels,
             imgWidth,
             imgHeight,
             JSON.stringify({
               prior,
-              light_bead: true,
-              min_width: beadMinW,
-              max_width: beadMaxW,
-              spacing: beadSpacing,
-              clearance: beadClearance,
-              coupled: beadCoupled,
+              light_ribbon: true,
+              min_width: ribbonMinW,
+              max_width: ribbonMaxW,
+              spacing: ribbonSpacing,
+              clearance: ribbonClearance,
+              coupled: ribbonCoupled,
             })
           );
-          setBeadRes(JSON.parse(json) as BeadResult);
+          setRibbonRes(JSON.parse(json) as RibbonResult);
         } else {
-          setBeadRes(null);
+          setRibbonRes(null);
         }
       } else if (recipe === "matching") {
         const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
@@ -384,11 +384,11 @@ export const App: React.FC = () => {
     laserSigma,
     laserMedWin,
     prior,
-    beadMinW,
-    beadMaxW,
-    beadSpacing,
-    beadClearance,
-    beadCoupled,
+    ribbonMinW,
+    ribbonMaxW,
+    ribbonSpacing,
+    ribbonClearance,
+    ribbonCoupled,
     roi,
     matchMinScore,
     matchPolarity,
@@ -736,13 +736,13 @@ export const App: React.FC = () => {
               </div>
             )}
 
-            {recipe === "bead" && (
+            {recipe === "ribbon" && (
               <div className="space-y-2 text-xs">
-                <Slider label="Min width (px)" min={3} max={16} step={0.5} value={beadMinW} onChange={setBeadMinW} />
-                <Slider label="Max width (px)" min={10} max={32} step={0.5} value={beadMaxW} onChange={setBeadMaxW} />
-                <Slider label="Station spacing (px)" min={3} max={14} step={0.5} value={beadSpacing} onChange={setBeadSpacing} />
-                <Slider label="Clearance guard (px)" min={0} max={10} step={0.5} value={beadClearance} onChange={setBeadClearance} />
-                <Toggle label="Coupled DP pairing" checked={beadCoupled} onChange={setBeadCoupled} />
+                <Slider label="Min width (px)" min={3} max={16} step={0.5} value={ribbonMinW} onChange={setRibbonMinW} />
+                <Slider label="Max width (px)" min={10} max={32} step={0.5} value={ribbonMaxW} onChange={setRibbonMaxW} />
+                <Slider label="Station spacing (px)" min={3} max={14} step={0.5} value={ribbonSpacing} onChange={setRibbonSpacing} />
+                <Slider label="Clearance guard (px)" min={0} max={10} step={0.5} value={ribbonClearance} onChange={setRibbonClearance} />
+                <Toggle label="Coupled DP pairing" checked={ribbonCoupled} onChange={setRibbonCoupled} />
               </div>
             )}
 
@@ -789,7 +789,7 @@ export const App: React.FC = () => {
             fitRes={fitRes}
             caliperRes={caliperRes}
             laserRes={laserRes}
-            beadRes={beadRes}
+            ribbonRes={ribbonRes}
             matchRes={matchRes}
             showMask={showMask}
             prior={prior}
@@ -811,7 +811,7 @@ export const App: React.FC = () => {
             fitRes={fitRes}
             caliperRes={caliperRes}
             laserRes={laserRes}
-            beadRes={beadRes}
+            ribbonRes={ribbonRes}
             matchRes={matchRes}
           />
         </main>
