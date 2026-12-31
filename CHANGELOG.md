@@ -42,7 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **The tracker of long, narrow shapes says "ribbon" everywhere**: `measure::ribbon`, `RibbonTracker` and all types beside
+- **The tracker of long, narrow shapes says "ribbon" everywhere**: `measure::RibbonTracker` and all types beside
   it, in Rust, Python, the lab and the tools. A ribbon is any shape with a centreline and a width. Results are the same
   to the bit. The old names are gone: see [Migration](#migration).
 - **`thin_binary`, `watershed` and `TranslationEstimator` are several times faster** on large images. A
@@ -114,7 +114,7 @@ Rows in bold run without an error and give other results.
 |---|---|---|
 | `BeadTracker`, `BeadConfig`, `TrackedBead` and every other type of `measure` with `Bead` in its name, also in Python | The same name with `Ribbon`: `RibbonTracker`, `RibbonConfig`, `TrackedRibbon` | the compiler; an exception in Python |
 | `measure::diagnostics::explain_bead` | `measure::diagnostics::explain_ribbon` | the compiler |
-| Messages of `Error::InvalidConfig` and `ConfigError` that start with `bead` | They start with `ribbon` | a comparison of the text |
+| Messages of `Error::InvalidConfig`, `Error::Degenerate` and `ConfigError` with the word `bead` | They say `ribbon` | a comparison of the text |
 | Lab: `POST /api/features/bead`, the command `features_bead` and the page `/features/bead` | `/api/features/ribbon`, `features_ribbon`, `/features/ribbon`. The fields stay | the answer: 404, or an error in the desktop app |
 | Lab: the sample image `sample_bead_ribbon.png` | `sample_ribbon.png`. Loading the samples again adds it beside the old one | the list of images |
 | **`InspectConfig::min_images` was 3 by default** | **10. Pixels learned from 3 to 9 images are no longer judged, and `judged` is smaller. Add good images, or set `min_images: 3`** | **nothing** |
@@ -265,7 +265,7 @@ lists what to change, and which calls run without an error and give other result
   calibration target project to within 0.0002 px of where the calibration put them.
 - **Python: `ConfigError`**, a `ValueError`, for a setting or an argument that no image can be
   processed with. Only the text told it from a bad image.
-- The bead guide says [how far to trust a tracked line](docs/bead.md#is-it-the-right-line), with
+- The bead guide says [how far to trust a tracked line](https://github.com/VitalyVorobyev/vision-metrology/blob/v0.5.0/docs/bead.md#is-it-the-right-line), with
   a gate on the support and the path evidence together and its false-accept rate, measured on
   cracks in concrete. The lab shows the path evidence beside the support.
 - The shape-matching guide says [what to do with parts that are not rigid](docs/shape-matching.md#parts-that-are-not-rigid),

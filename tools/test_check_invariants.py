@@ -34,11 +34,8 @@ GITHUB = "https://github.com/VitalyVorobyev/vision-metrology/blob/"
         ("docs/a.md", f"[old]({GITHUB}v0.5.0/tests/{OLD}/basins.rs)", 0),
         ("docs/a.md", f"[now]({GITHUB}main/docs/{OLD}.md)", 1),
         ("Cargo.lock", f'checksum = "{"0" * 30}{OLD}{"1" * 30}"', 0),
+        ("bun.lock", f'"sha512-{"x/+" * 20}{OLD.title()}{"y" * 20}=="', 0),
     ],
 )
 def test_the_old_word_is_refused_outside_the_allowed_places(rel, text, found):
     assert len(check.retired_word_problems(rel, text)) == found
-
-
-def test_no_tracked_file_holds_it():
-    assert check.retired_words() == []

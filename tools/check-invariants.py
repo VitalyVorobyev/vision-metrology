@@ -48,7 +48,7 @@ Checks, over every file tracked by git:
      longer name included. It may stay in the released sections of CHANGELOG.md, in a
      "### Migration" section, once in the ribbon guide, for the people who search for it, in
      a link to a release of this repository, and in the external names of RETIRED_WORD_NAMES.
-     Hexadecimal digests do not count.
+     Digests do not count.
 
 Retiring an invariant is still allowed — keep its number and mark the entry
 `**(retired)**`, saying what replaced it. That keeps the list contiguous and every old
@@ -107,6 +107,7 @@ RETIRED_WORD_GUIDE = "docs/ribbon.md"
 RETIRED_WORD_NAMES: list[str] = []
 NOT_OUR_WORDS = re.compile(
     r"\b[0-9a-f]{40,64}\b"
+    r"|\bsha(?:256|384|512)-[A-Za-z0-9+/]+=*"
     r"|https://github\.com/VitalyVorobyev/vision-metrology/(?:blob|tree)/v\d+\.\d+\.\d+/[^\s)]*"
 )
 
