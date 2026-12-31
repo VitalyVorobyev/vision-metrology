@@ -73,23 +73,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/features/ribbon": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Features Ribbon */
-        post: operations["features_ribbon_api_features_ribbon_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/features/edges": {
         parameters: {
             query?: never;
@@ -152,6 +135,23 @@ export interface paths {
         get: operations["get_mask_image_api_features_mask__result_id__image_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/features/ribbon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Features Ribbon */
+        post: operations["features_ribbon_api_features_ribbon_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -726,110 +726,6 @@ export interface components {
         BatchFindResponse: {
             /** Items */
             items: components["schemas"]["BatchFindItemOut"][];
-        };
-        /** RibbonRequest */
-        RibbonRequest: {
-            /**
-             * Coupled
-             * @default true
-             */
-            coupled: boolean;
-            /**
-             * Half Width
-             * @default 2
-             */
-            half_width: number;
-            /** Image Id */
-            image_id: string;
-            /**
-             * Max Offset
-             * @default 24
-             */
-            max_offset: number;
-            /**
-             * Max Width
-             * @default 40
-             */
-            max_width: number;
-            /**
-             * Min Width
-             * @default 6
-             */
-            min_width: number;
-            /**
-             * Passes
-             * @default 3
-             */
-            passes: number;
-            /**
-             * Polarity
-             * @default light
-             * @enum {string}
-             */
-            polarity: "light" | "dark";
-            /** Prior */
-            prior: [
-                number,
-                number
-            ][];
-            /**
-             * Spacing
-             * @default 4
-             */
-            spacing: number;
-            /**
-             * Threshold
-             * @default 12
-             */
-            threshold: number;
-        };
-        /** RibbonResponse */
-        RibbonResponse: {
-            /** Center Max Dev */
-            center_max_dev?: number | null;
-            /** Center Rms */
-            center_rms?: number | null;
-            /** Elapsed Ms */
-            elapsed_ms: number;
-            /** Longest Gap */
-            longest_gap: number;
-            /** N Used */
-            n_used: number;
-            /** Overlay */
-            overlay: components["schemas"]["OverlayPrimitiveOut"][];
-            /** Path Evidence */
-            path_evidence?: number | null;
-            /** Station Count */
-            station_count: number;
-            /** Stations */
-            stations: components["schemas"]["RibbonStationOut"][];
-            /** Stop */
-            stop: string;
-            /** Support */
-            support: number;
-            /** Width Max */
-            width_max?: number | null;
-            /** Width Mean */
-            width_mean?: number | null;
-            /** Width Min */
-            width_min?: number | null;
-            /** Width Std */
-            width_std?: number | null;
-        };
-        /** RibbonStationOut */
-        RibbonStationOut: {
-            /** Confidence */
-            confidence?: number | null;
-            /** Offset */
-            offset?: number | null;
-            /** Reject */
-            reject?: string | null;
-            /** Width */
-            width?: number | null;
-            /** X */
-            x: number;
-            /** Y */
-            y: number;
         };
         /** BlobOut */
         BlobOut: {
@@ -2511,6 +2407,110 @@ export interface components {
             /** Width */
             width: number;
         };
+        /** RibbonRequest */
+        RibbonRequest: {
+            /**
+             * Coupled
+             * @default true
+             */
+            coupled: boolean;
+            /**
+             * Half Width
+             * @default 2
+             */
+            half_width: number;
+            /** Image Id */
+            image_id: string;
+            /**
+             * Max Offset
+             * @default 24
+             */
+            max_offset: number;
+            /**
+             * Max Width
+             * @default 40
+             */
+            max_width: number;
+            /**
+             * Min Width
+             * @default 6
+             */
+            min_width: number;
+            /**
+             * Passes
+             * @default 3
+             */
+            passes: number;
+            /**
+             * Polarity
+             * @default light
+             * @enum {string}
+             */
+            polarity: "light" | "dark";
+            /** Prior */
+            prior: [
+                number,
+                number
+            ][];
+            /**
+             * Spacing
+             * @default 4
+             */
+            spacing: number;
+            /**
+             * Threshold
+             * @default 12
+             */
+            threshold: number;
+        };
+        /** RibbonResponse */
+        RibbonResponse: {
+            /** Center Max Dev */
+            center_max_dev?: number | null;
+            /** Center Rms */
+            center_rms?: number | null;
+            /** Elapsed Ms */
+            elapsed_ms: number;
+            /** Longest Gap */
+            longest_gap: number;
+            /** N Used */
+            n_used: number;
+            /** Overlay */
+            overlay: components["schemas"]["OverlayPrimitiveOut"][];
+            /** Path Evidence */
+            path_evidence?: number | null;
+            /** Station Count */
+            station_count: number;
+            /** Stations */
+            stations: components["schemas"]["RibbonStationOut"][];
+            /** Stop */
+            stop: string;
+            /** Support */
+            support: number;
+            /** Width Max */
+            width_max?: number | null;
+            /** Width Mean */
+            width_mean?: number | null;
+            /** Width Min */
+            width_min?: number | null;
+            /** Width Std */
+            width_std?: number | null;
+        };
+        /** RibbonStationOut */
+        RibbonStationOut: {
+            /** Confidence */
+            confidence?: number | null;
+            /** Offset */
+            offset?: number | null;
+            /** Reject */
+            reject?: string | null;
+            /** Width */
+            width?: number | null;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
         /** ScaleFindRequest */
         ScaleFindRequest: {
             /**
@@ -2878,39 +2878,6 @@ export interface operations {
             };
         };
     };
-    features_ribbon_api_features_ribbon_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RibbonRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RibbonResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     features_edges_api_features_edges_post: {
         parameters: {
             query?: never;
@@ -3028,6 +2995,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    features_ribbon_api_features_ribbon_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RibbonRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RibbonResponse"];
                 };
             };
             /** @description Validation Error */
