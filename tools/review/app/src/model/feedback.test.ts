@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import type { Feedback } from "./api";
-import { feedbackReducer, newRemark, record, type FeedbackAction } from "./feedback";
+import { EMPTY, feedbackReducer, merge, newRemark, record, type FeedbackAction } from "./feedback";
 
 const rest = { id: "r1", run: "a", at: "2026-01-01T00:00:00Z", nearest: null };
 const apply = (...actions: FeedbackAction[]) => actions.reduce(feedbackReducer, {} as Feedback);
@@ -31,4 +31,30 @@ it("makes the same box whichever corner the drag starts from", () => {
 it("sends only the fields that the server takes", () => {
   const stored = { c: { verdict: "good", verdict_run: "a", comment: "", remarks: [], schema: "s", saved: "t" } } as unknown as Feedback;
   expect(Object.keys(record(stored, "c")).sort()).toEqual(["comment", "remarks", "verdict", "verdict_run"]);
+});
+
+it("puts this window's unsaved edits on top of what another window saved", () => {
+  const remark = (id: string, comment = "") => ({ ...newRemark({ x: 1, y: 2 }, null, { ...rest, id }), comment });
+  const base = { ...EMPTY, comment: "old", remarks: [remark("both"), remark("mine-gone"), remark("theirs-gone"), remark("edited")] };
+  const mine = {
+    ...base,
+    comment: "old, mine",
+    remarks: [remark("both"), remark("theirs-gone"), remark("edited", "a"), remark("new-here")],
+  };
+  const theirs = {
+    verdict: "wrong" as const,
+    verdict_run: "a",
+    comment: "theirs",
+    remarks: [remark("both", "b"), remark("mine-gone"), remark("new-there")],
+  };
+  expect(merge(base, mine, theirs)).toEqual({
+    verdict: "wrong",
+    verdict_run: "a",
+    comment: "theirs\nold, mine",
+    remarks: [remark("both", "b"), remark("new-there"), remark("edited", "a"), remark("new-here")],
+  });
+  // A save that arrived but whose answer was lost comes back as the other window's.
+  expect(merge(EMPTY, mine, mine)).toEqual(mine);
+  // Nothing edited here: the other window's state, also when it took everything back.
+  expect(merge(base, base, EMPTY)).toEqual(EMPTY);
 });

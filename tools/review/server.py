@@ -67,11 +67,17 @@ class Review:
         def view(c: store.Case) -> dict:
             kept = {k: c.data.get(k) for k in ("id", "operator", "title", "question", "area", "region", "licence",
                                                "source", "settings", "show", "gain")}
-            return {**kept, "private": c.root.private, "size": store.image_size(c.image)}
+            try:
+                store.check_image(c)
+                size, problem = store.image_size(c.image), None
+            except store.ReviewError as e:
+                size, problem = None, str(e)
+            return {**kept, "private": c.root.private, "sha256": c.data["sha256"], "size": size, "problem": problem}
 
-        feedback = {c.id: c.root.read("feedback", f"{c.id}.json") for c in self.cases.values()}
+        feedback = {c.id: store.load_feedback(c) for c in self.cases.values()}
         return {"cases": [view(c) for c in self.cases.values()], "runs": self.runs(),
-                "feedback": {k: v for k, v in feedback.items() if v}, "categories": store.CATEGORIES,
+                "feedback": {k: f for k, (f, _) in feedback.items() if f},
+                "versions": {k: v for k, (_, v) in feedback.items() if v}, "categories": store.CATEGORIES,
                 "operators": [{"id": k, "label": o.label, "defaults": o.defaults} for k, o in OPERATORS.items()]}
 
     def result(self, case_id: str, name: str) -> dict:
@@ -81,9 +87,15 @@ class Review:
         return found
 
     def save(self, body) -> dict:
-        store.only(body, {"case", "feedback"}, "body")
+        store.only(body, {"case", "feedback", "base"}, "body")
+        store.need("base" in body, "this page is older than the server: load it again")
         with self.lock:
-            return store.save_feedback(self.case(body.get("case")), body.get("feedback"))
+            return {"version": store.save_feedback(self.case(body.get("case")), body.get("feedback"), body["base"])}
+
+    def newer(self, body) -> dict:
+        """What a refused save has to start from."""
+        feedback, version = store.load_feedback(self.case(body["case"]))
+        return {"feedback": feedback, "version": version}
 
     def rerun(self, body) -> dict:
         """The case again with other settings, as a run of its own that nothing overwrites."""
@@ -92,8 +104,9 @@ class Review:
         store.need(isinstance(changed, dict), "settings must be an object")
         with self.lock:
             taken = {p.name for r in self.roots for p in (r.dir / "runs").glob("try-*")}
+            taken |= {n for c in self.cases.values() for n in (store.load_feedback(c)[0] or {}).get("runs", {})}
             name = f"try-{next(i for i in range(1, len(taken) + 2) if f'try-{i}' not in taken)}"
-            run.make_run(name, [case], changed, self.library)
+            run.run_case(name, case, changed, self.library)
         return {"run": name, "runs": self.runs()}
 
 
@@ -117,6 +130,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         for name, value in (("Content-Type", kind), ("Content-Length", str(len(body))),
                             ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"),
+                            ("Cross-Origin-Resource-Policy", "same-origin"),
                             ("Content-Security-Policy", CSP), ("Referrer-Policy", "no-referrer")):
             self.send_header(name, value)
         self.end_headers()
@@ -160,7 +174,9 @@ class Handler(BaseHTTPRequestHandler):
             case ["api", "state"]:
                 self.json(review.state())
             case ["api", "case", case_id, "image"]:
-                self.send(200, store.png(store.checked_image(review.case(case_id))), "image/png")
+                case = review.case(case_id)
+                store.check_image(case)
+                self.send(200, store.png(store.grey(case.image)), "image/png")
             case ["api", "case", case_id, "result", name]:
                 self.json(review.result(case_id, name))
             case _:
@@ -177,7 +193,10 @@ class Handler(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(size))
         match self.path:
             case "/api/feedback":
-                self.json({"saved": self.server.review.save(body).get("saved")})
+                try:
+                    self.json(self.server.review.save(body))
+                except store.Stale as e:
+                    self.json({"error": str(e), **self.server.review.newer(body)}, 409)
             case "/api/rerun":
                 self.json(self.server.review.rerun(body))
             case _:

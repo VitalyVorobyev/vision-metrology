@@ -82,9 +82,9 @@ class Root:
 
     def write(self, data: dict, *parts: str) -> None:
         """Replace a JSON file in one step, so that a crash leaves the old one."""
-        if self.private:
-            check_private_folder(self.dir)
         path = self.path(*parts)
+        if self.private:
+            check_ignored(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(prefix=".write.", dir=path.parent)
         try:
@@ -104,14 +104,22 @@ class Root:
         return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
 
 
-def check_private_folder(folder: Path) -> None:
-    """Private files may only go where git cannot pick them up."""
-    there = next(p for p in (folder, *folder.parents) if p.is_dir()).resolve()
-    if git("rev-parse", "--show-toplevel", cwd=there) is None:
+def check_ignored(path: Path) -> None:
+    """Private files may only go where git cannot pick them up. The temporary file of a write lies
+    beside the file, so git must ignore that as well."""
+    path = path.resolve()
+    if not any((p / ".git").exists() for p in path.parents):
         return
-    probe = str(folder.resolve() / "cases" / "probe.json")
-    need(git("check-ignore", "--no-index", probe, cwd=there) is not None,
-         "refused: the private folder is in a git repository and is not ignored")
+    there = next(p for p in path.parents if p.is_dir())
+    for p in (path, path.with_name(".write.probe")):
+        need(git("check-ignore", "--no-index", str(p), cwd=there) is not None,
+             f"refused: git does not ignore {path.parent.name}/ in the private folder")
+    need(git("ls-files", "--", str(path), cwd=there) == "", f"refused: git tracks the private file {path.name}")
+
+
+def check_private_folder(folder: Path) -> None:
+    for parts in (("cases",), ("runs", "probe"), ("feedback",)):
+        check_ignored(folder.joinpath(*parts, "probe.json"))
 
 
 # ---------------------------------------------------------------------------- cases
@@ -203,18 +211,15 @@ def grey(path: Path) -> np.ndarray:
     return vm.to_luma(rgb)
 
 
-def checked_image(case: Case) -> np.ndarray:
-    need(case.image.is_file(), f"{case.id}: the image is not on this machine")
+def check_image(case: Case) -> None:
+    need(all(p.is_file() for p in (case.image, *case.good)), f"{case.id}: an image is not on this machine")
     digest = hashlib.sha256(case.image.read_bytes()).hexdigest()
-    need(digest == case.data["sha256"], f"{case.id}: the image is not the one the case was made for")
-    return grey(case.image)
+    need(digest == case.data["sha256"], f"{case.id}: the image has changed since the case was made")
 
 
-def image_size(path: Path) -> list[int] | None:
+def image_size(path: Path) -> list[int]:
     from PIL import Image
 
-    if not path.is_file():
-        return None
     with Image.open(path) as im:
         return list(im.size)
 
@@ -269,27 +274,69 @@ def check_feedback(f: dict) -> None:
     need(all(isinstance(r, str) and NAME.match(r) for r in runs), "a verdict and a remark need their run")
 
 
-def save_feedback(case: Case, sent: dict) -> dict:
-    """Check and store the feedback of one case, with what is needed to make each run again.
-    Feedback that says nothing removes the file."""
+class Stale(ReviewError):
+    """The feedback changed since the sender read it."""
+
+
+def load_feedback(case: Case) -> tuple[dict | None, str | None]:
+    """The stored feedback and its version, which another save changes. Both are None without a file."""
+    path = case.root.path("feedback", f"{case.id}.json")
+    try:
+        raw = path.read_bytes()
+    except FileNotFoundError:
+        return None, None
+    return json.loads(raw), hashlib.sha256(raw).hexdigest()
+
+
+def run_facts(result: dict) -> dict:
+    """What feedback keeps of a run, so that the run can be made again after its files are gone."""
+    return {**{k: result[k] for k in ("library", "settings", "date")}, "image_sha256": result["image"]["sha256"],
+            **({"recipe": result["recipe"]} if "recipe" in result else {})}
+
+
+def kept_runs(case: Case, old: dict) -> dict:
+    """The runs that stored feedback is about. A file of the first form has the image's hash once
+    for all runs; it moves to each run, and nothing else of an entry ever changes."""
+    out = {}
+    for name, facts in old.get("runs", {}).items():
+        if "image_sha256" not in facts:
+            result = case.root.read("runs", name, f"{case.id}.json")
+            same = result is not None and result["date"] == facts["date"]
+            facts = {**facts, "image_sha256": result["image"]["sha256"] if same else old["image_sha256"]}
+        out[name] = facts
+    return out
+
+
+def save_feedback(case: Case, sent: dict, base: str | None) -> str | None:
+    """Store the feedback of one case and return its version. `base` is the version that the sender
+    changed; when there is a newer one, nothing is written. Feedback that says nothing removes the file."""
     check_feedback(sent)
+    old, version = load_feedback(case)
+    if base != version:
+        raise Stale("this case was changed in another window")
     if not (sent.get("verdict") or sent.get("comment") or sent["remarks"]):
         case.root.path("feedback", f"{case.id}.json").unlink(missing_ok=True)
-        return {}
-    old = case.root.read("feedback", f"{case.id}.json") or {}
+        return None
     named = {r["run"] for r in sent["remarks"]} | ({sent["verdict_run"]} if sent.get("verdict") else set())
-    runs = {}
+    known, runs = kept_runs(case, old or {}), {}
     for name in sorted(named):
         result = case.root.read("runs", name, f"{case.id}.json")
-        if result is not None:
-            runs[name] = {k: result[k] for k in ("library", "settings", "date")}
+        if name in known:
+            runs[name] = known[name]
+            need(result is None or same_run(runs[name], run_facts(result)),
+                 f"the run {name!r} is not the one that the earlier remarks are about")
         else:
-            need(name in old.get("runs", {}), f"unknown run {name!r}")
-            runs[name] = old["runs"][name]
-    kept = {"schema": FEEDBACK, "case": case.id, "operator": case.data["operator"],
-            "image_sha256": case.data["sha256"], "saved": now(),
-            "verdict": sent.get("verdict"),
-            "verdict_run": sent["verdict_run"] if sent.get("verdict") else None,
-            "comment": sent.get("comment", ""), "remarks": sent["remarks"], "runs": runs}
-    case.root.write(kept, "feedback", f"{case.id}.json")
-    return kept
+            need(result is not None, f"unknown run {name!r}")
+            runs[name] = run_facts(result)
+    case.root.write({"schema": FEEDBACK, "case": case.id, "operator": case.data["operator"], "saved": now(),
+                     "verdict": sent.get("verdict"),
+                     "verdict_run": sent["verdict_run"] if sent.get("verdict") else None,
+                     "comment": sent.get("comment", ""), "remarks": sent["remarks"], "runs": runs},
+                    "feedback", f"{case.id}.json")
+    return load_feedback(case)[1]
+
+
+def same_run(a: dict, b: dict) -> bool:
+    """Whether two entries of `run_facts` are one run. Runs without a recipe are from before it was kept."""
+    return (a["library"]["sha256"] == b["library"]["sha256"]
+            and all(a.get(k) == b.get(k) for k in ("settings", "image_sha256", "recipe")))

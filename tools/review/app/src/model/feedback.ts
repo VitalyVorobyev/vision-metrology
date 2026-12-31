@@ -37,6 +37,38 @@ export function feedbackReducer(feedback: Feedback, action: FeedbackAction): Fee
   return { ...feedback, [action.case]: edit(record(feedback, action.case), action) };
 }
 
+function mergeText(base: string, mine: string, theirs: string): string {
+  if (mine === base || theirs.includes(mine)) return theirs;
+  if (theirs === base || mine.includes(theirs)) return mine;
+  return `${theirs}\n${mine}`;
+}
+
+/** What another window saved (`theirs`) with this window's own unsaved edits, which are the
+ * differences of `mine` from `base`. No text is lost: a remark that one side deleted and the other
+ * edited stays, and two different comments are joined. */
+export function merge(base: CaseFeedback, mine: CaseFeedback, theirs: CaseFeedback): CaseFeedback {
+  const find = (f: CaseFeedback, id: string) => f.remarks.find((r) => r.id === id);
+  const edited = (r: Remark, was: Remark) => r.category !== was.category || r.comment !== was.comment;
+  const remarks = theirs.remarks.flatMap((r): Remark[] => {
+    const own = find(mine, r.id);
+    const was = find(base, r.id);
+    if (!own) return was && !edited(r, was) ? [] : [r];
+    const category = own.category === (was ?? r).category ? r.category : own.category;
+    return [{ ...r, category, comment: mergeText(was?.comment ?? "", own.comment, r.comment) }];
+  });
+  for (const own of mine.remarks) {
+    const was = find(base, own.id);
+    if (!find(theirs, own.id) && (!was || edited(own, was))) remarks.push(own);
+  }
+  const verdict = mine.verdict === base.verdict && mine.verdict_run === base.verdict_run ? theirs : mine;
+  return {
+    verdict: verdict.verdict,
+    verdict_run: verdict.verdict_run,
+    comment: mergeText(base.comment, mine.comment, theirs.comment),
+    remarks,
+  };
+}
+
 const round = (v: number) => Math.round(v * 100) / 100;
 
 /** A pin at `from`, or a box when the pointer was dragged to `to`. */

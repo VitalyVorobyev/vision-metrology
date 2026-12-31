@@ -64,7 +64,9 @@ const VERDICTS: readonly { value: Verdict; key: string }[] = [
 function Review({ initial }: { initial: ServerState }) {
   const cases = useMemo(() => byOperator(initial.cases, initial.operators), [initial]);
   const [runs, setRuns] = useState(initial.runs);
-  const { feedback, dispatch, save } = useFeedback(initial.feedback);
+  const { feedback, dispatch, save } = useFeedback(initial.feedback, initial.versions, () =>
+    toast({ title: "Another window changed this review", description: "Its remarks and yours are both kept.", tone: "info" }),
+  );
   const [id, setId] = useState(() => {
     const wanted = decodeURIComponent(window.location.hash.slice(1));
     return (cases.find((c) => c.id === wanted) ?? cases.find((c) => !initial.feedback[c.id]?.verdict) ?? cases[0]!).id;
@@ -107,6 +109,7 @@ function Review({ initial }: { initial: ServerState }) {
     const found = results[`${id}/${run}`];
     return typeof found === "object" ? found : null;
   };
+  const otherImage = [runA, both ? runB : null].some((r) => (resultOf(r)?.image.sha256 ?? reviewed.sha256) !== reviewed.sha256);
   const failure = results[`${id}/${runA}`];
   const isShown = (l: ResultLayer) => toggled[l.id] ?? (reviewed.show ? reviewed.show.includes(l.id) : l.visible);
   const layersOf = (run: string | null) => (overlay ? (resultOf(run)?.layers.filter(isShown) ?? []) : []);
@@ -326,6 +329,7 @@ function Review({ initial }: { initial: ServerState }) {
           <h1 className="text-lg font-semibold text-fg">{reviewed.question}</h1>
           <Summary result={resultOf(runA)} name={runA} />
           {typeof failure === "string" && <Callout tone="error">{failure}</Callout>}
+          {otherImage && <Callout tone="warning">The case has another image now than this run was made on.</Callout>}
         </div>
         <div className="flex gap-1.5" role="group" aria-label="Verdict">
           {VERDICTS.map(({ value, key }) => (
@@ -344,7 +348,7 @@ function Review({ initial }: { initial: ServerState }) {
       </div>
       <div className="flex min-h-0 flex-1 gap-px bg-line">
         {reviewed.size === null ? (
-          <ErrorBox className="m-6">The image of this case is not on this machine.</ErrorBox>
+          <ErrorBox className="m-6">{reviewed.problem}</ErrorBox>
         ) : (
           <>
             {stageFor(runA, true)}

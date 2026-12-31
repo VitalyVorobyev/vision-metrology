@@ -20,8 +20,11 @@ export interface ReviewCase {
   /** Gain of the picture on screen, for dark images. */
   gain: number | null;
   private: boolean;
-  /** Null when the image is not on this machine. */
+  /** Of the image that the case is about now. */
+  sha256: string;
+  /** Null when the image cannot be shown; `problem` says why. */
   size: [number, number] | null;
+  problem: string | null;
 }
 
 export interface Library {
@@ -55,6 +58,7 @@ export interface Result {
   library: Library;
   date: string;
   settings: Settings;
+  image: { sha256: string };
   layers: ResultLayer[];
   summary: Record<string, SettingValue>;
   ms?: number;
@@ -91,8 +95,26 @@ export interface ServerState {
   /** The installed library's first, each group newest first. */
   runs: Run[];
   feedback: Feedback;
+  /** The version of each stored feedback, which a save has to name. */
+  versions: Record<string, string>;
   categories: string[];
   operators: { id: string; label: string; defaults: Settings }[];
+}
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly body: unknown,
+  ) {
+    super(message);
+  }
+}
+
+/** The feedback that a refused save (409) has to start from. */
+export interface Newer {
+  feedback: CaseFeedback | null;
+  version: string | null;
 }
 
 async function request<T>(path: string, body?: unknown): Promise<T> {
@@ -102,7 +124,8 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
   );
   const data: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error(data !== null && typeof data === "object" && "error" in data ? String(data.error) : `HTTP ${response.status}`);
+    const text = data !== null && typeof data === "object" && "error" in data ? String(data.error) : `HTTP ${response.status}`;
+    throw new ApiError(text, response.status, data);
   }
   return data as T;
 }
@@ -112,7 +135,8 @@ const enc = encodeURIComponent;
 export const api = {
   state: () => request<ServerState>("/api/state"),
   result: (caseId: string, run: string) => request<Result>(`/api/case/${enc(caseId)}/result/${enc(run)}`),
-  save: (caseId: string, feedback: CaseFeedback) => request<{ saved: string }>("/api/feedback", { case: caseId, feedback }),
+  save: (caseId: string, feedback: CaseFeedback, base: string | null) =>
+    request<{ version: string | null }>("/api/feedback", { case: caseId, feedback, base }),
   rerun: (caseId: string, settings: Settings) => request<{ run: string; runs: Run[] }>("/api/rerun", { case: caseId, settings }),
 };
 

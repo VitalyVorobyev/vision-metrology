@@ -279,7 +279,7 @@ RIBBON_NAMES = ("Ribbon", "Bead")
 
 
 def ribbon(img, s, inputs):
-    name = next(n for n in RIBBON_NAMES if hasattr(vm, f"{n}Tracker"))
+    name = next((n for n in RIBBON_NAMES if hasattr(vm, f"{n}Tracker")), RIBBON_NAMES[0])
     kind = {k: getattr(vm, name + k) for k in ("Tracker", "Config", "Caliper", "Coupling")}
     config = kind["Config"](
         polarity=s["polarity"], min_width=s["min_width"], max_width=s["max_width"],
@@ -292,21 +292,17 @@ def ribbon(img, s, inputs):
     r = kind["Tracker"](config).track(img, prior)
     ok = np.isfinite(r.center[:, 0])
 
-    def stretches(points):
-        """Neighbouring stations with a hit, so that a rejected one leaves a gap."""
-        out, run = [], []
-        for p, hit in zip(points, ok, strict=True):
-            if hit:
-                run.append(p)
-            elif run:
-                out.append(run)
-                run = []
-        return [flat(q) for q in [*out, run] if len(q) > 1]
-
+    # A line joins only neighbouring stations with a result, so that a rejected one leaves a gap.
+    runs = [q for q in np.split(np.arange(len(ok)), np.flatnonzero(np.diff(ok)) + 1) if len(q) and ok[q[0]]]
+    alone = [q[0] for q in runs if len(q) == 1]
     lost = np.flatnonzero(~ok)
     layers = [
-        Layer("first", "Edge on one side", "lines", stretches(r.first), "series-1"),
-        Layer("second", "Edge on the other side", "lines", stretches(r.second), "series-2"),
+        Layer("first", "Edge on one side", "lines",
+              [flat(r.first[q]) for q in runs if len(q) > 1], "series-1"),
+        Layer("second", "Edge on the other side", "lines",
+              [flat(r.second[q]) for q in runs if len(q) > 1], "series-2"),
+        Layer("single", "Edges of a station without a neighbour", "points",
+              [flat(side[i]) for i in alone for side in (r.first, r.second)], "warn"),
         Layer("middle", "Middle", "points", [flat(p) for p in r.center[ok]], "feature",
               facts={"width": rounded(r.width[ok], 2),
                      "confidence": rounded(r.confidence[ok], 2)}),

@@ -22,7 +22,8 @@ uv run --project lab/backend python tools/review/server.py   # opens http://127.
 Read the question, look, and press **1** good, **2** acceptable or **3** wrong. The page goes on to
 the next case. For a remark, click a place or drag a box, then press the letter of what is wrong.
 **H** hides the results, **X** shows the other run, **?** lists every key. Feedback is saved as you
-work. Under "Settings of this run", change a value and run the case again.
+work, and two windows on one case keep the remarks of both. Under "Settings of this run", change a
+value and run the case again.
 
 ```bash
 uv run --project lab/backend python tools/review/summarize.py   # every remark, with its command
@@ -39,20 +40,24 @@ uv run --no-project --with vision-metrology==0.5.0 --with pillow python tools/re
 An operator that fails, for instance because an older version lacks a setting, is shown with its
 message.
 
+A stored result never changes. The same name again adds only the cases that the run lacks; other
+settings, another image or another build need another name, and without `--name` the tool finds a
+free one.
+
 ## Files
 
 | Path | Holds | In git |
 |---|---|---|
 | `cases/<id>.json` | an operator, an image with its SHA-256, settings, the area to open at, one question | yes |
 | `runs/<name>/<id>.json` | the complete result, in pixels of the image | no |
-| `feedback/<id>.json` | verdict, remarks, and the library and settings of the runs they are about | yes |
+| `feedback/<id>.json` | verdict, remarks, and the library, settings and image of the runs they are about | yes |
 
 `operators.py` has one function per operator. Nothing there or in the page thins or limits a
 result: a gap on the screen is a gap in the result.
 
 **Private cases** have the same three folders in `tools/private/review-cases/` of the main checkout
-(`--private DIR` names another). The tool writes nothing about them anywhere else, and refuses a
-folder that git does not ignore. `summarize.py --public` leaves them out.
+(`--private DIR` names another). The tool writes nothing about them anywhere else, and refuses to
+write where git does not ignore it. `summarize.py --public` leaves them out.
 
 ## Add a case
 

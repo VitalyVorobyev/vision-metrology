@@ -16,6 +16,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).parent))
 
 import cases as store
+import operators
 import run
 import server
 import summarize
@@ -24,6 +25,7 @@ REMARK = {"id": "r1", "kind": "box", "x": 20.0, "y": 20.0, "width": 8.0, "height
           "category": "missing", "comment": "a corner", "nearest": {"id": "blob:0", "distance": 0.5},
           "run": "first", "at": "2026-01-01T00:00:00Z"}
 SAID = {"verdict": "wrong", "verdict_run": "first", "comment": "", "remarks": [REMARK]}
+NOTHING = {"verdict": None, "verdict_run": None, "comment": "", "remarks": []}
 
 
 def private_case(folder: Path, name: str = "square") -> store.Case:
@@ -69,6 +71,11 @@ def ask(url: str, body=None, **headers):
         return e.code, e.read()
 
 
+def say(site: str, feedback: dict, base: str | None = None) -> tuple[int, dict]:
+    status, body = ask(f"{site}/api/feedback", {"case": "square", "feedback": feedback, "base": base})
+    return status, json.loads(body)
+
+
 def tracked_state() -> set[Path]:
     return {p for d in ("cases", "runs", "feedback") for p in (store.HERE / d).rglob("*")}
 
@@ -89,22 +96,65 @@ def test_a_run_name_belongs_to_one_build(case):
     lib = {"version": "first", "commit": None, "sha256": "0"}
     with pytest.raises(store.ReviewError, match="another build"):
         run.make_run("first", [case], {}, lib)
-    assert run.default_name([case.root], lib) == "first-2"
+    assert run.default_name([case], {}, lib) == "first-2"
+
+
+def test_a_stored_run_never_changes(case, monkeypatch):
+    lib = run.library()
+    name = run.default_name([case], {}, lib)
+    monkeypatch.setattr(sys, "argv", ["run.py", "--private", str(case.root.dir), "--case", "square"])
+    assert run.main() == 0
+    before = case.root.read("runs", name, "square.json")
+    monkeypatch.setattr(sys, "argv", [*sys.argv, "--settings", '{"min_area": 500}'])
+    assert run.main() == 0
+    assert case.root.read("runs", f"{name}-2", "square.json")["summary"] == {"blobs": 0}
+    with pytest.raises(store.ReviewError, match="another result"):
+        run.make_run(name, [case], {"min_area": 500}, lib)
+    assert run.make_run(name, [case], {}, lib) == 0  # the same again is kept, not made again
+    assert case.root.read("runs", name, "square.json") == before
 
 
 def test_feedback_survives_a_restart_and_is_summarized(case, site):
     before = tracked_state()
-    assert ask(f"{site}/api/feedback", {"case": "square", "feedback": SAID})[0] == 200
+    status, saved = say(site, SAID)
+    assert status == 200
     again = server.Review([case.root], {case.id: case}).state()["feedback"]["square"]
     assert {k: again[k] for k in SAID} == SAID
     assert again["runs"]["first"]["settings"]["min_area"] == 30
     text = summarize.summary({case.id: case})
     assert "missing at (20.0, 20.0) 8.0 x 6.0, nearest blob:0 at 0.5 px: a corner" in text
-    assert "run.py --case square --name repro" in text and "1 wrong" in text
-    empty = {"verdict": None, "verdict_run": None, "comment": "", "remarks": []}
-    assert ask(f"{site}/api/feedback", {"case": "square", "feedback": empty})[0] == 200
+    assert "1 wrong" in text
+    assert say(site, NOTHING, saved["version"]) == (200, {"version": None})
     assert case.root.read("feedback", "square.json") is None
     assert tracked_state() == before
+
+
+def test_a_stale_save_changes_nothing(case, site):
+    old = say(site, SAID)[1]["version"]
+    second = {**SAID, "remarks": [REMARK, {**REMARK, "id": "r2"}]}
+    new = say(site, second, old)[1]["version"]
+    for sent, base in ((SAID, old), (NOTHING, old), (NOTHING, None)):
+        status, body = say(site, sent, base)
+        assert status == 409 and body["version"] == new
+        assert body["feedback"]["remarks"] == second["remarks"]
+    assert case.root.read("feedback", "square.json")["remarks"] == second["remarks"]
+
+
+def test_a_remark_keeps_the_facts_of_its_run(case):
+    """A run that is gone, an image that changed and the first form of the file lose nothing."""
+    store.save_feedback(case, SAID, None)
+    made = case.root.read("feedback", "square.json")
+    first = made["runs"]["first"]
+    first_image = first.pop("image_sha256")
+    first.pop("recipe")
+    case.root.write({**made, "image_sha256": first_image}, "feedback", "square.json")  # the first form
+    (case.root.dir / "runs/first/square.json").unlink()
+    later = store.Case(case.root, {**case.data, "sha256": "0" * 64}, case.image, ())
+    store.save_feedback(later, {**SAID, "comment": "more"}, store.load_feedback(case)[1])
+    assert case.root.read("feedback", "square.json")["runs"]["first"] == {**first, "image_sha256": first_image}
+    assert "made on another image" in summarize.summary({case.id: later})
+    with pytest.raises(store.ReviewError, match="another result"):
+        run.make_run("first", [case], {"min_area": 500}, run.library())
 
 
 def test_run_again_makes_a_new_run_in_the_folder_of_the_case(case, site):
@@ -114,7 +164,7 @@ def test_run_again_makes_a_new_run_in_the_folder_of_the_case(case, site):
     assert status == 200 and name.startswith("try-")
     assert case.root.read("runs", name, "square.json")["summary"] == {"blobs": 0}
     said = {**SAID, "verdict_run": name, "remarks": []}
-    store.save_feedback(case, said)
+    store.save_feedback(case, said, None)
     assert """--settings '{"min_area": 500}'""" in summarize.summary({case.id: case})
     assert tracked_state() == before
 
@@ -124,7 +174,7 @@ def test_run_again_makes_a_new_run_in_the_folder_of_the_case(case, site):
     {"remarks": [{**REMARK, "run": "../../elsewhere"}]}, {"remarks": [{**REMARK, "width": 0}]}])
 def test_bad_feedback_is_refused(case, change):
     with pytest.raises(store.ReviewError):
-        store.save_feedback(case, {**SAID, **change})
+        store.save_feedback(case, {**SAID, **change}, None)
     assert not (case.root.dir / "feedback").exists()
 
 
@@ -135,17 +185,82 @@ def test_private_files_stay_in_their_folder(case, tmp_path):
     # A link that leads out is refused as well.
     (case.root.dir / "feedback").symlink_to(tmp_path)
     with pytest.raises(store.ReviewError, match="outside"):
-        store.save_feedback(case, SAID)
+        store.save_feedback(case, SAID, None)
 
 
-def test_private_folder_must_be_ignored_by_git(tmp_path):
+@pytest.mark.parametrize("folder", ["cases", "runs", "feedback"])
+def test_each_private_folder_must_be_ignored_by_git(tmp_path, folder):
     subprocess.run(["git", "init", "-q", tmp_path], check=True)
     root = store.Root(tmp_path / "secret", True)
-    with pytest.raises(store.ReviewError, match="not ignored"):
-        root.write({}, "cases", "a.json")
+    (tmp_path / ".gitignore").write_text("".join(
+        f"secret/{d}/\n" for d in ("cases", "runs", "feedback") if d != folder))
+    parts = (folder, "try", "a.json") if folder == "runs" else (folder, "a.json")
+    with pytest.raises(store.ReviewError, match="does not ignore"):
+        root.write({}, *parts)
+    with pytest.raises(store.ReviewError, match="does not ignore"):
+        store.check_private_folder(root.dir)
     assert not root.dir.exists()
     (tmp_path / ".gitignore").write_text("secret/\n")
-    root.write({}, "cases", "a.json")
+    root.write({}, *parts)
+
+
+def test_a_failed_write_leaves_the_old_file(case, monkeypatch):
+    def fail(*_):
+        raise OSError("no space")
+
+    before = case.root.read("cases", "square.json")
+    monkeypatch.setattr(store.os, "replace", fail)
+    with pytest.raises(OSError, match="no space"):
+        case.root.write({"half": 1}, "cases", "square.json")
+    assert case.root.read("cases", "square.json") == before
+    assert [p.name for p in (case.root.dir / "cases").iterdir()] == ["square.json"]
+
+
+def test_a_case_id_is_used_once(case, tmp_path):
+    other = private_case(tmp_path / "other")
+    with pytest.raises(store.ReviewError, match="another case with this id"):
+        store.load_cases([case.root, other.root], tmp_path)
+
+
+def test_a_changed_image_is_refused(case, site):
+    Image.fromarray(np.zeros((60, 80), np.uint8)).save(case.image)
+    status, body = ask(f"{site}/api/rerun", {"case": "square", "settings": {}})
+    assert status == 400 and "the image has changed" in json.loads(body)["error"]
+    assert ask(f"{site}/api/case/square/image")[0] == 400
+    assert "has changed" in json.loads(ask(f"{site}/api/state")[1])["cases"][0]["problem"]
+
+
+def test_an_old_library_without_an_operator_fails_for_its_case_only(case, monkeypatch, capsys):
+    ribbon = store.Case(case.root, {**case.data, "id": "band", "operator": "ribbon", "settings": {},
+                                    "inputs": {"prior": [[0, 0], [9, 9]]}}, case.image, ())
+    for n in operators.RIBBON_NAMES:
+        monkeypatch.delattr(operators.vm, f"{n}Tracker", raising=False)
+    assert run.make_run("old", [ribbon, case], {}, run.library()) == 1
+    assert "Tracker" in case.root.read("runs", "old", "band.json")["error"]
+    assert case.root.read("runs", "old", "square.json")["summary"] == {"blobs": 1}
+
+
+def test_every_station_of_a_ribbon_is_drawn():
+    """Dark band 20 px wide, cut so that only single stations and one pair have both edges."""
+    img = np.full((80, 200), 200, np.uint8)
+    img[30:50] = 40
+    for x in (30, 60, 120, 150):
+        img[:, x - 8:x + 8] = 200
+    layers, _ = operators.ribbon(img, {**operators.OPERATORS["ribbon"].defaults, "min_width": 15.0,
+                                       "max_width": 25.0, "spacing": 12.0},
+                                 {"prior": [[10, 40], [190, 40]], "origin": (0, 0)})
+    by = {v.id: v.items for v in layers}
+    drawn = sum(len(p) // 2 for k in ("first", "second", "single") for p in by[k])
+    assert by["single"] and by["first"] and drawn == 2 * len(by["middle"])
+
+
+def test_the_command_of_a_remark_names_its_environment(case, tmp_path):
+    made = {"settings": case.data["settings"], "library": {"version": "0.5.0", "commit": None}}
+    released = summarize.command(case, made, {"--private": "/p", "--data": "/d"})
+    assert released == ("uv run --no-project --with vision-metrology==0.5.0 --with pillow python "
+                        "tools/review/run.py --case square --private /p")
+    made["library"]["commit"] = "abc"
+    assert summarize.command(case, made, {}).startswith("uv run --project lab/backend python tools/review/run.py")
 
 
 def test_a_public_case_cannot_name_other_images():
@@ -169,7 +284,7 @@ def test_only_this_machine_may_ask(site):
         server.Server(None, host="0.0.0.0")
     assert ask(f"{site}/api/state")[0] == 200
     assert ask(f"{site}/api/state", Host="evil.example")[0] == 403
-    assert ask(f"{site}/api/feedback", {"case": "square", "feedback": SAID}, Origin="http://evil.example")[0] == 403
+    assert ask(f"{site}/api/feedback", {"case": "square", "feedback": SAID, "base": None}, Origin="http://evil.example")[0] == 403
 
 
 def test_the_page_serves_only_its_own_files(tmp_path):
