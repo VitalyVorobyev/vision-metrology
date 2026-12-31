@@ -25,7 +25,7 @@ is missing. Green is what the library found, and rose is what it missed or got w
 <td width="33%"><img src="docs/assets/showcase-ribbon.png" alt="A concrete crack with its tracked walls and centreline inside the outline of a mask"><br><strong>Ribbon tracking:</strong> all of the centreline lies on the hand-drawn mask of the crack (white), 1.1 px from its middle in the median, checked to 4 px</td>
 </tr>
 <tr>
-<td width="33%"><img src="docs/assets/showcase-registration.png" alt="Two frames and their difference before and after registration"><br><strong>Registration:</strong> a simulated shift recovered to 0.11 px</td>
+<td width="33%"><img src="docs/assets/showcase-registration.png" alt="Two frames and their difference before and after registration"><br><strong>Registration:</strong> a simulated shift recovered to 0.02 px</td>
 <td width="33%"><img src="docs/assets/showcase-laser.png" alt="A laser stripe with its centreline and the error per column"><br><strong>Laser profiles:</strong> a simulated stripe, 0.12 px off (rms) and 0.58 px at worst</td>
 <td width="33%"><img src="docs/assets/showcase-morphology.png" alt="Input, median, top-hat and gradient of a circuit board"><br><strong>Filters:</strong> illustration of a median, a top-hat and a gradient</td>
 </tr>

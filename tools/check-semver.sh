@@ -7,8 +7,6 @@
 # exists. Until then `CHANGELOG.md` says so, with a "### Migration" section under
 # [Unreleased]: breaks are then listed and pass. The release moves that section under its
 # version, and the check is strict again against the new release.
-#
-# `corr-experimental` is outside the compatibility promise and is not compared.
 set -uo pipefail
 
 cd "$(dirname "$0")/.."

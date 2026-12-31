@@ -8,13 +8,12 @@ once with the settings frozen.
 Two kinds of crop pair, each 320x97 on a grid over image 1:
 - `natural`: the same crop of image k, with the homography's own motion as truth and its
   prediction. For `i_` sequences (fixed camera, changing light) H is near the identity;
-  a crop counts as near-translation (near-similarity) when H departs from its local
-  translation (similarity) by less than `--near` px anywhere on the crop.
+  a crop counts as near-translation when H departs from its local translation by less than
+  `--near` px anywhere on the crop.
 - `rectified`: image k resampled through H into image 1's crop frame, then moved by a
-  known map M, so `current(M(p)) = image_k(H(p))`. M is a translation (a small
-  similarity for `--model similarity`) for false rejects, or adds a rotation
-  (`--residual rotation`, rad) or an anisotropic scale (`affine`), which an estimator
-  must reject. The appearance change is HPatches' own: illumination for `i_`, viewpoint
+  known map M, so `current(M(p)) = image_k(H(p))`. M is a translation for
+  false rejects, or adds a rotation (`--residual rotation`, `--magnitude` rad), which the
+  estimator must reject. The appearance change is HPatches' own: illumination for `i_`, viewpoint
   resampling and parallax for `v_`. H's own error at crop scale is part of the truth
   error, so rejections here include real disagreement.
 - `self`: image 1 resampled by M against itself (H is the identity): real texture with an
@@ -34,11 +33,10 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import map_coordinates
 import vision_metrology as vm
-from vision_metrology.experimental import SimilarityEstimator
 
 from anchors import corner_distance, matrix
 from manifest import bandpass
-from settings import similarity_config, translation_config
+from settings import translation_config
 
 CROP = (97, 320)
 REPO = Path(__file__).resolve().parents[2]
@@ -57,42 +55,25 @@ def apply(h, x, y):
     return (h[0, 0]*x + h[0, 1]*y + h[0, 2]) / w, (h[1, 0]*x + h[1, 1]*y + h[1, 2]) / w
 
 
-def local_models(h, origin):
-    """The crop-local map of H (previous crop px to current crop px, same origin), its
-    best translation and similarity (least squares over a grid), and their departures."""
+def local_translation(h, origin):
+    """The mean shift of H over a crop (previous crop px to current crop px, same origin),
+    and the largest departure of H from it."""
     gy, gx = np.mgrid[0:CROP[0]:8, 0:CROP[1]:8].astype(float)
-    gx, gy = gx.ravel(), gy.ravel()
     qx, qy = apply(h, gx + origin[0], gy + origin[1])
-    qx, qy = qx - origin[0], qy - origin[1]
-    t = np.array([np.mean(qx - gx), np.mean(qy - gy)])
-    translation_dev = np.hypot(qx - gx - t[0], qy - gy - t[1]).max()
-    design = np.zeros((2*gx.size, 4))
-    design[0::2] = np.c_[gx, -gy, np.ones_like(gx), np.zeros_like(gx)]
-    design[1::2] = np.c_[gy, gx, np.zeros_like(gx), np.ones_like(gx)]
-    target = np.empty(2*gx.size)
-    target[0::2], target[1::2] = qx, qy
-    (a, b, tx, ty), *_ = np.linalg.lstsq(design, target, rcond=None)
-    fitted = design @ np.array([a, b, tx, ty])
-    similarity_dev = np.hypot(*(target - fitted).reshape(-1, 2).T).max()
-    parts = (tx, ty, float(np.arctan2(b, a)), float(np.hypot(a, b)))
-    return t, parts, translation_dev, similarity_dev
+    dx, dy = qx - origin[0] - gx, qy - origin[1] - gy
+    t = np.array([dx.mean(), dy.mean()])
+    return t, np.hypot(dx - t[0], dy - t[1]).max()
 
 
-def known_map(kind, rng, magnitude, similarity=False):
-    """Crop-local M about the crop centre, as a 3x3 matrix: a translation, a small
-    similarity for the similarity model, and the requested residual."""
+def known_map(kind, rng, magnitude):
+    """Crop-local M about the crop centre, as a 3x3 matrix: a translation, and the requested
+    residual."""
     c = np.array([(CROP[1]-1)/2, (CROP[0]-1)/2])
     shift = rng.uniform(-3, 3, 2)
     linear = np.eye(2)
-    if similarity:
-        a, s = rng.uniform(-2e-3, 2e-3), np.exp(rng.uniform(-1e-3, 1e-3))
-        linear = s*np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
     if kind == 'rotation':
         a = magnitude*rng.choice([-1, 1])
-        linear = linear @ np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
-    elif kind == 'affine':
-        e = magnitude*rng.choice([-1, 1])
-        linear = linear @ np.diag([1+e, 1-e])
+        linear = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
     m = np.eye(3)
     m[:2, :2] = linear
     m[:2, 2] = c + shift - linear @ c
@@ -127,9 +108,8 @@ def prepare(image, valid, preprocess):
 def evaluate(args):
     split = json.loads(args.split_file.read_text())
     names = [n for n in split[args.split] if n.startswith(tuple(f'{k}_' for k in args.kinds))]
-    overrides = (args.max_chi2, args.bias_floor)
-    translation = vm.TranslationEstimator(translation_config(not args.no_check, *overrides))
-    similarity = SimilarityEstimator(similarity_config(not args.no_check, *overrides))
+    estimator = vm.TranslationEstimator(
+        translation_config(not args.no_check, args.max_chi2, args.bias_floor))
     rng = np.random.default_rng(args.seed)
     rows = []
     for name in names:
@@ -141,25 +121,21 @@ def evaluate(args):
             else:
                 h, other = homography(root / f'H_1_{k}'), gray(root / f'{k}.ppm')
             for origin in origins(first.shape, (args.step, 2*args.step)):
-                t, parts, t_dev, s_dev = local_models(h, origin)
+                t, departure = local_translation(h, origin)
                 previous = first[origin[1]:origin[1]+CROP[0], origin[0]:origin[0]+CROP[1]]
                 row = {'sequence': name, 'kind': name[0], 'k': k,
-                       'translation_departure_px': float(t_dev),
-                       'similarity_departure_px': float(s_dev)}
+                       'translation_departure_px': float(departure)}
                 if args.pairs == 'natural':
-                    if t_dev > args.near and args.model == 'translation':
-                        continue
-                    if s_dev > args.near and args.model == 'similarity':
+                    if departure > args.near:
                         continue
                     x0, y0 = origin
                     if y0+CROP[0] > other.shape[0] or x0+CROP[1] > other.shape[1]:
                         continue
                     current = other[y0:y0+CROP[0], x0:x0+CROP[1]]
                     valid = np.ones(CROP, bool)
-                    truth = matrix(parts) if args.model == 'similarity' else matrix((*t, 0., 1.))
+                    truth = matrix((*t, 0., 1.))
                 else:
-                    m = known_map(args.residual, rng, args.magnitude,
-                                  args.model == 'similarity')
+                    m = known_map(args.residual, rng, args.magnitude)
                     current, valid = rectified(other, h, origin, m)
                     if valid.mean() < .9:
                         continue
@@ -169,20 +145,13 @@ def evaluate(args):
                     current = current + rng.normal(0, args.noise, CROP)
                 a, am = prepare(previous, np.ones(CROP, bool), args.preprocess)
                 b, bm = prepare(current, valid, args.preprocess)
-                if args.model == 'translation':
-                    prediction = tuple(map(float, t)) if args.pairs == 'natural' else None
-                    r = translation.estimate(a, b, previous_mask=am, current_mask=bm,
-                                             prediction=prediction)
-                    estimate = None if r.shift is None else matrix((*r.shift, 0., 1.))
-                else:
-                    prediction = parts if args.pairs == 'natural' else None
-                    r = similarity.estimate(a, b, previous_mask=am, current_mask=bm,
-                                            prediction=prediction)
-                    estimate = None if r.transform is None else matrix(r.transform)
+                prediction = tuple(map(float, t)) if args.pairs == 'natural' else None
+                r = estimator.estimate(a, b, previous_mask=am, current_mask=bm,
+                                       prediction=prediction)
                 row |= {'status': r.status, 'region_error': r.region_error,
-                        'region_chi2': getattr(r, 'region_chi2', None)}
-                if estimate is not None and r.status == 'accepted':
-                    row['truth_error_px'] = corner_distance(estimate, truth, CROP)
+                        'region_chi2': r.region_chi2}
+                if r.status == 'accepted':
+                    row['truth_error_px'] = corner_distance(matrix((*r.shift, 0., 1.)), truth, CROP)
                 rows.append(row)
     return rows
 
@@ -213,13 +182,11 @@ def main():
                         default=REPO / 'tools/datasets/splits/hpatches.json')
     parser.add_argument('--split', choices=('dev', 'test'), default='dev')
     parser.add_argument('--kinds', nargs='+', choices=('i', 'v'), default=['i', 'v'])
-    parser.add_argument('--model', choices=('translation', 'similarity'), default='translation')
     parser.add_argument('--pairs', choices=('natural', 'rectified', 'self'), default='natural')
-    parser.add_argument('--residual', choices=('none', 'rotation', 'affine'), default='none')
-    parser.add_argument('--magnitude', type=float,
-                        help='rotation (rad, default 0.01) or anisotropic scale (default 0.005)')
+    parser.add_argument('--residual', choices=('none', 'rotation'), default='none')
+    parser.add_argument('--magnitude', type=float, default=.01, help='residual rotation, rad')
     parser.add_argument('--near', type=float, default=.1,
-                        help='natural pairs: largest departure from the model, px')
+                        help='natural pairs: largest departure from a translation, px')
     parser.add_argument('--step', type=int, default=97, help='crop grid step, rows')
     parser.add_argument('--preprocess', choices=('dog', 'none'), default='dog')
     parser.add_argument('--noise', type=float, default=0., help='added read noise, DN')
@@ -229,8 +196,6 @@ def main():
     parser.add_argument('--seed', type=int, default=0)
     parser.add_argument('--out', type=Path, help='per-pair JSON report (keep it local)')
     args = parser.parse_args()
-    if args.magnitude is None:
-        args.magnitude = .01 if args.residual == 'rotation' else .005
     if args.pairs == 'natural' and args.residual != 'none':
         parser.error('a known residual needs --pairs rectified')
     rows = evaluate(args)

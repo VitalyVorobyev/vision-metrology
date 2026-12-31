@@ -16,11 +16,9 @@ from test_array_inputs import (
     RECT, ROI, arc_points, ribbon_image, bracket, canon, estimate, learned, polyline, rig_inputs,
     section, step_image, stripe, stubbed, texture,
 )
-from vision_metrology import experimental
 
 # Every class of the package by name.
-CLASSES = {**dict(inspect.getmembers(experimental, inspect.isclass)),
-           **dict(inspect.getmembers(vm, inspect.isclass))}
+CLASSES = dict(inspect.getmembers(vm, inspect.isclass))
 NAN, INF = float("nan"), float("inf")
 
 
@@ -31,11 +29,11 @@ NAN, INF = float("nan"), float("inf")
 
 def stubbed_defaults():
     """`(name, runtime callable, parameter names, {parameter: default})` of every callable."""
-    for module, name, fn, _ in stubbed():
+    for name, fn, _ in stubbed():
         if any(ast.unparse(d) == "property" or ast.unparse(d).endswith(".setter")
                for d in fn.decorator_list):
             continue
-        obj = module
+        obj = vm
         for part in name.removesuffix(".__init__").split("."):
             obj = getattr(obj, part)
         a = fn.args
@@ -117,11 +115,6 @@ def test_experimental_names_say_so():
         HeightGrid HeightMap plane_step PlaneStep offset OffsetCurve OffsetDefect
         RigPoseEstimator RigPoseConfig RigPoseTuning RigSmootherConfig RigTrajectory RigSmoothed MotionNoise
     """.split())
-
-
-def test_similarity_is_experimental_only():
-    for name in experimental.__all__:
-        assert not hasattr(vm, name) and hasattr(experimental, name)
 
 
 # ---------------------------------------------------------------------------
@@ -234,7 +227,7 @@ def test_the_repr_of_every_config_builds_the_same_config():
                 continue
             wrong += [] if evaluates(config) else [f"{name}.{field}=None: {config!r}"]
     assert {"ShapeModelConfig", "CorrConfig", "RibbonCapConfig", "RigPoseTuning", "MotionNoise",
-            "SimilarityConfig", "LaserExtractConfig"} <= seen
+            "LaserExtractConfig"} <= seen
     assert not wrong, "\n".join(wrong)
     assert evaluates(vm.MeasureConfig(select="in_order", sequence=["rising", "either"]))
     assert evaluates(vm.LaserExtractConfig(search_half_width=8))
@@ -330,8 +323,6 @@ USED_BY = {
     "ShapeModelConfig": lambda c: vm.ShapeModel(bracket(), ROI, c),
     "ShapeSearchConfig": shape_search,
     "ShapeSearchTuning": lambda c: shape_search(vm.ShapeSearchConfig(tuning=c)),
-    "SimilarityConfig": lambda c: experimental.SimilarityEstimator(c).estimate(
-        texture(), texture()),
     "TranslationConfig": lambda c: vm.TranslationEstimator(c).estimate(texture(), texture()),
     "TranslationTuning": lambda c: register(tuning=c),
 }
@@ -345,7 +336,7 @@ WORDS = {
     "RegionCheck": "translation configuration", "ShapeModelConfig.angle_max": "angle_range",
     "ShapeSearchConfig.angle_range": "search range", "ShapeSearchTuning.angle_step": "search step",
     "ShapeSearchTuning.scale_step": "search step", "ShapeSearchConfig.max_matches": "zero",
-    "SimilarityConfig": "similarity bounds", "TranslationConfig": "translation configuration",
+    "TranslationConfig": "translation configuration",
     "TranslationTuning": "translation configuration",
 }
 # Fields that take any value of their type, or say no more than its type.

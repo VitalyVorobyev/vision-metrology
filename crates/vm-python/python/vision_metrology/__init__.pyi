@@ -32,8 +32,6 @@ from typing import Dict, Iterator, List, Optional, Sequence, Tuple, Union, final
 import numpy as np
 import numpy.typing as npt
 
-from . import experimental as experimental
-
 # Every entry point generic over `vm_primitives::Pixel` accepts any of these
 # three dtypes, dispatching at the Rust boundary; an unsupported dtype raises
 # `ValueError`. Entry points whose Rust counterpart is genuinely `u8`-only

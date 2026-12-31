@@ -2,6 +2,8 @@ use std::ops::Range;
 
 use vm_primitives::{Error, ImageView, Pixel};
 
+use super::subpixel::{lagrange, lagrange_slope};
+
 #[derive(Debug, Default)]
 pub(super) struct Plane {
     pub w: usize,
@@ -9,11 +11,19 @@ pub(super) struct Plane {
     /// 0 where `valid` is not set.
     pub data: Vec<f32>,
     pub valid: Vec<bool>,
-    /// Forward 3×3 erosion of `valid`, filled by `load`; read through `window_valid`.
-    pub window: Vec<bool>,
+    /// By `reach - 1`: whether all pixels up to `2 * reach` to the right and below are valid
+    /// too. Filled by `load`; read through `window_row`.
+    windows: [Vec<bool>; 2],
     /// The sums of each row. Read through `row`.
     sums: Vec<RowSums>,
 }
+
+/// Pixels on each side of a pixel that [`Plane::slopes`] reads. And those that a two-point sample
+/// reads along each axis, as long as its position moves by less than ½ px from the pixel.
+pub(super) const NEAR: usize = 1;
+
+/// Those of a four-point sample.
+pub(super) const WIDE: usize = 2;
 
 #[derive(Debug, Clone, Copy)]
 struct RowSums {
@@ -68,10 +78,12 @@ impl Plane {
         self.valid.resize(w * h, false);
     }
 
+    /// `reach` is the largest that the caller gives [`window_row`](Self::window_row).
     pub fn load<P: Pixel>(
         &mut self,
         img: &ImageView<'_, P>,
         mask: Option<ImageView<'_, u8>>,
+        reach: usize,
     ) -> Result<(f64, f64, usize), Error> {
         self.resize(img.width(), img.height());
         let w = self.w;
@@ -100,7 +112,7 @@ impl Plane {
                 "non-finite unmasked translation pixel",
             ));
         }
-        self.prepare_window();
+        self.prepare_windows(reach);
         // Differences from one of the pixels: the deviation of a flat image is exactly 0.
         let first = self.valid.iter().position(|&v| v);
         let first = first.map_or(0.0, |i| f64::from(self.data[i]));
@@ -169,90 +181,156 @@ impl Plane {
         }
     }
 
-    /// Mark the pixels whose bilinear taps stay valid for every position within ±½ px:
-    /// a sample at `(x, y)` with `window_valid(x, y)` stays valid for any `(x + dx, y + dy)`
-    /// with `|dx|, |dy| < ½`. Separable forward 3-run erosion in place, row-major, so
-    /// `window[r * w + c]` covers rows `r..=r+2` and columns `c..=c+2`.
-    fn prepare_window(&mut self) {
-        let (w, h) = (self.w, self.h);
-        self.window.resize(w * h, false);
-        self.window.copy_from_slice(&self.valid);
-        for row in self.window.chunks_exact_mut(w) {
-            let inner = w.saturating_sub(2);
-            for x in 0..inner {
-                row[x] = row[x] & row[x + 1] & row[x + 2];
-            }
-            row[inner..].fill(false);
-        }
-        // Each row reads only itself and the two rows below, all still horizontal.
-        for y in 0..h {
-            let (row, below) = self.window[y * w..].split_at_mut(w);
-            if below.len() < 2 * w {
-                row.fill(false);
-                continue;
-            }
-            for ((v, a), b) in row.iter_mut().zip(&below[..w]).zip(&below[w..]) {
-                *v = *v & a & b;
-            }
+    /// Each window is the forward 3×3 erosion of the one before, row-major, so that
+    /// `windows[k][r * w + c]` covers rows `r..=r + 2 * (k + 1)` and as many columns.
+    fn prepare_windows(&mut self, reach: usize) {
+        let [near, wide] = &mut self.windows;
+        erode(&self.valid, near, self.w);
+        if reach == WIDE {
+            erode(near, wide, self.w);
         }
     }
 
-    /// Whether the ±½ px tap window about `(x, y)` is valid: the 3×3 block
-    /// `[rx-1, rx+1] × [ry-1, ry+1]` about `(rx, ry) = round(x, y)` is in bounds and valid.
-    #[cfg(any(test, feature = "corr-experimental"))]
-    pub fn window_valid(&self, x: f64, y: f64) -> bool {
-        let (fx, fy) = (x.round(), y.round());
-        if !(fx >= 1.0 && fy >= 1.0 && fx + 1.0 < self.w as f64 && fy + 1.0 < self.h as f64) {
-            return false;
-        }
-        self.window[(fy as usize - 1) * self.w + fx as usize - 1]
+    /// Whether everything within `reach` of the pixel nearest to `(x, y)` is in the image and
+    /// valid.
+    #[cfg(test)]
+    pub fn window_valid(&self, reach: usize, x: f64, y: f64) -> bool {
+        let [x, y] = [x, y].map(|v| v.round() - reach as f64);
+        let span = 2.0 * reach as f64;
+        x >= 0.0
+            && y >= 0.0
+            && x + span < self.w as f64
+            && y + span < self.h as f64
+            && self.windows[reach - 1][y as usize * self.w + x as usize]
     }
 
-    /// [`Self::window_valid`] of the pixels `(x, y)` moved by `shift`, for the `x` in `xs` whose
-    /// window is in the image: those `x`, and a flag for each.
+    /// Whether everything within `reach` of the pixels `(x, y)` moved by `shift` is valid, for
+    /// the `x` in `xs` where it is in the image: those `x`, and a flag for each. Positions are
+    /// rounded to the nearest pixel.
     pub fn window_row(
         &self,
+        reach: usize,
         shift: [f64; 2],
         y: usize,
         xs: Range<usize>,
     ) -> (Range<usize>, &[bool]) {
         let [dx, dy] = shift.map(|v| (v + 0.5).floor() as i64);
-        let top = y as i64 + dy - 1;
-        let from = (xs.start as i64).max(1 - dx);
-        let to = (xs.end as i64).min(self.w as i64 - 1 - dx);
-        if top < 0 || top + 2 >= self.h as i64 || from >= to {
+        let n = reach as i64;
+        let top = y as i64 + dy - n;
+        let from = (xs.start as i64).max(n - dx);
+        let to = (xs.end as i64).min(self.w as i64 - n - dx);
+        if top < 0 || top + 2 * n >= self.h as i64 || from >= to {
             return (xs.start..xs.start, &[]);
         }
-        let left = top as usize * self.w + (from + dx - 1) as usize;
+        let left = top as usize * self.w + (from + dx - n) as usize;
         let xs = from as usize..to as usize;
-        (xs.clone(), &self.window[left..left + xs.len()])
+        (xs.clone(), &self.windows[reach - 1][left..left + xs.len()])
     }
 
-    /// Bilinear value and exact derivatives. All four taps must be valid, even
-    /// at integer coordinates: an excluded pixel never enters a gradient.
-    #[cfg(any(test, feature = "corr-experimental"))]
-    pub fn sample(&self, x: f64, y: f64) -> Option<(f64, f64, f64)> {
-        if self.w < 2 || self.h < 2 {
-            return None;
+    /// The slopes of all pixels along x and y, by the 3×3 Scharr kernel. They are those of the
+    /// image where everything within [`NEAR`] is valid.
+    pub fn slopes(&self, [along_x, along_y]: &mut [Vec<f32>; 2]) {
+        let w = self.w;
+        for out in [&mut *along_x, &mut *along_y] {
+            out.clear();
+            out.resize(w * self.h, 0.0);
         }
-        if x < 0.0 || y < 0.0 || x >= (self.w - 1) as f64 || y >= (self.h - 1) as f64 {
-            return None;
+        if w < 3 {
+            return;
         }
-        let (ix, iy) = (x.floor() as usize, y.floor() as usize);
-        let j = iy * self.w + ix;
-        if [j, j + 1, j + self.w, j + self.w + 1]
-            .iter()
-            .any(|&i| !self.valid[i])
-        {
-            return None;
+        for (y, rows) in (1..).zip(self.data.windows(3 * w).step_by(w)) {
+            let (above, rest) = rows.split_at(w);
+            let (row, below) = rest.split_at(w);
+            let inner = y * w + 1..(y + 1) * w - 1;
+            let out = along_x[inner.clone()].iter_mut().zip(&mut along_y[inner]);
+            let taps = above.windows(3).zip(row.windows(3)).zip(below.windows(3));
+            for ((gx, gy), ((a, b), c)) in out.zip(taps) {
+                let smooth = |a: f32, b: f32, c: f32| (3.0 * (a + c) + 10.0 * b) / 32.0;
+                *gx = smooth(a[2] - a[0], b[2] - b[0], c[2] - c[0]);
+                *gy = smooth(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
+            }
         }
-        let (u, v) = (x - ix as f64, y - iy as f64);
-        let [a, b, c, d] = [j, j + 1, j + self.w, j + self.w + 1].map(|i| self.data[i] as f64);
-        Some((
-            (1.0 - v) * ((1.0 - u) * a + u * b) + v * ((1.0 - u) * c + u * d),
-            (1.0 - v) * (b - a) + v * (d - c),
-            (1.0 - u) * (c - a) + u * (d - b),
-        ))
+    }
+
+    /// How to read every position within ½ px of the pixel nearest to `(x, y)`: whether with two
+    /// points along each axis, because four are not all valid. `None` if two are not either, or
+    /// four are not in the image.
+    #[cfg(test)]
+    pub fn with_two(&self, x: f64, y: f64) -> Option<bool> {
+        let reach = WIDE as f64;
+        let inside = |v: f64, size: usize| v.round() >= reach && v.round() + reach < size as f64;
+        (self.window_valid(NEAR, x, y) && inside(x, self.w) && inside(y, self.h))
+            .then(|| !self.window_valid(WIDE, x, y))
+    }
+
+    /// Value and slopes at `(x, y)`, where [`with_two`](Self::with_two) allows it.
+    #[cfg(test)]
+    pub fn sample(&self, x: f64, y: f64, two: bool) -> (f64, f64, f64) {
+        let first = [x, y].map(f64::floor);
+        let taps = if two { Taps::two } else { Taps::four };
+        let [wx, wy] = [x - first[0], y - first[1]].map(|f| taps(f as f32));
+        let top = (first[1] as usize - 1) * self.w + first[0] as usize - 1;
+        let sum = |wx: [f32; 4], wy: [f32; 4]| {
+            let row = |k: usize| {
+                let t = &self.data[top + k * self.w..][..4];
+                (0..4).map(|j| f64::from(wx[j] * t[j])).sum::<f64>()
+            };
+            (0..4).map(|k| f64::from(wy[k]) * row(k)).sum()
+        };
+        (
+            sum(wx.value, wy.value),
+            sum(wx.slope, wy.value),
+            sum(wx.value, wy.slope),
+        )
+    }
+}
+
+/// The weights of the pixels at -1, 0, 1 and 2 for the value between the middle two, and for its
+/// slope.
+#[derive(Clone, Copy)]
+pub(super) struct Taps {
+    pub value: [f32; 4],
+    pub slope: [f32; 4],
+}
+
+impl Taps {
+    /// Lagrange's weights.
+    pub fn four(f: f32) -> Self {
+        Self {
+            value: lagrange(f),
+            slope: lagrange_slope(f),
+        }
+    }
+
+    /// Linear interpolation.
+    pub fn two(f: f32) -> Self {
+        Self {
+            value: [0.0, 1.0 - f, f, 0.0],
+            slope: [0.0, -1.0, 1.0, 0.0],
+        }
+    }
+}
+
+/// Whether a pixel, the two to its right and the two rows below are all set, in rows of `w`.
+fn erode(from: &[bool], to: &mut Vec<bool>, w: usize) {
+    to.resize(from.len(), false);
+    for (to, from) in to.chunks_exact_mut(w).zip(from.chunks_exact(w)) {
+        let inner = w.saturating_sub(2);
+        for (to, run) in to.iter_mut().zip(from.windows(3)) {
+            *to = run[0] & run[1] & run[2];
+        }
+        to[inner..].fill(false);
+    }
+    // Each row reads only itself and the two rows below, all still horizontal.
+    for y in 0..to.len() / w {
+        let (row, below) = to[y * w..].split_at_mut(w);
+        if below.len() < 2 * w {
+            row.fill(false);
+            continue;
+        }
+        for ((v, a), b) in row.iter_mut().zip(&below[..w]).zip(&below[w..]) {
+            *v = *v & a & b;
+        }
     }
 }
 

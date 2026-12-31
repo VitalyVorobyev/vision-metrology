@@ -77,9 +77,12 @@ fn masks_exclude_static_distractors_and_nonfinite_pixels() {
     assert_eq!(f.status, TranslationStatus::Accepted, "{f:?}");
     assert!(off(&f, [1.3, -0.7]) < 0.1, "{f:?}");
     let mut p = Plane::default();
-    p.load(&b.as_view(), Some(mask.as_view())).unwrap();
+    p.load(&b.as_view(), Some(mask.as_view()), WIDE).unwrap();
+    // Four taps up to 2 px from the mask, two beside it, and none that holds an excluded pixel.
+    let read = [36.0, 37.0, 38.0, 39.0].map(|x| p.with_two(x, 25.0));
+    assert_eq!(read, [Some(false), Some(false), Some(true), None]);
     assert!(
-        p.sample(39.0, 25.0).is_none(),
+        p.with_two(39.0, 25.0).is_none(),
         "even zero-weight masked gradient taps are excluded"
     );
 }
@@ -175,57 +178,47 @@ fn speckled_masks_near_integer_shifts_converge() {
 }
 
 #[test]
-fn tap_window_matches_a_brute_force_block_check() {
-    let (w, h) = (23, 17);
-    let mask = crate::corr::fixtures::speckle(w, h, 0.08, 5);
-    let mut p = Plane::default();
-    p.load(
-        &Image::new_fill(w, h, 1.0f32).as_view(),
-        Some(mask.as_view()),
-    )
-    .unwrap();
-    // Whole rows, moved out of the image on each side.
-    for shift in [
-        [0.3, -0.3],
-        [-4.6, 3.5],
-        [30.0, 0.0],
-        [0.0, -30.0],
-        [7.5, 20.2],
+fn windows_match_a_brute_force_block_check() {
+    let whole = |w, h| Image::new_fill(w, h, 1u8);
+    // And images around the size of a block.
+    for mask in [
+        speckle(23, 17, 0.08, 5),
+        whole(5, 5),
+        whole(4, 9),
+        whole(9, 2),
     ] {
-        for y in 0..h {
-            let (xs, flags) = p.window_row(shift, y, 2..w - 1);
-            let row: Vec<bool> = (2..w - 1)
-                .map(|x| xs.contains(&x) && flags[x - xs.start])
-                .collect();
-            let single = |x| p.window_valid(x as f64 + shift[0], y as f64 + shift[1]);
-            assert_eq!(
-                row,
-                (2..w - 1).map(single).collect::<Vec<_>>(),
-                "{shift:?} {y}"
-            );
-        }
-    }
-    for y in -2..h as i64 + 2 {
-        for x in -2..w as i64 + 2 {
-            // (x + 0.3, y - 0.3) rounds to (x, y): its block is [x-1, x+1] × [y-1, y+1].
-            let brute = (y - 1..=y + 1).all(|yy| {
-                (x - 1..=x + 1).all(|xx| {
-                    xx >= 0
-                        && yy >= 0
-                        && xx < w as i64
-                        && yy < h as i64
-                        && p.valid[yy as usize * w + xx as usize]
-                })
-            });
-            assert_eq!(
-                p.window_valid(x as f64 + 0.3, y as f64 - 0.3),
-                brute,
-                "{x} {y}"
-            );
-            if brute {
-                for (dx, dy) in [(-0.49, -0.49), (0.49, 0.49), (-0.49, 0.49)] {
-                    let (sx, sy) = (x as f64 + 0.3 + dx, y as f64 - 0.3 + dy);
-                    assert!(p.sample(sx, sy).is_some(), "{sx} {sy}");
+        let (w, h) = (mask.width(), mask.height());
+        for reach in [NEAR, WIDE] {
+            let mut p = Plane::default();
+            let flat = Image::new_fill(w, h, 1.0f32);
+            p.load(&flat.as_view(), Some(mask.as_view()), reach)
+                .unwrap();
+            let valid = |x: i64, y: i64| {
+                (0..w as i64).contains(&x)
+                    && (0..h as i64).contains(&y)
+                    && mask.data()[y as usize * w + x as usize] != 0
+            };
+            let n = reach as i64;
+            let block =
+                |x: i64, y: i64| (-n..=n).all(|dy| (-n..=n).all(|dx| valid(x + dx, y + dy)));
+            // The position (x + 0.3, y - 0.3) rounds to (x, y).
+            for (y, x) in (-3..h as i64 + 3).flat_map(|y| (-3..w as i64 + 3).map(move |x| (y, x))) {
+                let found = p.window_valid(reach, x as f64 + 0.3, y as f64 - 0.3);
+                assert_eq!(found, block(x, y), "{x} {y} in {w}x{h}, {reach}");
+            }
+            // Whole rows, moved out of the image on each side.
+            for shift in [[0.3, -0.3], [-4.6, 3.5], [30.0, 0.0], [0.0, -30.0]] {
+                for y in 0..h {
+                    let (xs, flags) = p.window_row(reach, shift, y, 1..w);
+                    let row = |x| xs.contains(&x) && flags[x - xs.start];
+                    for x in 1..w {
+                        let at = [x as f64 + shift[0], y as f64 + shift[1]];
+                        assert_eq!(
+                            row(x),
+                            p.window_valid(reach, at[0], at[1]),
+                            "{shift:?} {x} {y}"
+                        );
+                    }
                 }
             }
         }
@@ -317,7 +310,7 @@ fn a_single_region_has_no_error() {
 #[test]
 fn row_kernels_match_a_loop_over_the_pixels() {
     // Wider than a block, of different sizes, with whole rows and masked ones.
-    let load = |w: usize, h: usize, moved: f64, seed: u64| {
+    let load = |w: usize, h: usize, moved: f64, seed: u64, reach: usize| {
         let speckle = speckle(w, h, 0.04, seed);
         let mask = Image::from_fn(w, h, |x, y| {
             if y % 3 == 0 {
@@ -328,10 +321,10 @@ fn row_kernels_match_a_loop_over_the_pixels() {
         });
         let img = image(w, h, [moved, -moved], 1.0, 0.0, 0.0);
         let mut p = Plane::default();
-        p.load(&img.as_view(), Some(mask.as_view())).unwrap();
+        p.load(&img.as_view(), Some(mask.as_view()), reach).unwrap();
         p
     };
-    let (a, b) = (load(150, 31, 0.0, 3), load(141, 38, 2.4, 9));
+    let (a, b) = (load(150, 31, 0.0, 3, NEAR), load(141, 38, 2.4, 9, WIDE));
     for shift in [[0, 0], [2, -2], [-7, 5], [9, 11], [-70, -20]] {
         let mut pairs = Vec::new();
         for (y, x) in (0..a.h).flat_map(|y| (0..a.w).map(move |x| (y, x))) {
@@ -365,12 +358,13 @@ fn row_kernels_match_a_loop_over_the_pixels() {
 
     let (p, region) = ([2.4, -2.4], [3, 147, 2, 29]);
     let mut scratch = refine::Workspace::default();
-    let n = refine::freeze(&a, &b, p, region, &mut scratch.observations);
+    let n = refine::freeze(&a, &b, p, region, &mut scratch);
     let mut residuals = Vec::new();
     for (y, x) in (2..29).flat_map(|y| (3..147).map(move |x| (y, x))) {
         let at = [x as f64 + p[0], y as f64 + p[1]];
-        if a.valid[y * a.w + x] && b.window_valid(at[0], at[1]) {
-            let (v, ..) = b.sample(at[0], at[1]).unwrap();
+        let two = b.with_two(at[0], at[1]);
+        if let (true, Some(two)) = (a.window_valid(NEAR, x as f64, y as f64), two) {
+            let (v, ..) = b.sample(at[0], at[1], two);
             residuals.push((0.9 * v + 0.1 - f64::from(a.data[y * a.w + x])).abs());
         }
     }
@@ -379,4 +373,36 @@ fn row_kernels_match_a_loop_over_the_pixels() {
     let scale = refine::robust_scale(&a, &b, p, [0.9, 0.1], region, &mut scratch);
     let plain = 1.4826 * residuals[n / 2];
     assert!((scale - plain).abs() < 1e-5 * plain, "{scale} {plain}");
+}
+
+/// Half a pixel off, the hard edges of the two images do not overlap, and only the slopes of the
+/// previous image tell that there is texture.
+#[test]
+fn hard_edges_on_a_clipped_background_register() {
+    let discs = [[30.0, 25.0, 9.0], [90.0, 40.0, 6.0], [55.0, 70.0, 12.0f32]];
+    let draw = |dx: f32, dy: f32| {
+        let pixel = |i: usize| {
+            let (x, y) = ((i % 120) as f32 - dx, (i / 120) as f32 - dy);
+            let edge = |d: &[f32; 3]| (x - d[0]).hypot(y - d[1]) - d[2];
+            let light = |d| 150.0 / (1.0 + (edge(d) / 0.45).clamp(-50.0, 50.0).exp());
+            (discs.iter().map(light).sum::<f32>() - 20.0).round() as u8
+        };
+        Image::from_vec(120, 96, (0..120 * 96).map(pixel).collect()).unwrap()
+    };
+    let still = draw(0.0, 0.0);
+    for (dx, dy) in [(0.45, 0.45), (-0.45, 1.4), (1.5, -0.5)] {
+        let result = TranslationEstimator::new()
+            .estimate(
+                &still,
+                draw(dx, dy),
+                None,
+                None,
+                None,
+                &TranslationConfig::default(),
+            )
+            .unwrap();
+        assert_eq!(result.status, TranslationStatus::Accepted, "{result:?}");
+        let error = result.shift.unwrap() - Vec2f::new(dx, dy);
+        assert!(error.norm() < 0.3, "({dx}, {dy}): off by {error:?}");
+    }
 }

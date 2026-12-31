@@ -1,7 +1,7 @@
 # ADR-0011: Cross-correlation delegates to corrmatch
 
 - Status: Accepted
-- Date: 2026-12-23
+- Date: 2026-12-31
 
 ## Context
 
@@ -76,15 +76,30 @@ That contract is not represented by corrmatch's current high-level matching inte
   robust Gauss–Newton refinement of translation, gain and offset. It is generic over
   `Pixel`, without quantization. It does not duplicate corrmatch's general matcher,
   rotated bank, beam search or SIMD engine, and uses no FFT.
-- **Local similarity shares that exception.** `SimilarityEstimator` prediction-warps
-  valid native samples to initialize the bounded translation search, then jointly
-  refines uniform scale, rotation, translation and photometry. It uses the existing
-  `Similarity2f` map and translation tuning/status types. It has no global angle or
-  scale bank, no general matching engine and no FFT. Its independent regional fits
-  compare maps over full-image corners; unobservable regions remain unavailable.
+- **Its equations hold the slopes of the previous image, and its samples have four points.** The fit
+  solves `Σ w · (sx, sy, v, 1) · (gain · v + offset − u) = 0`, with Scharr slopes `(sx, sy)` of the
+  previous image `u` and `v` the current one, resampled with four-point Lagrange weights. A least-squares fit
+  has the slopes of `v` instead. They share the noise of `v`, which interpolation smooths by an amount that
+  depends on the subpixel phase, so the fit moves towards half pixels: by 0.15 px on smooth texture with 3
+  grey levels of noise. Slopes of `u` remove that, and four points remove most of the error of
+  interpolation. Only both together stay below 0.02 px on every texture tried
+  ([evidence](../../evidence/registration.md#bias-over-the-subpixel-phase)). The fit is no minimum of a sum of
+  squares, so its covariance is `N⁻¹ M N⁻ᵀ s²`: `N` is the slopes of `u` times those of `v`, `M` the
+  slopes of `u` squared, and `s²` the variance of the residuals.
+  - `N` also gives the steps, but half a pixel off a hard edge of `u` can fall on flat ground in `v`, and `N` is then
+    nearly singular. Such a step uses `M`. The solution is the same, and only the last test, on `N`, decides on it.
+  - The weights and the slopes are those of `displacement`. The two fits stay apart, because only this one has
+    masks, robust weights and slopes of `v` in its response.
+- **Translation is the only masked motion model.** A local similarity on the same fit closed forwards and backwards within
+  0.27 px in 95% of the accepted pairs of the development sequences, against 0.10 px for translation, so it was
+  removed. That ran on an earlier state of the fit, before the steps with `M`: translation accepted 483 pairs, and accepts 470 now. A second check on
+  the 289 pairs that both accept gave 0.276 against 0.095 px. A motion model with more parameters has to close as well as translation does.
 - **Excluded pixels contribute no evidence.** Every pyramid cell and interpolation
-  footprint requires all source mask pixels to be valid. Exact bilinear derivatives
-  use those same valid footprints. No border fill is registration evidence.
+  footprint requires all source mask pixels to be valid. A pixel whose four points along an axis are not all valid is
+  read with two, and dropped if those are not valid either. Dropping it at once was tried: with 10% of dead pixels
+  nothing was left to register. The slope of `u` needs a valid 3×3 block, so with 20% of dead pixels small images are
+  refused as `InsufficientSupport`. That loss is accepted, because the status is honest and the caller can fill single pixels
+  ([evidence](../../evidence/registration.md#many-dead-pixels)). No border fill is registration evidence.
 - **Acceptance is explicit.** Search ambiguity, support, conditioning, search limits,
   refinement convergence and spatially separated regional shifts qualify a result.
   Regions that lack texture cannot certify the motion model. Photometric residuals
@@ -113,6 +128,6 @@ That contract is not represented by corrmatch's current high-level matching inte
 - A corrmatch release can raise this crate's MSRV (ADR-0002).
 - corrmatch's scale search is not exposed. What that needs is in the
   [backlog](../backlog.md#cross-correlation).
-- Masked translation and local similarity have their own accuracy rows, allocation gate, benchmarks and Python
+- Masked translation has its own accuracy rows, allocation gate, benchmarks and Python
   parity. Private sequence evaluation is development tooling and never writes source
   annotations.

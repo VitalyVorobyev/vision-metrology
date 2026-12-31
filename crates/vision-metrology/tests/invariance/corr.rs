@@ -270,34 +270,3 @@ const LOWEST: Claim = No("the lowest correlation there is");
 fn bad_settings() {
     settings(SETTINGS);
 }
-
-#[cfg(feature = "corr-experimental")]
-#[rustfmt::skip]
-const EXPERIMENTAL: &[OnImage] = &[
-    //       operator                              scene     reach run                shift  scale  turn       gain     offset   depth    stride tiny   poison
-    OnImage("corr::SimilarityEstimator",           &TEXTURE, 18, similarity,          [WHOLE, FIXED, Px(0.005), U8_ONLY, U8_ONLY, U8_ONLY, Exact, Exact, U8_ONLY]),
-];
-
-#[cfg(feature = "corr-experimental")]
-fn similarity(i: &Raster, f: &Frame) -> Reading {
-    match SimilarityEstimator::new().estimate(
-        before(i, f).u8(),
-        i.u8(),
-        None,
-        None,
-        None,
-        &SimilarityConfig::default(),
-    ) {
-        Ok(s) if s.status == TranslationStatus::Accepted => Reading::of(s.transform.map(|t| {
-            let c = f.at(CENTRE.0, CENTRE.1);
-            Feature::at(t * c)
-        })),
-        other => Reading::refused(other),
-    }
-}
-
-#[cfg(feature = "corr-experimental")]
-#[test]
-fn the_experimental_table_holds() {
-    image_table(EXPERIMENTAL);
-}

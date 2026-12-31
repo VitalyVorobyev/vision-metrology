@@ -309,7 +309,7 @@ def accepted(calls, values, word):
 ])
 def test_every_function_that_takes_one_is_listed(annotation, calls):
     assert set(calls) == {
-        name for _, name, fn, _ in stubbed()
+        name for name, fn, _ in stubbed()
         if not name.endswith(".__init__") and any(
             p.annotation is not None and mentions(p.annotation, {annotation})
             for p in parameters(fn))}

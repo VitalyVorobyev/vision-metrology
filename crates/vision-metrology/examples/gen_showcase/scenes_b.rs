@@ -403,7 +403,7 @@ pub fn run_registration(clock: &Clock) -> Result<TaskBenchmark> {
     // The error of the shift, px, and what is left of the difference.
     claim(
         "simulated shift",
-        |&(err, left): &(f32, f64)| err < 0.15 && left < 0.4,
+        |&(err, left): &(f32, f64)| err < 0.05 && left < 0.4,
         &(err, rms_after / rms_before),
         &[("no shift", (true_dx.hypot(true_dy), 1.0))],
     )?;

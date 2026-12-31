@@ -636,12 +636,22 @@ impl Patch {
 }
 
 /// Weights of the pixels at -1, 0, 1 and 2 for the value at `f`, from 0 to 1.
-fn lagrange(f: f32) -> [f32; 4] {
+pub(super) fn lagrange(f: f32) -> [f32; 4] {
     [
         -f * (1.0 - f) * (2.0 - f) / 6.0,
         (1.0 + f) * (1.0 - f) * (2.0 - f) / 2.0,
         (1.0 + f) * f * (2.0 - f) / 2.0,
         -(1.0 + f) * f * (1.0 - f) / 6.0,
+    ]
+}
+
+/// The derivative of [`lagrange`] by `f`.
+pub(super) fn lagrange_slope(f: f32) -> [f32; 4] {
+    [
+        (-3.0 * f * f + 6.0 * f - 2.0) / 6.0,
+        (3.0 * f * f - 4.0 * f - 1.0) / 2.0,
+        (-3.0 * f * f + 2.0 * f + 2.0) / 2.0,
+        (3.0 * f * f - 1.0) / 6.0,
     ]
 }
 

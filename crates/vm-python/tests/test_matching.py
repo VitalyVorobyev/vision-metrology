@@ -4,7 +4,6 @@ import numpy as np
 import pytest
 import vision_metrology as vm
 from test_array_inputs import ROI, bracket, canon, disc
-from vision_metrology import experimental
 
 NAN, INF = float("nan"), float("inf")
 
@@ -308,7 +307,7 @@ def test_an_edge_does_not_fix_the_position():
 
 @DTYPES
 def test_registration(dtype):
-    """Both estimators under a mask; the current image is brighter by a gain and an offset."""
+    """Under a mask; the current image is brighter by a gain and an offset."""
     mask = np.ones((97, 161), np.uint8)
     mask[20:45, 30:100] = 0
     prev, curr = waves().astype(dtype), (1.3 * waves(1.2, -0.4) + 17).astype(dtype)
@@ -320,36 +319,16 @@ def test_registration(dtype):
     assert 0 < f.residual_rms < f.residual_max and len(f.covariance) == 3
     assert f.region_error < 0.5 and 0 <= f.region_chi2 <= vm.RegionCheck().max_chi2
 
-    curr = (1.3 * waves(18.7, -0.3, 0.03, 1.02) + 17).astype(dtype)
-    guess = experimental.SimilarityEstimator().estimate(
-        prev, curr, prediction=(18.2, -2.1, 0.02, 1.01),
-        previous_mask=mask, current_mask=mask)
-    tx, ty, angle, scale = guess.transform
-    assert guess.status == "accepted"
-    assert (angle, scale) == (pytest.approx(0.03, abs=1e-3), pytest.approx(1.02, abs=1e-3))
-    c, s = scale * np.cos(angle), scale * np.sin(angle)
-    assert (c * 80 - s * 48 + tx, s * 80 + c * 48 + ty) == pytest.approx((98.7, 47.7), abs=0.1)
-    assert (guess.gain, guess.offset) == (pytest.approx(1 / 1.3, abs=0.02), pytest.approx(-17 / 1.3, abs=2))
-    covariance = np.asarray(guess.covariance)
-    assert covariance.shape == (4, 4) and np.linalg.eigvalsh(covariance).min() > -1e-9
-    assert guess.support > 400 and guess.regions >= 2 and guess.region_error < 0.5
-    assert 0 <= guess.region_chi2 <= vm.RegionCheck().max_chi2
-    assert guess.score > 0.9 > guess.margin > 0.02 and 0 < guess.residual_rms < guess.residual_max
 
-
-@pytest.mark.parametrize("estimator, config, bad_guesses", [
-    (vm.TranslationEstimator, vm.TranslationConfig(search_radius=1), [(NAN, 0)]),
-    (experimental.SimilarityEstimator, experimental.SimilarityConfig(max_angle=0.005),
-     [(0, 0, 0, 0), (0, 0, 0, -1), (NAN, 0, 0, 1)]),
-], ids=["translation", "similarity"])
-def test_registration_that_fails(estimator, config, bad_guesses):
+def test_registration_that_fails():
     a, b = waves(), waves(4.0, 0.0, 0.02)
-    e, none = estimator(), np.zeros(a.shape, np.uint8)
+    e, none = vm.TranslationEstimator(), np.zeros(a.shape, np.uint8)
     assert e.estimate(0 * a, 0 * a).status == "low_texture"
     for masks in (dict(previous_mask=none), dict(current_mask=none)):
         assert e.estimate(a, b, **masks).status == "insufficient_support"
-    assert estimator(config).estimate(a, b).status == "search_boundary"
-    for args in [dict(prediction=p) for p in bad_guesses] + [dict(current_mask=none[1:])]:
+    config = vm.TranslationConfig(search_radius=1)
+    assert vm.TranslationEstimator(config).estimate(a, b).status == "search_boundary"
+    for args in [dict(prediction=(NAN, 0)), dict(current_mask=none[1:])]:
         with pytest.raises(ValueError):
             e.estimate(a, b, **args)
     with pytest.raises(ValueError):

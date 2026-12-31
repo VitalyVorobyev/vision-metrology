@@ -15,7 +15,6 @@ import sys
 import numpy as np
 import pytest
 import vision_metrology as vm
-from vision_metrology import experimental
 
 # Callables with an array parameter that need no case: name -> reason.
 EXEMPT: dict = {}
@@ -573,13 +572,11 @@ case("masked_zncc", lambda a, b, mask_a, mask_b: vm.masked_zncc(a, b, mask_a, ma
 
 _previous_mask = keep_mask((97, 161), (slice(10, 40), slice(20, 90)))
 _current_mask = keep_mask((97, 161), (slice(50, 80), slice(100, 150)))
-for _name, _estimator in [("TranslationEstimator", vm.TranslationEstimator),
-                          ("SimilarityEstimator", experimental.SimilarityEstimator)]:
-    case(f"{_name}.estimate",
-         lambda previous, current, previous_mask, current_mask, e=_estimator: e().estimate(
-             previous, current, previous_mask=previous_mask, current_mask=current_mask),
-         previous=texture(), current=texture((0.7, -0.3)),
-         previous_mask=_previous_mask, current_mask=_current_mask)
+case("TranslationEstimator.estimate",
+     lambda previous, current, previous_mask, current_mask: vm.TranslationEstimator().estimate(
+         previous, current, previous_mask=previous_mask, current_mask=current_mask),
+     previous=texture(), current=texture((0.7, -0.3)),
+     previous_mask=_previous_mask, current_mask=_current_mask)
 
 # Points -----------------------------------------------------------------------
 
@@ -779,23 +776,22 @@ case("RigSmoothed.path_length_ratio",
 
 
 def stubbed():
-    """`(module, qualified name, FunctionDef, names of array type aliases)` for every
-    function and method the two stubs declare."""
+    """`(qualified name, FunctionDef, names of array type aliases)` for every
+    function and method the stub declares."""
     out = []
-    for module, stem in [(vm, "__init__"), (experimental, "experimental")]:
-        tree = ast.parse((res.files("vision_metrology") / f"{stem}.pyi").read_text())
-        aliases = {"NDArray", "ndarray", "MaskIn"}
-        for node in tree.body:
-            if isinstance(node, ast.Assign) and mentions(node.value, aliases):
-                aliases |= {t.id for t in node.targets}
-        for node in tree.body:
-            if isinstance(node, ast.FunctionDef):
-                out.append((module, node.name, node, aliases))
-            elif isinstance(node, ast.ClassDef):
-                # A constructor is `__new__` in the stubs; the cases call it `__init__`.
-                out += [(module, f"{node.name}.{f.name.replace('__new__', '__init__')}", f,
-                         aliases)
-                        for f in node.body if isinstance(f, ast.FunctionDef)]
+    tree = ast.parse((res.files("vision_metrology") / "__init__.pyi").read_text())
+    aliases = {"NDArray", "ndarray", "MaskIn"}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and mentions(node.value, aliases):
+            aliases |= {t.id for t in node.targets}
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef):
+            out.append((node.name, node, aliases))
+        elif isinstance(node, ast.ClassDef):
+            # A constructor is `__new__` in the stubs; the cases call it `__init__`.
+            out += [(f"{node.name}.{f.name.replace('__new__', '__init__')}", f,
+                     aliases)
+                    for f in node.body if isinstance(f, ast.FunctionDef)]
     return out
 
 
@@ -815,7 +811,7 @@ def parameters(fn):
 def array_parameters():
     """Name -> the parameters the stubs type as an array."""
     found = {}
-    for _, name, fn, aliases in stubbed():
+    for name, fn, aliases in stubbed():
         arrays = {p.arg for p in parameters(fn)
                   if p.annotation is not None and mentions(p.annotation, aliases)}
         if arrays:
@@ -853,7 +849,7 @@ def test_every_array_parameter_has_a_case():
 def test_no_parameter_escapes_the_enumeration():
     """A parameter without a specific type could take an array and go unnoticed."""
     vague = []
-    for _, name, fn, _ in stubbed():
+    for name, fn, _ in stubbed():
         catch_all = [p for p in (fn.args.vararg, fn.args.kwarg) if p is not None]
         vague += [f"{name}({p.arg})" for p in parameters(fn) + catch_all
                   if p.annotation is None or mentions(p.annotation, {"Any", "object"})]
@@ -863,31 +859,28 @@ def test_no_parameter_escapes_the_enumeration():
 def test_every_runtime_callable_is_stubbed():
     """The enumeration above reads the stubs, so they must list every callable and
     parameter of the extension."""
-    declared = {(m.__name__, name): {p.arg for p in parameters(fn)}
-                for m, name, fn, _ in stubbed()}
+    declared = {name: {p.arg for p in parameters(fn)} for name, fn, _ in stubbed()}
 
-    def check(module, name, obj):
+    def check(name, obj):
         runtime = [p for p in inspect.signature(obj).parameters if p != "self"]
         if name.endswith(".__init__") and not runtime:
             return
-        key = (module.__name__, name)
-        assert key in declared, f"{name} is missing from the stub"
-        assert set(runtime) == declared[key], f"{name}: the stub's parameters differ"
+        assert name in declared, f"{name} is missing from the stub"
+        assert set(runtime) == declared[name], f"{name}: the stub's parameters differ"
 
-    for module in (vm, experimental):
-        for name in dir(module):
-            obj = getattr(module, name)
-            if name.startswith("_") or inspect.ismodule(obj):
-                continue
-            if inspect.isbuiltin(obj):
-                check(module, name, obj)
-            elif inspect.isclass(obj) and not issubclass(obj, BaseException):
-                if "__new__" in vars(obj):
-                    check(module, f"{name}.__init__", obj)
-                for member in vars(obj):
-                    bound = getattr(obj, member)
-                    if not member.startswith("_") and inspect.isroutine(bound):
-                        check(module, f"{name}.{member}", bound)
+    for name in dir(vm):
+        obj = getattr(vm, name)
+        if name.startswith("_") or inspect.ismodule(obj):
+            continue
+        if inspect.isbuiltin(obj):
+            check(name, obj)
+        elif inspect.isclass(obj) and not issubclass(obj, BaseException):
+            if "__new__" in vars(obj):
+                check(f"{name}.__init__", obj)
+            for member in vars(obj):
+                bound = getattr(obj, member)
+                if not member.startswith("_") and inspect.isroutine(bound):
+                    check(f"{name}.{member}", bound)
 
 
 @pytest.mark.parametrize("name", sorted(CASES))
@@ -1086,7 +1079,7 @@ COORDINATE_ARGUMENTS = [(name, p) for name, (_, arrays, _) in sorted(CASES.items
 
 
 def test_no_coordinate_parameter_is_stubbed_as_float32_only():
-    assert [f"{name}({p.arg})" for _, name, fn, _ in stubbed() for p in parameters(fn)
+    assert [f"{name}({p.arg})" for name, fn, _ in stubbed() for p in parameters(fn)
             if p.annotation is not None and mentions(p.annotation, {"PointsF32"})] == []
 
 
