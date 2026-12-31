@@ -171,8 +171,9 @@ const LEVEL: f64 = 1.0 / 3.0;
 /// `from` on the face outwards by `step`. `None` when it leaves the face down a slope, or when no
 /// lit sample is there. `at` gives the station, the height and the brightness of a sample.
 ///
-/// A sample less than half as bright as the level it is on or next to lies on the edge. Its light
-/// comes from both levels, and which height it has is chance, so it does not count.
+/// A sample less than half as bright as the last one on the face, or as the floor behind it, lies on
+/// the edge. Its light comes from both levels, and which height it has is chance, so it does not
+/// count. A face that fades has no such step.
 fn halfway(
     at: impl Fn(usize) -> Option<(f64, f64, f64)>,
     from: usize,
@@ -184,17 +185,23 @@ fn halfway(
         .map_while(&at)
         .take(FALL + 3)
         .collect();
-    let bright = |&k: &usize| {
-        let (_, height, light) = run[k];
-        let further = run[k + 1..]
-            .iter()
-            .take(2)
-            .fold(0.0, |m: f64, r| m.max(r.2));
-        let level = if height.abs() > drop { further } else { 1.0 };
-        light >= DARK && light >= 0.5 * level
-    };
     let mut kept = vec![0];
-    kept.extend((1..run.len()).filter(bright));
+    let mut face = run.first()?.2;
+    for (k, &(_, height, light)) in run.iter().enumerate().skip(1) {
+        let is_off = height.abs() > drop;
+        let behind = run[k + 1..].iter().take(2).map(|r| r.2);
+        let level = if is_off {
+            behind.fold(0.0, f64::max)
+        } else {
+            face.min(1.0)
+        };
+        if light >= DARK && light >= 0.5 * level {
+            kept.push(k);
+            if !is_off {
+                face = light;
+            }
+        }
+    }
     let left = kept.iter().position(|&k| run[k].1.abs() > drop)?;
     if kept[left] > FALL {
         return None;
@@ -352,5 +359,25 @@ impl Profile {
             _ => 0.5 * pitch,
         };
         Some((at.1 + past, along))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// A dim sample beside a brighter one lies on the edge and has no say in where the face ends. A
+    /// face that fades to a quarter of its brightness keeps its last samples.
+    #[test]
+    fn a_dim_sample_counts_only_where_the_face_fades() {
+        for (light, heights, want) in [
+            ([1.0, 1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0, -1.0, -1.0], 2.5),
+            ([1.0, 1.0, 1.0, 0.4, 1.0], [0.0, 0.0, 0.0, -0.9, -1.0], 3.0),
+            ([1.0, 1.0, 0.4, 1.0, 1.0], [0.0, 0.0, 0.0, -1.0, -1.0], 2.0),
+            ([0.9, 0.6, 0.35, 1.0, 1.0], [0.0, 0.0, 0.0, -1.0, -1.0], 2.5),
+            ([0.9, 0.6, 0.35, 0.3, 0.3], [0.0, 0.0, 0.0, -1.0, -1.0], 2.5),
+        ] {
+            let at = |i: usize| Some((i as f64, *heights.get(i)?, light[i]));
+            let end = super::halfway(at, 0, 1, 0.1).expect("a floor beside the face");
+            assert!((end - want).abs() < 1e-9, "{light:?}: {end} for {want}");
+        }
     }
 }

@@ -133,6 +133,10 @@ fn extract_as_every_type(img: &Image<f32>) -> [Vec<LaserSample>; 3] {
     ]
 }
 
+fn extract_default(img: &Image<f32>) -> Vec<LaserSample> {
+    extract(img, &LaserExtractConfig::default())
+}
+
 /// A faint stripe is found on every pixel type with the same settings, and noise alone gives none.
 #[test]
 fn the_settings_suit_every_pixel_type() {
@@ -231,7 +235,7 @@ fn a_steep_stripe_and_a_step_are_followed() {
     let samples = extract(&img, &LaserExtractConfig::default());
     assert_eq!(right_and_wrong(&samples, truth), (20, 0));
 
-    for step in [5.0, 20.0, 120.0] {
+    for step in [1.5, 5.0, 20.0, 120.0] {
         let truth = |y: usize| if y < 60 { 60.0 } else { 60.0 + step };
         let img = scene(6, |x, y| stripe(x, truth(y), 60.0));
         let samples = extract(&img, &LaserExtractConfig::default());
@@ -312,6 +316,74 @@ fn a_brighter_reflection_far_away_is_ignored() {
             }
         }
     }
+}
+
+/// Nor does one of the whole length that is fainter than the stripe, when the stripe is dark on a few
+/// lines or has a step.
+#[test]
+fn a_fainter_reflection_of_the_whole_stripe_is_ignored() {
+    for share in [0.1, 0.3, 0.6] {
+        for (dark, step) in [(1, 0.0), (3, 0.0), (0, 20.0), (0, 1.5)] {
+            let truth = |y: usize| 60.0 + if y < 57 { 0.0 } else { step };
+            let is_dark = |y: usize| y % 30 == 15 && y < 30 * dark;
+            for seed in 1..4 {
+                let img = noisy_scene(seed, 1.0, |x, y| {
+                    let peak = if is_dark(y) { 0.0 } else { 100.0 };
+                    stripe(x, truth(y), peak) + stripe(x, 140.0, 100.0 * share)
+                });
+                let (right, wrong) = right_and_wrong(&extract_default(&img), truth);
+                let case = format!("{share}, {dark} dark, step {step}: {right}, {wrong}");
+                assert!(right >= H - dark && wrong <= dark, "{case}");
+            }
+        }
+    }
+}
+
+/// Grooves, ribs and a wide stripe on noise keep their lines.
+#[test]
+fn a_stripe_with_kinks_and_a_wide_one_are_followed() {
+    let groove = |flank: usize| move |y: usize| 60.0 + (y % (2 * flank)).abs_diff(flank) as f64;
+    let rib = |y: usize| if y / 10 % 2 == 0 { 60.0 } else { 65.0 };
+    let shapes: [&dyn Fn(usize) -> f64; 4] = [&groove(5), &groove(6), &groove(8), &rib];
+    for (i, truth) in shapes.into_iter().enumerate() {
+        for seed in 1..4 {
+            let img = scene(seed, |x, y| stripe(x, truth(y), 100.0));
+            let (right, wrong) = right_and_wrong(&extract_default(&img), truth);
+            assert!(right >= H - 1 && wrong <= 1, "{i}: {right}, {wrong}");
+        }
+    }
+    let cfg = LaserExtractConfig {
+        max_width: 60.0,
+        ..Default::default()
+    };
+    let wide = |x: usize| 100.0 * (-0.5 * ((x as f64 - 100.0) / 12.0).powi(2)).exp();
+    for seed in 1..4 {
+        let samples = extract(&noisy_scene(seed, 2.0, |x, _| wide(x)), &cfg);
+        let near = |s: &LaserSample| s.stripe.is_some_and(|s| (s.center - 100.0).abs() < 4.0);
+        let right = samples.iter().filter(|s| near(s)).count();
+        assert!(right >= H - 2, "{right}");
+    }
+}
+
+/// The edges are those that keep the width of the stripe, where a glow has others as strong about the
+/// same centre. A line on which the stripe is dim and wide is passed over, and keeps its sample.
+#[test]
+fn a_line_with_another_width_does_not_mislead() {
+    let bar = |x: usize, half: usize| f64::from(u8::from(x.abs_diff(60) <= half));
+    let img = scene(3, |x, y| {
+        let glow = if (50..58).contains(&y) { 62.0 } else { 0.0 };
+        60.0 * bar(x, 2) + glow * bar(x, 8)
+    });
+    for s in extract_default(&img) {
+        let width = s.stripe.expect("a stripe on every line").width;
+        assert!((width - 5.0).abs() < 1.0, "line {}: {width}", s.scan_i);
+    }
+
+    let img = scene(3, |x, y| {
+        let (peak, sigma) = if y == 60 { (70.0, 4.0) } else { (100.0, 1.5) };
+        peak * (-0.5 * ((x as f64 - 60.0) / sigma).powi(2)).exp()
+    });
+    assert_eq!(right_and_wrong(&extract_default(&img), |_| 60.0), (H, 0));
 }
 
 /// A stretch where the stripe is dim beside a bright reflection is followed as well.

@@ -1216,10 +1216,11 @@ mod tests {
             let mut whole = Edge1DDetector::new();
             let peaks = whole.detect(&signal, cfg).unwrap();
             let just_below = peaks.iter().take(8).map(|p| p.strength.next_down());
-            for threshold in just_below.chain([cfg.pos_thresh]) {
+            let thresholds = just_below.flat_map(|t| [(t, t), (t, cfg.neg_thresh)]);
+            for (pos_thresh, neg_thresh) in thresholds.chain([(cfg.pos_thresh, cfg.neg_thresh)]) {
                 let cfg = Edge1DConfig {
-                    pos_thresh: threshold,
-                    neg_thresh: threshold,
+                    pos_thresh,
+                    neg_thresh,
                     ..cfg.clone()
                 };
                 let want = whole.detect_ref(&signal, &cfg).unwrap();
@@ -1254,7 +1255,9 @@ mod tests {
                         }
                 })
                 .collect();
-            let threshold = [0.0, 0.0, 0.3, 4.0, 40.0][random(5)];
+            // Rising and falling edges have a threshold each.
+            let thresholds = [0.0, 0.0, 0.3, 4.0, 40.0];
+            let (pos_thresh, neg_thresh) = (thresholds[random(5)], thresholds[random(5)]);
             let cfg = Edge1DConfig {
                 sigma: [0.5, 1.2, 1.2, 3.0, 9.0][random(5)],
                 derivative: match random(3) {
@@ -1268,8 +1271,8 @@ mod tests {
                     BorderMode::Reflect101,
                     BorderMode::Constant(random(300) as f32),
                 ][random(3)],
-                pos_thresh: threshold,
-                neg_thresh: threshold,
+                pos_thresh,
+                neg_thresh,
                 refine: [
                     SubpixRefine::None,
                     SubpixRefine::Parabolic3,

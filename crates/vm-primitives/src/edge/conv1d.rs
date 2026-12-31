@@ -167,6 +167,29 @@ mod tests {
         assert_eq!(&out, &signal);
     }
 
+    /// Every sample is the plain sum over the kernel, bit for bit: from its last weight under
+    /// `Clamp`, from its first under the other modes, alone or in a block.
+    #[test]
+    fn a_sum_keeps_its_order() {
+        let signal: Vec<f32> = (0..45)
+            .map(|i| ((i * 37 % 64) as f32).exp2().sqrt())
+            .collect();
+        let kernel = [0.1f32, 0.3, 0.7, 0.9, 1.1];
+        for border in [BorderMode::Clamp, BorderMode::Reflect101] {
+            let mut out = vec![0.0f32; signal.len()];
+            convolve_f32(&signal, &kernel, 2, border, &mut out);
+            for i in 2..signal.len() - 2 {
+                let terms = (0..5).map(|k| signal[i + 2 - k] * kernel[k]);
+                let add = |acc: f32, v: f32| acc + v;
+                let want = match border {
+                    BorderMode::Clamp => terms.rev().fold(0.0, add),
+                    _ => terms.fold(0.0, add),
+                };
+                assert_eq!(out[i].to_bits(), want.to_bits(), "{border:?} {i}");
+            }
+        }
+    }
+
     /// The `f64` convolution is the `f32` one, unrounded: every border mode, signals
     /// shorter and longer than the kernel.
     #[test]

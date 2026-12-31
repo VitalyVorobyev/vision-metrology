@@ -2,9 +2,9 @@
 //!
 //! Each line offers a few candidate pairs of edges, or nothing. A path takes at most one from each
 //! line, in pieces. A piece earns 1 for each line it is on, or less where other edges as strong lie
-//! about it or a brighter pair is on the line. It pays for every deviation from a smooth course, and
-//! `min_lines` once. So it counts only when it goes on for longer than that, and a line that no piece
-//! needs stays empty.
+//! about it, or where a brighter pair is on the line that was there before. It pays for every
+//! deviation from a smooth course, and `min_lines` once. So it counts only when it goes on for longer
+//! than that, and a line that no piece needs stays empty.
 //!
 //! A step or a kink does not end a piece. Its course may begin again at any candidate, for a price
 //! that grows with the jump. The price is more than a line earns, so that noise does not make a chain
@@ -53,9 +53,13 @@ const FIRST_SLOPE: f32 = 8.0;
 const MAX_SLOPE: f32 = 32.0;
 /// What a line earns less when another pair on it is stronger by [`FAINT`] or more, and in proportion
 /// below that. On a short scan it is more, so that over all lines it comes to half of what a piece pays.
+///
+/// Only light that was there first counts. A reflection that comes later may be much brighter than the
+/// stripe.
 const FAINT_COST: f32 = 0.1;
 const FAINT: f32 = 0.3;
-const YOUNGER_COST: f32 = 0.01;
+/// Pairs on a common course are the same light when the fainter has this share of the strength of the
+/// other.
 const SAME_LIGHT: f32 = 0.3;
 /// What it earns less when a pair that overlaps this one, so another choice of edges on the same
 /// light, is much stronger. In proportion again.
@@ -153,7 +157,9 @@ impl Course {
         } else {
             (d / (JITTER * scale)).powi(2)
         };
-        let width = ((pair.width() - self.width) / (WIDTH_JITTER * scale)).powi(2);
+        // Of two flat flanks each moves on its own, so the width needs more room still.
+        let room = WIDTH_JITTER * scale * scale.sqrt();
+        let width = ((pair.width() - self.width) / room).powi(2);
         let (a, b) = (pair.strength, self.strength);
         let strength = (a.max(b) / a.min(b) - 1.0).powi(2).min(STRENGTH_COST);
         let shape = position + width;
@@ -250,7 +256,6 @@ impl Path {
                     continue;
                 }
                 let (expected, reach) = prev.course.ahead(lines);
-
                 let (course, at, seen) = (prev.course, prev.pair, prev.seen);
                 let mut goes_on = prev.goes_on;
                 let close = REACH * tolerance(at.width());
@@ -285,6 +290,7 @@ impl Path {
             }
         }
 
+        // Light that ends where the course begins again has moved there.
         for (node, &(_, before)) in (first..).zip(&self.again) {
             if before != NONE && !self.nodes[before as usize].goes_on {
                 self.nodes[node].seen = self.nodes[node].seen.min(self.nodes[before as usize].seen);
@@ -294,14 +300,12 @@ impl Path {
         for (i, pair) in candidates.iter().enumerate() {
             let node = first + i;
             let seen = self.nodes[node].seen;
-            let mut stronger = [pair.strength; 2];
-            for (n, p) in self.nodes[first..].iter().zip(candidates) {
-                let k = usize::from(n.seen > seen);
-                stronger[k] = stronger[k].max(p.strength);
-            }
-            let [older, younger] = stronger.map(|s| ((1.0 - pair.strength / s) / FAINT).min(1.0));
-            let faint = (self.faint_cost * older).max(YOUNGER_COST * younger);
-            let earned = f64::from(earned(pair, candidates, edges) - faint);
+            let strongest = self.nodes[first..first + candidates.len()]
+                .iter()
+                .filter(|n| n.seen <= seen)
+                .fold(0.0f32, |m, n| m.max(n.pair.strength));
+            let faint = ((1.0 - pair.strength / strongest) / FAINT).min(1.0);
+            let earned = f64::from(earned(pair, candidates, edges) - self.faint_cost * faint);
             let before = self.nodes[node].before;
             if before != NONE {
                 let prev = &self.nodes[before as usize];
