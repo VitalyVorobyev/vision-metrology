@@ -53,7 +53,7 @@ On photographs. All but the 2-D edges are the times of the
 | Line segments | Arduino board, 960×720, full resolution, 1124 segments | 28.5 ms |
 | Calipers and circle fit | 48 calipers on the far rim of a bearing's bore | 0.33 ms |
 | Ribbon tracking | A crack in concrete, 197 stations | 1.0 ms |
-| Masked translation | A tabletop photo and its shifted copy, 480×320, in 0.5.0 | 5.6 ms |
+| Masked translation | A tabletop photo and its shifted copy, 480×320, before its last change | 5.6 ms |
 
 On synthetic frames of 1280×1024:
 
@@ -66,7 +66,7 @@ On synthetic frames of 1280×1024:
 | Gaussian, σ 2 | an `f32` image | 1.33 ms |
 | Median, 3×3 | a `u8` image | 0.24 ms |
 | Ribbon tracking | 300 stations, 3 passes and the final stage | 2.7 ms |
-| Masked translation | with refinement and the regional check, in 0.5.0 | 34 ms |
+| Masked translation | with refinement and the regional check, before its last change | 34 ms |
 
 Edge detection costs more on a textured photo than on a clean frame, because its cost grows
 with the number of edges. All operators are in [speed](evidence/speed.md), and the filters are
