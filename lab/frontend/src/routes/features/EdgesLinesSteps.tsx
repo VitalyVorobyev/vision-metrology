@@ -173,6 +173,7 @@ export function EdgesPage() {
                   { label: "Junctions", value: String(data.junction_count) },
                   { label: "Lines", value: String(data.line_count) },
                   { label: "Arcs", value: String(data.arc_count) },
+                  { label: "Unexplained", value: String(data.unexplained_count) },
                 ]}
               />
               {data.primitives.length > 0 && (

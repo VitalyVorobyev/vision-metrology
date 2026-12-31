@@ -1150,6 +1150,11 @@
             },
             "title": "Primitives",
             "type": "array"
+          },
+          "unexplained_count": {
+            "description": "stretches of a contour that no line and no arc describes",
+            "title": "Unexplained Count",
+            "type": "integer"
           }
         },
         "required": [
@@ -1160,6 +1165,7 @@
           "junction_count",
           "line_count",
           "arc_count",
+          "unexplained_count",
           "contours",
           "primitives",
           "overlay"
