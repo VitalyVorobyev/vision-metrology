@@ -21,7 +21,10 @@ good early could spoil a better one later.
 - **The choice is among breaks that the points show.** These are where two models beat one, in windows of 4, 8, 16, … points to each side, by 9 in
   the cost `Σ d²/σ²` and by an rms of 0.3 of the smaller limit, and where a short window turns by 70° or more. A first
   pass at that cost, with a price of 20 for a line and 23 for an arc and σ at least a tenth of the smaller limit, takes
-  the good ones and slides them to their best places. One too many does no harm, because the choice drops it.
+  the good ones and moves each to a better place near it. One too many does no harm, because the choice drops it.
+- **Then all breaks move together.** The pieces keep their number and kinds, and dynamic programming finds the places with the
+  least squares, up to 24 points to each side of each break and twice when one goes that far. Moving one break at a time stopped where no single
+  move helped, and that depends on the order of the points. Places that fit alike are decided by pieces of about the same length, so not by the order either.
 - **A line, unless the points are an arc:** of a piece that both describe, it is an arc when its squares are lower by 3 σ². Gentle
   arcs within the limits keep their radius.
 - **Dynamic programming with sums in O(1).** Each stretch holds its moments up to the fourth order, from which the line and Taubin's circle follow.
@@ -48,7 +51,7 @@ limits of 1 px:
 | Right of 40, at noise of 0 / 0.1 / 0.3 px | Radius 5 px | 8 px | 15 px | 40 px |
 |---|---:|---:|---:|---:|
 | Every break tried | 20 / 1 / 0 | 40 / 40 / 2 | 40 / 40 / 40 | 40 / 40 / 40 |
-| Only the breaks that show | 40 / 40 / 19 | 40 / 40 / 34 | 40 / 40 / 40 | 40 / 40 / 40 |
+| Only the breaks that show | 40 / 40 / 19 | 40 / 40 / 35 | 40 / 40 / 40 | 40 / 40 / 40 |
 | 0.5.0 | 40 / 29 / 0 | 40 / 40 / 0 | 40 / 40 / 0 | 40 / 40 / 0 |
 
 A rounding shows at its two ends and not in its middle, so the lines are not offered the place where they would meet.
@@ -70,12 +73,15 @@ and 2 at a radius of 8 px.
 
 ## Consequences
 
-- **What fits one piece within the limits is one piece.** A gentle arc and its tangent can be one arc, and a square of 10 px an arc and a line at
+- **What fits one piece within the limits is one piece.** A gentle arc and its tangent can be one arc, and a square of 10 px often is an arc and a line at
   limits of 1 px. Lower the limits to tell them apart.
 - **`max_dev` of a piece can be beyond the caller's limit** by the allowance for noise, up to 1.41 times it: on the board photo 1.06 px at a limit of 0.75 px.
 - The detector rounds a sharp corner over about 5 points, and nothing in the points tells that from a radius of 2 to 3 px: the radii overlap.
   So the default of `min_segment_points` is 8, up from 5: sharp corners are far more common. The price is that a corner of 3 px at 90° is two lines. With 5 such corners are arcs, and so are most of
   the sharp ones ([evidence](../../evidence/pcb.md#rounded-corners)).
-- **In noise the direction of a contour can matter a little:** breaks slide to the nearest best place. At 0.1 px of noise a
-  radius changes by more than 0.05 px in 15 of 200 rounded rectangles when the points are reversed.
-- On the board photo the pieces miss about as many points as those of 0.5.0, no fewer ([evidence](../../evidence/pcb.md#outlines-and-widths-of-traces)).
+- **Small shapes and shallow roundings are lost at the default limits of 1 px:** squares with sides under 12 px, hexagons with sides under 20 px, and
+  corners of 5 px at 60° ([evidence](../../evidence/pcb.md#small-shapes)). A limit that shrinks with the piece was tried and left out: a share of its extent small
+  enough to help hexagons breaks small roundings in noise.
+- **Moving all breaks together costs time:** 3.7 times the instructions of 0.5.0 on squares of 190 points, and 56 times on a random walk of 30,000
+  points, which has no shape to find.
+- On the board photo the pieces miss about as many points as those of 0.5.0 ([evidence](../../evidence/pcb.md#outlines-and-widths-of-traces)).

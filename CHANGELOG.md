@@ -45,9 +45,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`segment_polyline` returns the fewest lines and arcs that stay within `max_line_dev` and `max_arc_dev`,** in place of a split that was merged
   step by step. The limits allow for the noise of the points. Neighbours share their end point, a closed contour gives the same pieces wherever it begins, and **no point is left out without a
   word**: the result is `ContourSegments`, with the `primitives` and the `unexplained` stretches and why. **Pieces, ends and counts change.**
-  Rounded rectangles come back right in noise of 0.3 px, where all were wrong: 40 of 40 from corners of 15 px on, 34 at 8 px and 19 at 5 px
-  ([evidence](docs/evidence/pcb.md#rounded-shapes-in-noise)). On the outlines of a board photo it is no better: 29 points missed where
-  27 were, with 72 pieces right where 67 were. `smooth_sigma` and `corner_angle_rad` are gone, and
+  Rounded rectangles come back right in noise of 0.3 px, where all were wrong: 40 of 40 from corners of 15 px on, 35 at 8 px and 19 at 5 px
+  ([evidence](docs/evidence/pcb.md#rounded-shapes-in-noise)). On the outlines of a board photo it is hardly better: 26 points missed where
+  27 were, with 75 pieces right where 67 were. **Shapes with sides under about 12 px, or 20 px in a hexagon, need lower limits**
+  ([evidence](docs/evidence/pcb.md#small-shapes)). `smooth_sigma` and `corner_angle_rad` are gone, and
   `min_segment_points` is 8 by default, up from 5.
   Also in Python, the npm package and the lab.
 - **The tracker of long, narrow shapes says "ribbon" everywhere**: `measure::RibbonTracker` and all types beside
@@ -155,6 +156,8 @@ Rows in bold run without an error and give other results.
 | `segment_polyline`, `segment_contour_edge` and Python's `graph.segment_primitives` returned a list of pieces | `ContourSegments`: use `.primitives`, and look at `.unexplained` | the compiler; in Python `TypeError`, when it is iterated |
 | `ContourSegmentConfig::smooth_sigma` and `corner_angle_rad`, in npm `corner_angle_deg` | Remove them. Nothing replaces them | the compiler; the error, at run time |
 | **`ContourSegmentConfig::min_segment_points` was 5 by default, also in Python and the npm package** | **8. An arc of 5 to 7 points goes to its neighbours, takes points from them or is in `unexplained`. Set 5 to get it as it is, and check for arcs at sharp corners** | **nothing** |
+| **`segment_polyline` found shallow roundings at the default limits: 68% of corners of 5 px radius that turn by 60°, and 85% of 8 px at 45°** | **0% and 19%: they are within 1 px of two lines that meet. Set `max_line_dev` to 0.4 to get all of them. Sharp corners that the detector rounds are then arcs too** | **nothing** |
+| **`segment_polyline` cut squares with sides of 8 to 10 px into four lines at the default limits, mostly** | **A square of 8 px is one circle, and one of 10 px often has an arc. Set `max_line_dev` and `max_arc_dev` to 0.5 or less for shapes with sides under 12 px, or 20 px in a hexagon** | **nothing** |
 | **Pieces ended at their own first and last point, and short ones between two others were dropped** | **Neighbours share an end. Check counts and lengths** | **nothing** |
 | **`max_dev` of a piece was at most `max_line_dev` or `max_arc_dev`** | **It can be larger by the noise of the points, `√(L² + (3σ)²)` for a limit `L`, and up to 1.41 times the limit. Read `max_dev` where the limit is a tolerance** | **nothing** |
 | **A square with sides of 10 px was four lines at the default limits of 1 px** | **An arc and a line, because that many pieces do. Lower the limits for shapes this small** | **nothing** |

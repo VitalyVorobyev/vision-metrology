@@ -140,17 +140,22 @@ both stay within the limits, the piece is a line unless its points show a curve.
   where they only come close. When that is far from the data, the end is at the data. Across a gap before a corner no such
   place is within the limits of both pieces, and each keeps its own end. A smooth join of a line and an arc is found, but
   the two need not be exactly tangent.
-- **A closed contour has no first point.** Beginning elsewhere on it gives the same pieces.
+- **A closed contour has no first point.** Beginning elsewhere on it gives the same pieces, and so does going round the other way, but for rare
+  cases in strong noise.
 
-Four results can surprise:
+Five results can surprise:
 
 - **What fits one piece within the limits is one piece.** A 60 px line and an arc of radius 367 px over 10.5° are one arc at the default
-  limits of 1 px. A square with sides of 10 px is an arc and a line. Set the limits well below the smallest detail that matters.
+  limits of 1 px. Squares with sides under 12 px and hexagons with sides under 20 px are not reliable
+  there, and a square of 8 px is one circle. With limits of 0.5 px, sides of 10 and 14 px are enough
+  ([evidence](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/evidence/pcb.md#small-shapes)). Set the limits well below the smallest detail that matters.
 - **A rounded corner needs about 8 points to be an arc.** That is a radius of 5 px at 90° and
   of 12 px at 60°. A shorter rounding belongs to the two lines beside it when they stay within the limits, takes points from them when they do
   not, and is otherwise an unexplained stretch. The
   [evidence](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/evidence/pcb.md#rounded-corners)
   has the counts over radii, angles and noise.
+- **A shallow rounding is two lines at the default limits,** because it stays within 1 px of them: a radius of 5 px at 60°, and mostly 8 px at 45°. Set
+  `max_line_dev` to 0.4 to get an arc there. The edge detector rounds sharp corners too, and with this limit those become arcs as well.
 - **With `min_segment_points` at 5, small arcs are right, and there are arcs that should not be.** A radius of 3 px at 90° is found.
   But the edge detector rounds a sharp corner over about 5 points too, and most sharp squares get an arc.
 - **An arc that sweeps less than `min_arc_sweep_rad`, 10° by default, comes back as lines.**
