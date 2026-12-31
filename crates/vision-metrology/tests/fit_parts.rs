@@ -244,7 +244,7 @@ fn rectangle(r: &OrientedRect2f) -> MetrologyObject {
 
 fn apply(img: &Image<u8>, o: MetrologyObject) -> Result<MetrologyFit, Error> {
     let mut m = MetrologyModel::new();
-    m.add(o);
+    m.add(o)?;
     let mut found = m.apply(img.as_view(), &Similarity2f::identity());
     found.remove(0).map(|r| r.fit)
 }
@@ -254,7 +254,7 @@ fn a_model_measures_a_rectangle_and_says_which_side_is_covered() {
     let truth = plate(0.2);
     let whole = painted(|p| truth.signed_distance(p));
     let mut m = MetrologyModel::new();
-    m.add(rectangle(&truth));
+    m.add(rectangle(&truth)).unwrap();
     let r = m
         .apply(whole.as_view(), &Similarity2f::identity())
         .remove(0);
@@ -360,7 +360,8 @@ fn calipers_keep_clear_of_corners() {
     m.add(MetrologyObject {
         n_calipers: 13,
         ..rectangle(&truth)
-    });
+    })
+    .unwrap();
     let fixture = Similarity2f::new(Vec2f::new(5.0, 7.0), 0.0, 2.0);
     let placed = layout(&m, &fixture).remove(0).expect("room for all");
     assert_eq!(placed.len(), 13);

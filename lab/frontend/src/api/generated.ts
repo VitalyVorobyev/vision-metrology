@@ -1435,10 +1435,10 @@ export interface components {
         /** LsdRequest */
         LsdRequest: {
             /**
-             * Ang Th
+             * Angle Tolerance Deg
              * @default 22.5
              */
-            ang_th: number;
+            angle_tolerance_deg: number;
             /**
              * Density Th
              * @default 0.7
@@ -1664,6 +1664,11 @@ export interface components {
             max_dev?: number | null;
             /** Message */
             message?: string | null;
+            /**
+             * N Placed
+             * @description How many calipers were placed.
+             */
+            n_placed?: number | null;
             /** N Used */
             n_used?: number | null;
             /**
@@ -1680,6 +1685,11 @@ export interface components {
              * @description RMS residual of the fit on the plane, in mm.
              */
             rms_mm?: number | null;
+            /**
+             * Status
+             * @description How the fit ended: `converged`, or for example `low_coverage` where it used less than half of the calipers.
+             */
+            status?: string | null;
         };
         /** MeasureRequest */
         MeasureRequest: {
@@ -2609,11 +2619,6 @@ export interface components {
              */
             invert: boolean;
             /**
-             * Max Gap
-             * @default 2
-             */
-            max_gap: number;
-            /**
              * Min Area
              * @default 25
              */
@@ -2623,7 +2628,7 @@ export interface components {
              * @default otsu
              * @enum {string}
              */
-            mode: "otsu" | "fixed" | "adaptive" | "region_grow";
+            mode: "otsu" | "fixed" | "adaptive";
             /**
              * Morph Op
              * @default none

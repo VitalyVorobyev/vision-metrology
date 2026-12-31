@@ -68,7 +68,7 @@ pub struct ImageCheck {
 pub fn check_image<P: Pixel>(
     img: impl AsImageView<Pixel = P>,
     levels: [f32; 2],
-    mask: Option<&ImageView<'_, u8>>,
+    mask: Option<ImageView<'_, u8>>,
 ) -> Result<ImageCheck, Error> {
     let [black, white] = levels;
     // Not `black >= white`: a NaN must fail too.
@@ -80,7 +80,7 @@ pub fn check_image<P: Pixel>(
     }
     let img = img.as_view();
     if let Some(m) = mask {
-        check_same_size(&img, m)?;
+        check_same_size(&img, &m)?;
     }
     let mut values = Values::of(&img, mask)?;
 
@@ -120,7 +120,7 @@ pub fn check_image<P: Pixel>(
 /// The mean of `gx² + gy²` over the pixels that count with all four neighbours.
 fn mean_square_gradient<P: Pixel>(
     img: &ImageView<'_, P>,
-    mask: Option<&ImageView<'_, u8>>,
+    mask: Option<ImageView<'_, u8>>,
 ) -> Option<f64> {
     let (w, h) = (img.width(), img.height());
     if w < 3 || h < 3 {
@@ -190,7 +190,7 @@ mod tests {
             None,
         );
         img.data_mut()[15] = 255;
-        let got = check_image(&img, [0.0, 255.0], Some(&mask.as_view()));
+        let got = check_image(&img, [0.0, 255.0], Some(mask.as_view()));
         assert_eq!(got, want);
         let got = got.unwrap();
         assert_eq!((got.pixels, got.mean, got.median), (100, 104.5, 104.0));
@@ -218,13 +218,13 @@ mod tests {
         }
         let only = |k: usize| Image::from_fn(3, 1, |x, _| u8::from(x == k));
         for k in [1, 2] {
-            let got = check_image(&img, [0.0, 1.0], Some(&only(k).as_view()));
+            let got = check_image(&img, [0.0, 1.0], Some(only(k).as_view()));
             assert!(matches!(got, Err(Error::Degenerate(_))), "{got:?}");
         }
-        assert!(check_image(&img, [0.0, 1.0], Some(&only(0).as_view())).is_ok());
+        assert!(check_image(&img, [0.0, 1.0], Some(only(0).as_view())).is_ok());
         let none = Error::InsufficientData { need: 1, got: 0 };
         for got in [
-            check_image(&img, [0.0, 1.0], Some(&only(7).as_view())),
+            check_image(&img, [0.0, 1.0], Some(only(7).as_view())),
             check_image(Image::<u8>::zeros(0, 3), [0.0, 1.0], None),
         ] {
             assert_eq!(got, Err(none.clone()));

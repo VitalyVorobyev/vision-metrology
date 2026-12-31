@@ -92,8 +92,26 @@ def test_a_match_says_where_the_part_is(dtype):
     matrix = np.array(m.matrix(model.origin))
     np.testing.assert_allclose(matrix @ [100, 80, 1], [115, 70], atol=0.1)
     np.testing.assert_allclose(matrix @ [*model.origin, 1], [m.x, m.y], atol=1e-3)
-    (again,) = vm.find_shape_model(ranged(dtype, bracket()), ROI, scene, taught, config)
+    (again,) = vm.find_shape_model(scene, ranged(dtype, bracket()), ROI, taught, config)
     assert canon(again) == canon(m)
+
+
+def test_the_searched_image_comes_first():
+    """The order of 0.5 is an error that names the argument, and all others go by name."""
+    frame, small = bracket(), bracket()[40:80, 60:110]
+    template, model = vm.CorrTemplate(small, (0.0, 0.0, 50.0, 40.0)), vm.ShapeModel(frame, ROI)
+    assert vm.find(frame, template=template, config=vm.CorrConfig()).x == pytest.approx(84.5, abs=0.1)
+    for old, name in (
+        (lambda: vm.find(template, frame), "template"),
+        (lambda: vm.find_topk(template, frame, 2), "template"),
+        (lambda: vm.estimate_scale_moments(model, frame, ROI), "scene"),
+        (lambda: vm.estimate_scale_logpolar(model, frame, (100.0, 80.0)), "scene"),
+        (lambda: vm.find_scale_invariant_roi(model, frame, ROI), "scene"),
+        (lambda: vm.find_scale_invariant_center(model, frame, (100.0, 80.0)), "scene"),
+        (lambda: vm.find_shape_model(frame, ROI, frame), "roi|model_image"),
+    ):
+        with pytest.raises(TypeError, match=f"'({name})'"):
+            old()
 
 
 def test_a_search_keeps_to_its_settings():
@@ -157,26 +175,26 @@ def test_scale_estimates():
     bright = vm.MomentScaleConfig(polarity="bright_on_dark")
     config = vm.ScaleInvariantConfig(bright, search=vm.ShapeSearchConfig(refinement="least_squares"))
     for estimate, find in [
-        (vm.estimate_scale_moments(model, scene, roi, bright),
-         vm.find_scale_invariant_roi(model, scene, roi, config)),
-        (vm.estimate_scale_logpolar(model, scene, centre),
-         vm.find_scale_invariant_center(model, scene, centre, config)),
+        (vm.estimate_scale_moments(scene, model, roi, bright),
+         vm.find_scale_invariant_roi(scene, model, roi, config)),
+        (vm.estimate_scale_logpolar(scene, model, centre),
+         vm.find_scale_invariant_center(scene, model, centre, config)),
     ]:
         assert (estimate.scale, estimate.angle) == (pytest.approx(1.5, abs=0.15), None)
         (m,) = find
         assert (m.scale, m.x, m.y) == pytest.approx((1.5, 70, 90), abs=0.02)
     turned = vm.estimate_scale_logpolar(
-        vm.ShapeModel(bracket(), ROI, vm.ShapeModelConfig(origin=(100.0, 80.0))),
-        bracket(angle=0.2), (100.0, 80.0),
+        bracket(angle=0.2),
+        vm.ShapeModel(bracket(), ROI, vm.ShapeModelConfig(origin=(100.0, 80.0))), (100.0, 80.0),
         vm.LogPolarScaleConfig(scale_search=(0.8, 1.25), angle_margin=0.5))
     assert turned.angle == pytest.approx(0.2, abs=0.05) and turned.score > 0
     flat = np.full_like(scene, 128)
-    assert vm.estimate_scale_moments(model, flat, roi) is None
-    assert vm.estimate_scale_logpolar(model, flat, centre) is None
-    assert vm.find_scale_invariant_roi(model, flat, roi) == []
-    assert vm.find_scale_invariant_center(model, flat, centre) == []
+    assert vm.estimate_scale_moments(flat, model, roi) is None
+    assert vm.estimate_scale_logpolar(flat, model, centre) is None
+    assert vm.find_scale_invariant_roi(flat, model, roi) == []
+    assert vm.find_scale_invariant_center(flat, model, centre) == []
     with pytest.raises(ValueError):
-        vm.estimate_scale_moments(model, scene, (10_000.0, 10_000.0, 50.0, 50.0), bright)
+        vm.estimate_scale_moments(scene, model, (10_000.0, 10_000.0, 50.0, 50.0), bright)
 
 
 # ---------------------------------------------------------------------------
@@ -202,15 +220,15 @@ def test_correlation_finds_the_template(dtype):
     assert (template.width, template.height, template.is_rotated) == (41, 37, True)
     assert np.dtype(dtype).name in repr(template)
     moved = ranged(dtype, waves(5, -3))
-    m = vm.find(template, moved, vm.CorrConfig(rotation=True, min_score=0.9))
+    m = vm.find(moved, template, vm.CorrConfig(rotation=True, min_score=0.9))
     assert (m.x, m.y, m.angle) == pytest.approx((75.0, 45.0, 0.0), abs=0.1)
     assert m.fixed and m.covariance.shape == (3, 3) and 0.9 < m.score <= 1.0
-    several = vm.find_topk(template, moved, 3)
+    several = vm.find_topk(moved, template, 3)
     assert several[0].x == pytest.approx(75, abs=0.1) and len(several) == 3
     assert [n.score for n in several] == sorted((n.score for n in several), reverse=True)
     for other in {np.uint8, np.uint16, np.float32} - {dtype}:
         with pytest.raises(ValueError, match=f"template, which is {np.dtype(dtype).name}"):
-            vm.find(template, moved.astype(other))
+            vm.find(moved.astype(other), template)
 
 
 def test_correlation_settings_and_errors():
@@ -218,16 +236,16 @@ def test_correlation_settings_and_errors():
     straight = vm.CorrTemplate(frame, rect, vm.CorrTemplateConfig(rotation=False))
     assert not straight.is_rotated
     elsewhere = waves(angle=1.5, scale=0.4)
-    assert vm.find(straight, elsewhere, vm.CorrConfig(min_score=0.99)) is None
-    assert vm.find_topk(straight, elsewhere, 5, vm.CorrConfig(min_score=0.99)) == []
-    assert vm.find(straight, frame, vm.CorrConfig(metric="ssd")).score == pytest.approx(0, abs=1e-3)
+    assert vm.find(elsewhere, straight, vm.CorrConfig(min_score=0.99)) is None
+    assert vm.find_topk(elsewhere, straight, 5, vm.CorrConfig(min_score=0.99)) == []
+    assert vm.find(frame, straight, vm.CorrConfig(metric="ssd")).score == pytest.approx(0, abs=1e-3)
     holed = frame.copy()
     holed[3, 7] = NAN
     for call, error, match in [
-        (lambda: vm.find(straight, frame, vm.CorrConfig(rotation=True)), ValueError, "rotation"),
-        (lambda: vm.find(straight, holed), ValueError, "NaN"),
-        (lambda: vm.find(straight, frame, vm.CorrConfig(metric="ssd", min_score=0.1)), vm.ConfigError, None),
-        (lambda: vm.find_topk(straight, frame, 5, vm.CorrConfig(min_score=1.5)), vm.ConfigError, None),
+        (lambda: vm.find(frame, straight, vm.CorrConfig(rotation=True)), ValueError, "rotation"),
+        (lambda: vm.find(holed, straight), ValueError, "NaN"),
+        (lambda: vm.find(frame, straight, vm.CorrConfig(metric="ssd", min_score=0.1)), vm.ConfigError, None),
+        (lambda: vm.find_topk(frame, straight, 5, vm.CorrConfig(min_score=1.5)), vm.ConfigError, None),
         (lambda: vm.CorrSearchTuning(4), TypeError, None),
     ]:
         with pytest.raises(error, match=match):
@@ -274,7 +292,7 @@ def test_an_edge_does_not_fix_the_position():
                   for s, n in zip((0.0, 0.7), noise))
     window = (32.0, 32.0, 32.0, 32.0)
     d = vm.displacement(prev, curr, vm.DisplacementConfig(window))
-    m = vm.find(vm.CorrTemplate(prev, window, vm.CorrTemplateConfig(rotation=False)), curr)
+    m = vm.find(curr, vm.CorrTemplate(prev, window, vm.CorrTemplateConfig(rotation=False)))
     assert (d.status, m.fixed) == ("not_fixed", False) and "fixed=False" in repr(m)
     assert not m.covariance[2].any()
     for c in (d.covariance, m.covariance[:2, :2]):

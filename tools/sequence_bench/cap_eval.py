@@ -62,12 +62,12 @@ def evaluate(directory, inset=0.):
                            view=frame['view'], rays=total, missing=total, reject=None,
                            metric=None, bias_px=None, sigma_px=None, max_abs_px=None)
                 rows.append(row)
-                try:
-                    cap = capper.measure(np.asarray(image), walls, (1., 0.), polarity=polarity,
-                                         mask=np.asarray(mask, dtype=np.uint8))
-                except vm.RibbonCapRejected as exc:
-                    row['reject'] = exc.args[0]
+                end = capper.measure(np.asarray(image), walls, (1., 0.), polarity=polarity,
+                                     mask=np.asarray(mask, dtype=np.uint8))
+                if end.reject is not None:
+                    row['reject'] = end.reject
                     continue
+                cap = end.cap
             metric, err = errors(label, cap.rim, cap.rim_evidence, inset)
             row.update(metric=metric, missing=total - len(err))
             if len(err):

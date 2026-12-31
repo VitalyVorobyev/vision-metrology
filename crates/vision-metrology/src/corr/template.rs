@@ -2,13 +2,14 @@
 //! search it in a scene via corrmatch's coarse-to-fine ZNCC/SSD matcher.
 
 use core::num::NonZeroUsize;
+use std::f32::consts::PI;
 use std::sync::Arc;
 
 use nalgebra::Matrix3;
 use vm_primitives::{AsImageView, Error, ImageView, Pixel, Point2f, Rect2f, wrap_angle};
 
 use super::adapter::{CorrPixel, contiguous, copy_bounds, corr_view, map_corr_err, rect_bounds};
-use super::config::{CorrConfig, CorrMetric, CorrTemplateConfig};
+use super::config::{CorrConfig, CorrMetric, CorrTemplateConfig, CorrTemplateTuning};
 use super::subpixel::{Free, Placement, Refiner};
 
 /// Upper bound on pyramid levels. The matcher stops earlier for all but very large templates.
@@ -61,7 +62,7 @@ impl<P: CorrPixel> CorrTemplate<P> {
     ///
     /// # Errors
     /// [`Error::InvalidConfig`] if `rect` does not overlap `img`, or an angle step is not
-    /// positive and finite, or the coarse one is smaller than the smallest.
+    /// in (0, π], or the coarse one is smaller than the smallest.
     /// [`Error::Degenerate`] if all pixels of the patch are equal, or one is NaN or infinite.
     pub fn from_image(
         img: impl AsImageView<Pixel = P>,
@@ -79,10 +80,26 @@ impl<P: CorrPixel> CorrTemplate<P> {
         let mut compiled = template.compile(&compile).map_err(map_corr_err)?;
         if cfg.rotation {
             // The coarsest level is known only now: low contrast can end the pyramid early.
-            let min_step = cfg.tuning.min_angle_step_deg;
-            let coarse_step = cfg.tuning.coarse_angle_step_deg.unwrap_or_else(|| {
-                coarse_angle_step_deg(width, height, compiled.num_levels()).max(min_step)
-            });
+            let CorrTemplateTuning {
+                coarse_angle_step,
+                min_angle_step,
+            } = cfg.tuning;
+            let is_step = |step: f32| step > 0.0 && step <= PI;
+            if !is_step(min_angle_step) {
+                return Err(Error::InvalidConfig(
+                    "corr: min_angle_step must be in (0, pi] radians",
+                ));
+            }
+            if !coarse_angle_step.is_none_or(is_step) {
+                return Err(Error::InvalidConfig(
+                    "corr: coarse_angle_step must be in (0, pi] radians",
+                ));
+            }
+            let min_step = min_angle_step.to_degrees();
+            let coarse_step = coarse_angle_step.map_or_else(
+                || automatic_coarse_step_deg(width, height, compiled.num_levels()).max(min_step),
+                f32::to_degrees,
+            );
             compile.rotation = Some(
                 corrmatch::RotationSearch::default()
                     .with_coarse_step_deg(coarse_step)
@@ -197,7 +214,7 @@ impl<P: CorrPixel> CorrTemplate<P> {
 
 /// The angle step at the coarsest of `levels` levels at which the pixels of a `width x height`
 /// template move by [`ANGLE_STEP_PX`] or a little less. A quarter turn at most.
-fn coarse_angle_step_deg(width: usize, height: usize, levels: usize) -> f32 {
+fn automatic_coarse_step_deg(width: usize, height: usize, levels: usize) -> f32 {
     // The rms distance of a rectangle's points from its centre.
     let rms = ((width as f64).powi(2) + (height as f64).powi(2)).sqrt() / 12f64.sqrt();
     let rms = rms / f64::from(1u32 << (levels - 1));
@@ -390,11 +407,11 @@ pub(super) fn swamps<P: CorrPixel>(pixels: &[P], variance: f64) -> bool {
 /// [`Error::Degenerate`] if a pixel of `scene` is NaN or infinite, or if nothing is found and
 /// one is so large that the template's contrast is lost next to it.
 pub fn find<P: CorrPixel>(
-    template: &CorrTemplate<P>,
     scene: impl AsImageView<Pixel = P>,
+    template: &CorrTemplate<P>,
     cfg: &CorrConfig,
 ) -> Result<Option<CorrMatch>, Error> {
-    Ok(find_topk(template, scene, 1, cfg)?.pop())
+    Ok(find_topk(scene, template, 1, cfg)?.pop())
 }
 
 /// Finds up to `k` matches in `scene`, best score first.
@@ -405,8 +422,8 @@ pub fn find<P: CorrPixel>(
 /// # Errors
 /// Same as [`find`].
 pub fn find_topk<P: CorrPixel>(
-    template: &CorrTemplate<P>,
     scene: impl AsImageView<Pixel = P>,
+    template: &CorrTemplate<P>,
     k: usize,
     cfg: &CorrConfig,
 ) -> Result<Vec<CorrMatch>, Error> {

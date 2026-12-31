@@ -6,7 +6,7 @@
 //! laser_features --include-ignored --nocapture`; the rows of the accuracy suite are smaller cells
 //! of them.
 
-use vision_metrology::fit::{FitConfig, RobustLoss};
+use vision_metrology::fit::{FitConfig, FitStatus, RobustLoss};
 use vision_metrology::laser::LaserExtractor;
 use vision_metrology::metric::{LaserPlane, LaserProfileConfig, laser_line_to_profile};
 use vision_metrology::profile::*;
@@ -349,6 +349,7 @@ fn bend_cells(trials: u64, open: f64, r: f64) -> [Cell; 4] {
                 Measured {
                     value: k.point.y,
                     sigma: sigma(1),
+                    status: FitStatus::Converged,
                 },
                 z0,
             ),
@@ -356,6 +357,7 @@ fn bend_cells(trials: u64, open: f64, r: f64) -> [Cell; 4] {
                 Measured {
                     value: k.point.x,
                     sigma: sigma(0),
+                    status: FitStatus::Converged,
                 },
                 x0,
             ),
@@ -363,6 +365,7 @@ fn bend_cells(trials: u64, open: f64, r: f64) -> [Cell; 4] {
                 Measured {
                     value: f64::from(c.model.radius),
                     sigma: radius,
+                    status: FitStatus::Converged,
                 },
                 r,
             ),
@@ -494,6 +497,7 @@ fn dome_cells(
         let under = Measured {
             value: p.at(1.0, 5.0),
             sigma: p.sigma_at(1.0, 5.0),
+            status: FitStatus::Converged,
         };
         (
             (v.net, truth),
@@ -733,6 +737,7 @@ fn a_wrong_range_widens_the_sigma() {
             x: 6.5,
             y: -50.0,
             covariance: Some(nalgebra::Matrix2::zeros()),
+            status: FitStatus::Converged,
         };
         Some((point_line_distance(far, &piece.fit.ok()?), 50.5))
     });

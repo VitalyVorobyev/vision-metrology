@@ -31,6 +31,8 @@ const RESPONSE: MeasureResponse = {
       rms: 0.01,
       max_dev: 0.02,
       n_used: 2,
+      n_placed: 3,
+      status: "converged",
       calipers: [0, 1, 2].map((index) => ({
         index,
         status: index === 1 ? ("rejected" as const) : ("hit" as const),
@@ -224,6 +226,17 @@ describe("MeasureTab's results in millimetres", () => {
       ...RESPONSE,
       objects: [request.calibration_id === undefined ? RESPONSE.objects[0]! : calibrated],
     }));
+  });
+
+  it("says how few calipers a fit rests on", async () => {
+    const few = { ...RESPONSE.objects[0]!, n_used: 13, n_placed: 32, status: "low_coverage" };
+    measure.mockResolvedValue({ ...RESPONSE, objects: [few] });
+    renderInLab(<Harness />);
+    await screen.findByRole("button", { name: "Add object" });
+    await runMeasure();
+    const row = within(screen.getAllByRole("table")[0]!).getAllByRole("row")[1]!;
+    const cells = within(row).getAllByRole("cell").map((cell) => cell.textContent);
+    expect(cells).toEqual(expect.arrayContaining(["13 / 32", "low coverage"]));
   });
 
   it("goes back to pixels when the calibration is removed", async () => {

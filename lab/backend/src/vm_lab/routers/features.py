@@ -276,7 +276,7 @@ async def features_lsd(req: LsdRequest) -> LsdResponse:
         cfg = vm.LsdConfig(
             downscale_levels=req.downscale_levels,
             pre_smooth=req.pre_smooth,
-            ang_th=req.ang_th,
+            angle_tolerance=math.radians(req.angle_tolerance_deg),
             density_th=req.density_th,
             min_length=req.min_length,
         )
@@ -331,32 +331,28 @@ async def features_segment(req: SegmentRequest) -> SegmentResponse:
     threshold_used: int | None = None
 
     with refusals():
-        if req.mode == "region_grow":
-            graph = vm.build_contour_graph(gray, connectivity=req.connectivity)
-            labels, n_labels = vm.grow_regions(graph, max_gap=req.max_gap, min_area=req.min_area)
+        if req.mode == "otsu":
+            threshold_used = int(vm.otsu_threshold(gray))
+            mask = vm.threshold_binary(gray, threshold_used)
+        elif req.mode == "fixed":
+            threshold_used = req.threshold
+            mask = vm.threshold_binary(gray, req.threshold)
         else:
-            if req.mode == "otsu":
-                threshold_used = int(vm.otsu_threshold(gray))
-                mask = vm.threshold_binary(gray, threshold_used)
-            elif req.mode == "fixed":
-                threshold_used = req.threshold
-                mask = vm.threshold_binary(gray, req.threshold)
-            else:
-                mask = vm.adaptive_threshold(gray, radius=req.radius, offset=req.offset)
+            mask = vm.adaptive_threshold(gray, radius=req.radius, offset=req.offset)
 
-            if req.invert:
-                mask = np.where(mask > 0, np.uint8(0), np.uint8(255))
+        if req.invert:
+            mask = np.where(mask > 0, np.uint8(0), np.uint8(255))
 
-            if req.morph_op == "open":
-                mask = vm.open_binary(mask, shape="square", radius=req.morph_radius)
-            elif req.morph_op == "close":
-                mask = vm.close_binary(mask, shape="square", radius=req.morph_radius)
-            elif req.morph_op == "erode":
-                mask = vm.erode_binary(mask, shape="square", radius=req.morph_radius)
-            elif req.morph_op == "dilate":
-                mask = vm.dilate_binary(mask, shape="square", radius=req.morph_radius)
+        if req.morph_op == "open":
+            mask = vm.open_binary(mask, shape="square", radius=req.morph_radius)
+        elif req.morph_op == "close":
+            mask = vm.close_binary(mask, shape="square", radius=req.morph_radius)
+        elif req.morph_op == "erode":
+            mask = vm.erode_binary(mask, shape="square", radius=req.morph_radius)
+        elif req.morph_op == "dilate":
+            mask = vm.dilate_binary(mask, shape="square", radius=req.morph_radius)
 
-            labels, n_labels = vm.label_components(mask, connectivity=req.connectivity)
+        labels, n_labels = vm.label_components(mask, connectivity=req.connectivity)
 
         blobs = vm.blob_features(labels, n_labels, min_area=req.min_area)
     blobs_sorted = sorted(blobs, key=lambda b: b.pixel_count, reverse=True)
@@ -530,12 +526,12 @@ async def features_ribbon(req: RibbonRequest) -> RibbonResponse:
         track_cal = vm.RibbonCaliper(
             max_offset=req.max_offset,
             half_width=req.half_width,
-            threshold=req.threshold,
+            threshold=vm.Contrast.gray_levels(req.threshold),
         )
         measure_cal = vm.RibbonCaliper(
             max_offset=min(req.max_offset, 10.0),
             half_width=req.half_width,
-            threshold=req.threshold,
+            threshold=vm.Contrast.gray_levels(req.threshold),
         )
         cfg = vm.RibbonConfig(
             polarity=req.polarity,

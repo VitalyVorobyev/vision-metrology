@@ -136,19 +136,19 @@ def local_sections(image, seed, visible):
                 continue
             order = float(np.dot(np.asarray(section['right'])-section['left'], normal))
             rising = (side == 'left') == (order >= 0)
-            config = vm.MeasureConfig(threshold=2., select='all',
+            config = vm.MeasureConfig(threshold=vm.Contrast.raw(2.), select='all',
                                       polarity='rising' if rising else 'falling', off_image='reject')
             caliper = vm.Caliper.strip(tuple(start), tuple(end), half_width=0., config=config)
-            try:
-                edges = caliper.measure(image)
-                if len(edges) != 1:
-                    entry[side] = {'reject': 'ambiguous', 'candidates': len(edges)}
-                    continue
-                edge = edges[0]
-                entry[side] = {'point': [edge.x, edge.y],
-                               'normal_deviation_px': float(np.dot(np.array([edge.x, edge.y])-point, normal))}
-            except vm.MeasureRejected as rejected:
-                entry[side] = {'reject': str(rejected.args[0])}
+            edges = caliper.measure(image)
+            if edges.reject is not None:
+                entry[side] = {'reject': edges.reject}
+                continue
+            if len(edges) != 1:
+                entry[side] = {'reject': 'ambiguous', 'candidates': len(edges)}
+                continue
+            edge = edges[0]
+            entry[side] = {'point': [edge.x, edge.y],
+                           'normal_deviation_px': float(np.dot(np.array([edge.x, edge.y])-point, normal))}
         results.append(entry)
     return results
 
@@ -194,8 +194,8 @@ def propagate(sequence, out, max_frames, preprocess):
     tracker = vm.RibbonTracker(vm.RibbonConfig(
         polarity='light', min_width=max(1., min(widths)*.5), max_width=max(widths)*1.5,
         spacing=2., min_margin=.1,
-        track=vm.RibbonCaliper(max_offset=3., half_width=1., threshold=2.),
-        measure=vm.RibbonCaliper(max_offset=3., half_width=1., threshold=2., off_image='reject')))
+        track=vm.RibbonCaliper(max_offset=3., half_width=1., threshold=vm.Contrast.raw(2.)),
+        measure=vm.RibbonCaliper(max_offset=3., half_width=1., threshold=vm.Contrast.raw(2.), off_image='reject')))
     seed_sections = local_sections(sequence.image(start_frame), seed, sequence.visible(start_frame))
     overlay(sequence, start_frame, seed, seed_sections, out / f'seed-{start_frame:05}.png')
     result = {'sequence': sequence.name, 'seed': start_frame, 'group': group,

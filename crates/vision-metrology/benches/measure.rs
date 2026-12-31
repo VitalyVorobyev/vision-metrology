@@ -40,6 +40,7 @@
 use criterion::{Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 use std::num::NonZeroUsize;
+use vision_metrology::Contrast;
 use vision_metrology::measure::{
     Caliper, Derivative, Locate, MeasureConfig, MeasureRect, MeasureStrip, MetrologyModel,
     MetrologyObject, MetrologyShape, OffImage, ProfileConfig,
@@ -98,16 +99,18 @@ fn bench_metrology_model_apply_96_calipers(c: &mut Criterion) {
     let (cx, cy) = (w as f32 / 2.0, h as f32 / 2.0);
 
     let mut model = MetrologyModel::new();
-    model.add(MetrologyObject {
-        n_calipers: 96,
-        caliper_half_len: 10.0,
-        caliper_half_width: 5.0,
-        ..MetrologyObject::new(MetrologyShape::Circle {
-            center: Point2f::new(0.0, 0.0),
-            radius: 300.0,
-            arc: None,
+    model
+        .add(MetrologyObject {
+            n_calipers: 96,
+            caliper_half_len: 10.0,
+            caliper_half_width: 5.0,
+            ..MetrologyObject::new(MetrologyShape::Circle {
+                center: Point2f::new(0.0, 0.0),
+                radius: 300.0,
+                arc: None,
+            })
         })
-    });
+        .expect("an object that can be measured");
 
     let fixture = Similarity2f::new(Vec2f::new(cx, cy), 0.0, 1.0);
 
@@ -137,7 +140,7 @@ fn bar_scene_f32(w: usize, h: usize, x0: usize, x1: usize) -> Image<f32> {
 /// a radius-3 Gaussian, central differences, a three-point parabola, strict bounds.
 fn strip_config(spacing: f32) -> MeasureConfig {
     MeasureConfig {
-        threshold: 0.01,
+        threshold: Contrast::Raw(0.01),
         profile: ProfileConfig {
             sigma: spacing,
             derivative: Derivative::SmoothThenCentral {
@@ -257,7 +260,7 @@ fn bench_caliper_strip_continuous(c: &mut Criterion) {
         ),
     ] {
         let cfg = MeasureConfig {
-            threshold: 0.01,
+            threshold: Contrast::Raw(0.01),
             profile: ProfileConfig {
                 sigma,
                 derivative,
@@ -287,7 +290,7 @@ fn bench_caliper_strip_jittered(c: &mut Criterion) {
         strip((28.0, 48.3), (68.02, 48.31), 0.0, 81, 1),
     ];
     let cfg = MeasureConfig {
-        threshold: 0.01,
+        threshold: Contrast::Raw(0.01),
         profile: ProfileConfig {
             off_image: OffImage::Reject,
             ..ProfileConfig::default()

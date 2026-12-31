@@ -212,7 +212,7 @@ pub fn mosaic(state: &AppState, req: MosaicRequest) -> AppResult<MosaicResponse>
     for (i, a) in views.iter().enumerate() {
         for (j, b) in views.iter().enumerate().skip(i + 1) {
             let (on_a, on_b) = (a.mask.as_view(), b.mask.as_view());
-            let agreement = masked_zncc(&a.image, &b.image, Some(&on_a), Some(&on_b))
+            let agreement = masked_zncc(&a.image, &b.image, Some(on_a), Some(on_b))
                 .map_err(|e| AppError(format!("mosaic: {e}")))?;
             if agreement.pixels > 0 {
                 overlaps.push(MosaicOverlapOut {

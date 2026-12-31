@@ -1,6 +1,6 @@
 //! Python bindings for region boundaries and iso-contours.
 
-use crate::convert::In2;
+use crate::convert::{In2, MaskIn, any_image_from_numpy, mask_from_numpy, with_any_image};
 use crate::error::value_error;
 use numpy::{IntoPyArray, PyArray1, PyArray2, PyUntypedArrayMethods};
 use pyo3::exceptions::PyValueError;
@@ -11,7 +11,6 @@ use vision_metrology::segment::{
 };
 use vm_primitives::Point2f;
 
-use crate::convert::{any_image_from_numpy, image_from_numpy, with_any_image};
 use crate::repr::opt;
 use crate::segment::{labels_from_numpy, parse_connectivity};
 
@@ -123,16 +122,16 @@ pub fn boundaries(
     loops_to_py(py, py.detach(|| native_boundaries(&map, conn)))
 }
 
-/// Label a binary `uint8` image (`pixel > 0`) and trace its components' boundaries.
+/// Label a mask and trace its components' boundaries.
 #[pyfunction]
 #[pyo3(signature = (img, connectivity=8))]
 pub fn boundaries_of_mask(
     py: Python<'_>,
-    img: In2<'_, u8>,
+    img: MaskIn<'_>,
     connectivity: u8,
 ) -> PyResult<Vec<Py<BoundaryLoop>>> {
     let conn = parse_connectivity(connectivity)?;
-    let image = image_from_numpy(py, &img)?;
+    let image = mask_from_numpy(&img)?;
     loops_to_py(py, py.detach(|| native_boundaries_of_mask(&image, conn)))
 }
 

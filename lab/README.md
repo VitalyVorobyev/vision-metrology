@@ -212,7 +212,8 @@ millimetre values alongside the pixel values:
   ellipse in the image, so the pixel `rms` then includes that shape difference and the
   millimetre `rms` does not. Under a strong tilt the `tukey` loss (an API setting) takes
   the difference for outliers and rejects good edges: at 40 degrees it can keep 4 of 24.
-  The millimetre values describe only the edges kept, so check `n_used`.
+  The millimetre values describe only the edges kept, so check the column `used`. A pixel fit on
+  less than half of its calipers has the status `low coverage`.
 - **Lines:** `rms` only; the line's position and direction are reported in pixels.
 - **Caliper edges:** their positions.
 

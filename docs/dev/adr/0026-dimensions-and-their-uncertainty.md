@@ -47,7 +47,7 @@ orders of magnitude.
 **A line fit keeps the extent of its points**, because a drawing's edge is finite.
 
 **The relations are plain functions in the module `relate`**, on `Fit` and on a
-`MeasuredPoint`. Each returns `Measured { value, sigma }` in the unit of its input. Millimetres
+`MeasuredPoint`. Each returns `Measured { value, sigma, status }` in the unit of its input. Millimetres
 come from mapping the caliper hits onto the plane and fitting there, so no relation needs to
 know a scale. The features are taken as independent and the propagation is first order.
 
@@ -71,7 +71,8 @@ know a scale. The features are taken as independent and the propagation is first
 
 **`Tolerance::check` compares one value with its limits.** Within `k` σ of a limit the verdict
 is `Uncertain`, after the idea of ISO 14253-1. A value without a σ is an error unless `k` is 0,
-and so is a NaN: neither may pass by omission. What a verdict means for the part stays with the
+and so is a NaN: neither may pass by omission. A value whose fits did not all converge is
+`Uncertain` where it would pass, because σ does not hold their error. What a verdict means for the part stays with the
 application ([ADR-0016](0016-scope-what-we-do-not-build.md)).
 
 **Rectangles and slots are fitted as one shape.** `fit_rect` solves for one angle, one centre

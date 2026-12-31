@@ -116,6 +116,7 @@ fn verdicts_go_wrong_when_a_fit_keeps_an_outlier() {
             Measured {
                 value: f64::from(fit.model.semi_axes.x),
                 sigma: fit.covariance().map(|c| c[(2, 2)].sqrt()),
+                status: FitStatus::Converged,
             }
         });
         assert!(got.iter().zip(bound).all(|(g, b)| *g <= b), "{name}");
@@ -139,6 +140,7 @@ fn few_points_pass_on_the_limit_more_often() {
             Measured {
                 value: f64::from(fit.model.p.y),
                 sigma: fit.covariance().map(|c| c[(1, 1)].sqrt()),
+                status: FitStatus::Converged,
             }
         });
         assert!((got[0] - percent).abs() < 1.5, "{n}: {got:?}");
@@ -243,19 +245,21 @@ fn a_wrong_edge_can_look_right() {
         ("stronger edge 6 px outside a side", &neighbour, 6.0),
     ] {
         let mut model = MetrologyModel::new();
-        model.add(MetrologyObject {
-            n_calipers: 24,
-            caliper_half_width: 3.0,
-            fit: FitConfig {
-                loss: RobustLoss::Tukey { c: 0.3 },
-                ..FitConfig::default()
-            },
-            ..MetrologyObject::new(MetrologyShape::Rectangle {
-                center: Point2f::new(cx, cy),
-                half_size: Vec2f::new(hx, hy),
-                angle: 0.0,
+        model
+            .add(MetrologyObject {
+                n_calipers: 24,
+                caliper_half_width: 3.0,
+                fit: FitConfig {
+                    loss: RobustLoss::Tukey { c: 0.3 },
+                    ..FitConfig::default()
+                },
+                ..MetrologyObject::new(MetrologyShape::Rectangle {
+                    center: Point2f::new(cx, cy),
+                    half_size: Vec2f::new(hx, hy),
+                    angle: 0.0,
+                })
             })
-        });
+            .expect("an object that can be measured");
         let found = model.apply(img, &Similarity2f::identity()).remove(0);
         let found = found.expect("measured");
         let MetrologyFit::Rectangle(fit) = &found.fit else {

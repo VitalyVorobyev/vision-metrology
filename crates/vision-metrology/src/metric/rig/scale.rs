@@ -105,7 +105,11 @@ impl RigTrajectory {
                 "rig: the external length is too small for the ratio to be finite",
             ));
         }
-        Ok(Some(Measured { value, sigma }))
+        Ok(Some(Measured {
+            value,
+            sigma,
+            status: external.status,
+        }))
     }
 
     /// The length of the chords along the path of `point` without the bias of the noise, and its

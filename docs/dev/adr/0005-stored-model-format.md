@@ -34,6 +34,8 @@ quantities.
   - Format 3 is the minimum that `load` accepts, because below it the document shape differs.
   - Bumps above it are additive: each adds `#[serde(default)]` fields, and an older document
     reads the value the field always implicitly meant.
+  - A field that only some models have is left out of the others, which are then written in the
+    format before it, so that an older release still reads them.
   - The current format is `FORMAT_VERSION`. What each format added is the table in its
     comment, in `crates/vision-metrology/src/matching/model/persist.rs`.
 

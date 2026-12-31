@@ -1,9 +1,11 @@
 //! What an edge tracker looks for, how far it searches, and how it chooses.
 
+use std::f32::consts::PI;
 use std::num::NonZeroUsize;
 
-use vm_primitives::Error;
+use vm_primitives::{Error, ImageView, Pixel};
 
+use crate::contrast::{Contrast, ImageScale};
 use crate::fit::RobustLoss;
 use crate::measure::caliper::check_strip;
 use crate::measure::stations::{non_negative, positive};
@@ -23,13 +25,13 @@ pub struct EdgeCaliper {
     /// profile averages. Keep it small on a tight bend, where a straight strip averages
     /// across the curve.
     pub half_width: f32,
-    /// Minimum `|derivative response|` for an edge, in input units per pixel of scan: the
-    /// unit of [`EdgeTrackConfig::saturation`] and [`EdgeCoupling::absent_level`], whatever
-    /// the profile's step. Re-tune for `u16` and `f32` images.
-    pub threshold: f32,
-    /// Maximum angle, in degrees, between the strip and the image gradient at an edge.
-    /// `180.0` disables the check.
-    pub max_obliquity_deg: f32,
+    /// Minimum `|derivative response|` for an edge, in pixel values per pixel of
+    /// scan, whatever the profile's step: as [`EdgeTrackConfig::saturation`] and
+    /// [`EdgeCoupling::absent_level`] are.
+    pub threshold: Contrast,
+    /// Maximum angle between the strip and the image gradient at an edge, in radians in
+    /// `(0, π]`. `π` disables the check.
+    pub max_obliquity: f32,
     /// How each profile is sampled and smoothed. The default differentiates with
     /// [`Derivative::Continuous`], which samples the image's Gaussian derivative at each
     /// profile point and does not lock to the pixel grid.
@@ -42,7 +44,7 @@ impl Default for EdgeCaliper {
         Self {
             half_width: 1.0,
             threshold: m.threshold,
-            max_obliquity_deg: 180.0,
+            max_obliquity: PI,
             profile: ProfileConfig {
                 derivative: Derivative::Continuous,
                 ..m.profile
@@ -57,11 +59,11 @@ impl EdgeCaliper {
     /// sample, so it is this one times the step.
     pub fn to_measure_config(&self, polarity: PolaritySelect) -> MeasureConfig {
         MeasureConfig {
-            threshold: self.threshold * self.profile.step,
+            threshold: self.threshold.scaled(self.profile.step),
             polarity,
             select: EdgeSelect::All,
             locate: Locate::default(),
-            max_obliquity_deg: self.max_obliquity_deg,
+            max_obliquity: self.max_obliquity,
             profile: self.profile,
         }
     }
@@ -116,9 +118,9 @@ impl Default for EdgeExpectation {
 /// gap is bridged smoothly.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EdgeCoupling {
-    /// The response, in input units per pixel, above which the path prefers measuring an
-    /// edge to calling the station absent.
-    pub absent_level: f32,
+    /// The response, in pixel values per pixel of scan, above which the path prefers
+    /// measuring an edge to calling the station absent.
+    pub absent_level: Contrast,
     /// The stiffness of the edge's offset along the curve; dimensionless.
     pub stiffness: f32,
     /// The largest change of the offset per pixel of curve.
@@ -133,7 +135,7 @@ pub struct EdgeCoupling {
 impl Default for EdgeCoupling {
     fn default() -> Self {
         Self {
-            absent_level: 4.0,
+            absent_level: Contrast::gray_levels(4.0),
             stiffness: 0.2,
             max_slope: 1.0,
             switch_cost: 2.0,
@@ -238,11 +240,11 @@ pub struct EdgeTrackConfig {
     pub max_offset: f32,
     /// The caliper each station measures with.
     pub caliper: EdgeCaliper,
-    /// `s`, the response at which an edge's evidence reaches half its ceiling, in input
-    /// units per pixel: re-tune for `u16` and `f32` images. An edge of response `g` has
+    /// `s`, the response at which an edge's evidence reaches half its ceiling, in pixel
+    /// values per pixel of scan. An edge of response `g` has
     /// evidence `e(g) = (g/s)/(1 + g/s)`, so one very strong edge does not outweigh a run
     /// of ordinary ones.
-    pub saturation: f32,
+    pub saturation: Contrast,
     /// Where the edge is expected: by default on the prior. Without it (`None`) nothing
     /// but strength and continuity separates the edge from a parallel one in the search
     /// window, and a parallel edge can take the whole curve with nothing in the result to
@@ -262,11 +264,27 @@ impl EdgeTrackConfig {
             spacing: 4.0,
             max_offset: 10.0,
             caliper: EdgeCaliper::default(),
-            saturation: 10.0,
+            saturation: Contrast::gray_levels(10.0),
             expected: Some(EdgeExpectation::default()),
             selection: EdgeSelection::default(),
             tuning: EdgeTrackTuning::default(),
         }
+    }
+
+    /// The config with its thresholds as numbers for `img`, where `mask` is not 0.
+    pub(super) fn resolved<P: Pixel>(
+        &self,
+        img: &ImageView<'_, P>,
+        mask: Option<ImageView<'_, u8>>,
+    ) -> Self {
+        let (mut cfg, mut scale) = (*self, ImageScale::default());
+        let slope = &mut |c: &mut Contrast| *c = Contrast::Raw(scale.slope(*c, img, mask));
+        slope(&mut cfg.caliper.threshold);
+        if let EdgeSelection::Coupled(c) = &mut cfg.selection {
+            slope(&mut c.absent_level);
+        }
+        cfg.saturation = scale.saturation(cfg.saturation, img, mask);
+        cfg
     }
 }
 
@@ -291,7 +309,7 @@ pub(super) fn validate(cfg: &EdgeTrackConfig) -> Result<(), Error> {
         "edge max_offset must be finite and positive",
     )?;
     positive(
-        cfg.saturation,
+        cfg.saturation.checked_value()?,
         "edge saturation must be finite and positive",
     )?;
     validate_caliper(&cfg.caliper)?;
@@ -318,7 +336,7 @@ pub(super) fn validate(cfg: &EdgeTrackConfig) -> Result<(), Error> {
     if let EdgeSelection::Coupled(c) = &cfg.selection {
         for (v, what) in [
             (
-                c.absent_level,
+                c.absent_level.checked_value()?,
                 "edge coupling absent_level must be finite and non-negative",
             ),
             (
@@ -353,12 +371,12 @@ fn validate_caliper(c: &EdgeCaliper) -> Result<(), Error> {
         "edge half_width must be finite and non-negative",
     )?;
     non_negative(
-        c.threshold,
+        c.threshold.checked_value()?,
         "edge threshold must be finite and non-negative",
     )?;
-    if !(c.max_obliquity_deg > 0.0 && c.max_obliquity_deg <= 180.0) {
+    if !(c.max_obliquity > 0.0 && c.max_obliquity <= PI) {
         return Err(Error::InvalidConfig(
-            "edge max_obliquity_deg must be in (0, 180]",
+            "edge max_obliquity must be in (0, pi] radians",
         ));
     }
     positive(

@@ -116,7 +116,7 @@ export const App: React.FC = () => {
   const [maxArcDev, setMaxArcDev] = useState(0.75);
   const [cornerDeg, setCornerDeg] = useState(28);
 
-  const [blobMode, setBlobMode] = useState<"otsu" | "adaptive" | "edge_regions">("adaptive");
+  const [blobMode, setBlobMode] = useState<"otsu" | "adaptive">("adaptive");
   const [adaptRadius, setAdaptRadius] = useState(45);
   const [adaptOffset, setAdaptOffset] = useState(12);
   const [morphOp, setMorphOp] = useState("open");
@@ -219,7 +219,7 @@ export const App: React.FC = () => {
             min_component_size: 8,
             max_line_dev: maxLineDev,
             max_arc_dev: maxArcDev,
-            corner_angle_deg: cornerDeg,
+            corner_angle: (cornerDeg * Math.PI) / 180,
           })
         );
         const res = JSON.parse(json) as EdgesContoursResult;
@@ -271,7 +271,7 @@ export const App: React.FC = () => {
           JSON.stringify({
             half_width: calHalfWidth,
             sigma: calSigma,
-            threshold: calThreshold,
+            threshold: { gray_levels: calThreshold },
             polarity: calPolarity,
             derivative:
               calDeriv === "dog"
@@ -634,11 +634,10 @@ export const App: React.FC = () => {
                 <Select
                   label="Segmentation Mode"
                   value={blobMode}
-                  onChange={(v) => setBlobMode(v as "otsu" | "adaptive" | "edge_regions")}
+                  onChange={(v) => setBlobMode(v as "otsu" | "adaptive")}
                   options={[
                     ["adaptive", "adaptive_threshold"],
                     ["otsu", "otsu_threshold"],
-                    ["edge_regions", "grow_regions (edgels)"],
                   ]}
                 />
                 {blobMode === "adaptive" && (

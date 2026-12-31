@@ -3,6 +3,7 @@
 use vm_primitives::Error;
 
 use super::config::{non_negative, positive};
+use crate::Contrast;
 
 /// How a ribbon's end is measured: a rim swept by rays from the middle of the chord between
 /// the walls' last points ([`RibbonCapper`](super::RibbonCapper)).
@@ -26,9 +27,9 @@ pub struct RibbonCapConfig {
     /// Standard deviation of the derivative of Gaussian each ray is sampled with, in
     /// pixels. A sample whose support (`4σ`) leaves the image or the mask is not evidence.
     pub sigma: f32,
-    /// `s`, the derivative at which an edge's evidence reaches half its ceiling, in input
-    /// units per pixel: re-tune for `u16` and `f32` images.
-    pub saturation: f32,
+    /// `s`, the derivative at which an edge's evidence reaches half its ceiling, in pixel
+    /// values per pixel of length.
+    pub saturation: Contrast,
     /// How far each ray searches from the chord's midpoint, in half chords: the rim can
     /// reach `reach · h` for the half chord `h`. At least 1, so the walls' last points are
     /// on every ray's search.
@@ -51,7 +52,7 @@ impl Default for RibbonCapConfig {
     fn default() -> Self {
         Self {
             sigma: 1.0,
-            saturation: 10.0,
+            saturation: Contrast::gray_levels(10.0),
             reach: 2.0,
             min_evidence: 0.3,
             min_coverage: 0.5,
@@ -99,7 +100,7 @@ const MAX_CELLS: f64 = (1u64 << 24) as f64;
 pub(super) fn validate_cap(cfg: &RibbonCapConfig) -> Result<(), Error> {
     positive(cfg.sigma, "ribbon cap sigma must be finite and positive")?;
     positive(
-        cfg.saturation,
+        cfg.saturation.checked_value()?,
         "ribbon cap saturation must be finite and positive",
     )?;
     if !(cfg.reach.is_finite() && cfg.reach >= 1.0) {

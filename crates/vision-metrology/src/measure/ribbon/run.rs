@@ -22,6 +22,7 @@ use super::result::{
 use super::stats::{Tally, ribbon_stats};
 use crate::curve::stations::{V2, perp};
 use crate::curve::uniform::{arc_lengths, chord_tangents, curvature, resample};
+use crate::measure::below::AllBelow;
 use crate::measure::caliper::Input;
 use crate::measure::stations::{
     Penalty, SolveScratch, longest_run_missing, offset_window, solve_offsets,
@@ -152,6 +153,8 @@ pub(super) struct Scratch {
     solve: SolveScratch,
     coupled: CoupledScratch,
     ends: EndScratch,
+    /// What the calipers of the last stage read.
+    below: AllBelow,
 }
 
 /// The gates of a stage whose caliper is `c`.
@@ -196,10 +199,12 @@ fn measure_station<P: Pixel, R: Probe>(
     g: &Gates,
     pose: &Pose,
     station: (Option<usize>, usize),
+    below: &mut AllBelow,
 ) -> Outcome {
     let strip = spec.place(pose.point, pose.normal);
     cal.set_placed_strip(strip);
     let (measured, seen) = probe.measure(cal, img, edges);
+    below.add(cal);
     let hit = match measured {
         Ok(()) => {
             retain_inside(edges, img);
@@ -250,12 +255,13 @@ fn measure_stage<P: Pixel, R: Probe>(
         s.poses.push(pose);
     }
     s.outs.clear();
+    s.below = AllBelow::default();
     match &cfg.pairing {
         RibbonPairing::PerStation => {
             let g = gates(cfg, c);
             for (i, pose) in s.poses.iter().enumerate() {
-                let out =
-                    measure_station(probe, cal, img, &mut s.edges, &spec, &g, pose, (pass, i));
+                let (edges, below, at) = (&mut s.edges, &mut s.below, (pass, i));
+                let out = measure_station(probe, cal, img, edges, &spec, &g, pose, at, below);
                 s.outs.push(out);
             }
             None
@@ -281,6 +287,7 @@ fn measure_stage<P: Pixel, R: Probe>(
                 &mut s.coupled,
                 &stage,
                 pass,
+                &mut s.below,
             ))
         }
     }
@@ -434,6 +441,7 @@ pub(super) fn run<P: Pixel, R: Probe>(
             stats,
             rejects: tally.to_vec(),
             path,
+            below_threshold: s.below.get(),
         },
         samples,
         track: RibbonTrack { passes, stop },

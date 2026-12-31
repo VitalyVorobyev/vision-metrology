@@ -10,6 +10,7 @@ mod ribbon_scene;
 use std::num::NonZeroUsize;
 
 use ribbon_scene::{Curve, P2, RibbonShape, Scene, Width};
+use vision_metrology::Contrast;
 use vision_metrology::measure::diagnostics::{explain, explain_edge, explain_ribbon};
 use vision_metrology::measure::{
     Caliper, Derivative, EdgeTrackConfig, EdgeTracker, Locate, MeasureArc, MeasureConfig,
@@ -51,7 +52,7 @@ fn every_placement_smooths_over_the_same_distance() {
         ),
     ] {
         let cfg = MeasureConfig {
-            threshold: 2.0,
+            threshold: Contrast::Raw(2.0),
             locate,
             profile: ProfileConfig {
                 sigma: 1.6,

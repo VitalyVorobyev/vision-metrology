@@ -47,14 +47,11 @@ def measure_bar() -> None:
         f"{len(trace.candidates)} candidates, {len(trace.edges)} edges, reject = {trace.reject}"
     )
 
-    # A strip that ends before the bar finds nothing. `measure` raises; `explain` says why.
+    # A strip that ends before the bar finds nothing. `reject` names the reason; `explain` shows why.
     cal.move_to_strip((2.0, 24.0), (22.0, 24.0), half_width=5.0)
-    try:
-        cal.measure(img)
-        raise AssertionError("expected MeasureRejected")
-    except vm.MeasureRejected as e:
-        print(f"  short strip: rejected, reason {e.args[0]!r}")
-        assert e.args[0] == "no_edge"
+    nothing = cal.measure(img)
+    print(f"  short strip: rejected, reason {nothing.reject!r}")
+    assert len(nothing) == 0 and nothing.reject == "no_edge"
     trace = cal.explain(img)
     peak = float(np.abs(trace.response).max())
     print(
@@ -79,7 +76,10 @@ def measure_circle() -> None:
     c = result.circle
     assert c is not None
     print(f"  measured centre ({c.cx:.3f}, {c.cy:.3f}), radius {c.r:.3f}")
-    print(f"  rms {result.rms:.4f} px, max_dev {result.max_dev:.4f} px, {result.n_used} calipers used")
+    print(
+        f"  rms {result.rms:.4f} px, max_dev {result.max_dev:.4f} px, "
+        f"{result.n_used} of {result.n_placed} calipers used"
+    )
     assert abs(c.cx - cx) < 0.05 and abs(c.cy - cy) < 0.05, (c.cx, c.cy)
     assert abs(c.r - r) < 0.05, c.r
 

@@ -1,5 +1,6 @@
 //! The end rim on small rendered ends with exact geometry.
 
+use crate::Contrast;
 use vm_primitives::{Error, Image, Point2f, Vec2f};
 
 use super::{RibbonCap, RibbonCapReject, RibbonCapper};
@@ -175,7 +176,7 @@ fn an_end_out_of_sight_is_unobserved() {
     assert_eq!(measure(&img, off, UP), Err(RibbonCapReject::Unobserved));
     let mask = Image::<u8>::zeros(10, 10);
     let mask = Some(mask.as_view());
-    let got = capper().measure(&img, mask.as_ref(), walls(10.0), UP, RibbonPolarity::Light);
+    let got = capper().measure(&img, mask, walls(10.0), UP, RibbonPolarity::Light);
     assert_eq!(got, Err(RibbonCapReject::Unobserved));
 }
 
@@ -187,7 +188,7 @@ fn a_masked_ray_is_not_evidence() {
     let cap = capper()
         .measure(
             &img,
-            Some(&mask.as_view()),
+            Some(mask.as_view()),
             walls(10.0),
             UP,
             RibbonPolarity::Light,
@@ -231,7 +232,7 @@ fn configs_out_of_range_are_rejected() {
     let ok = RibbonCapConfig::default();
     let bad: [fn(&mut RibbonCapConfig); 9] = [
         |c| c.sigma = 0.0,
-        |c| c.saturation = f32::NAN,
+        |c| c.saturation = Contrast::Raw(f32::NAN),
         |c| c.reach = 0.9,
         |c| c.min_evidence = 1.0,
         |c| c.min_coverage = 0.0,

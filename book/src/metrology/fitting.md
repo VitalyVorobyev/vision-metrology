@@ -43,6 +43,7 @@ A returned fit can still have stopped early. `Fit::status` says how it ended:
 | `Converged` | The last step was smaller than `FitConfig::tol` | Use it |
 | `NotConverged` | `max_iters` ran out first | Raise `max_iters`, or check `rms` and `max_dev` against your tolerance. If more iterations do not help, the arc is too short for the noise: use a known radius, or measure more of the circle |
 | `Incomplete` | A side or an end of a rectangle or slot object was not found | Read the parts that were, in `RectFit` or `SlotFit` |
+| `LowCoverage` | The fit of a `MetrologyModel` object used less than `min_share` of its calipers | Look at what covers the object. Lower `min_share` if only a part of it can be seen |
 | `AxisLimit` | The major axis of an ellipse grew to its limit | Do not use the axes: the arc is too short or too flat. Fit a circle or a line, or measure more of the outline |
 
 `fit_rect` and `fit_slot` take the points by side, fit one shape with right angles or parallel sides, and

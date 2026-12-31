@@ -269,7 +269,7 @@ assert_eq!(table.source.as_view().row(200)[900], 1);
 
 // Do the two views agree where both see the plane?
 let (a, b) = (&table.views[0], &table.views[1]);
-let same = masked_zncc(&a.image, &b.image, Some(&a.mask.as_view()), Some(&b.mask.as_view()))?;
+let same = masked_zncc(&a.image, &b.image, Some(a.mask.as_view()), Some(b.mask.as_view()))?;
 assert!(same.zncc.expect("contrast") > 0.99);
 # Ok::<(), vision_metrology::Error>(())
 ```
@@ -325,7 +325,7 @@ Several cameras that agree do not prove the scale right. A plane height that is 
 them makes every length wrong by the same factor, and their residuals stay small. Compare a length
 with one that you know from outside. For a single view that is a gauge on the plane. For a rig it
 is the path of the part, from an encoder or a robot. `trajectory` is the result of
-`RigPoseEstimator.estimate`:
+`RigPoseEstimator.estimate`, which is [experimental](../crates/vision-metrology/README.md#experimental):
 
 ```python
 encoder = vm.Measured(1250.0, 0.6)  # mm, and its standard deviation

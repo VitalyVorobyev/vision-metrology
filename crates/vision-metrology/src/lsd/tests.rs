@@ -121,6 +121,35 @@ fn a_circle_is_split_into_chords() {
     }
 }
 
+/// Degrees are refused, not taken for radians. 90° passes, however it was converted.
+#[test]
+fn an_angle_tolerance_in_degrees_is_an_error() {
+    let img = Image::from_fn(64, 64, |x, _| if x >= 32 { 200u8 } else { 20 });
+    let detect = |angle_tolerance| {
+        let cfg = LsdConfig {
+            angle_tolerance,
+            ..full_res()
+        };
+        LsdDetector::new().detect(&img, &cfg)
+    };
+    for bad in [22.5, 90.0, 1.58, f32::INFINITY, f32::NEG_INFINITY, f32::NAN] {
+        let Err(Error::InvalidConfig(why)) = detect(bad) else {
+            panic!("{bad} was accepted");
+        };
+        assert!(why.contains("angle_tolerance") && why.contains("radians"));
+    }
+    let right = core::f32::consts::FRAC_PI_2;
+    for good in [
+        0.0,
+        right,
+        right.next_up(),
+        90f32.to_radians(),
+        90f64.to_radians() as f32,
+    ] {
+        assert!(detect(good).is_ok(), "{good}");
+    }
+}
+
 /// A setting that means nothing is an error, also on an image without a pixel.
 #[test]
 fn a_bad_config_is_an_error_and_nothing_to_find_an_empty_list() {
@@ -132,7 +161,7 @@ fn a_bad_config_is_an_error_and_nothing_to_find_an_empty_list() {
         cfg
     };
     for cfg in [
-        with(|c| c.ang_th = f32::NAN),
+        with(|c| c.angle_tolerance = 22.5),
         with(|c| c.log_eps = f32::NAN),
         with(|c| c.density_th = f32::NAN),
         with(|c| c.min_length = f32::NAN),

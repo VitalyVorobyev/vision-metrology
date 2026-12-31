@@ -206,6 +206,48 @@ pub(crate) fn image_to_numpy<T: Element + Copy>(
         .map_err(|e| PyValueError::new_err(e.to_string()))
 }
 
+/// A mask argument: a 2-D `uint8` array, of which every value but 0 is in the mask, or a
+/// `bool` array, such as `image > 100`. Another dtype is a `TypeError`.
+pub enum MaskIn<'py> {
+    U8(In2<'py, u8>),
+    Bool(In2<'py, bool>),
+}
+
+impl<'a, 'py> FromPyObject<'a, 'py> for MaskIn<'py> {
+    type Error = PyErr;
+
+    fn extract(obj: Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
+        refuse_masked(&obj)?;
+        if let Ok(array) = obj.extract::<In2<'py, u8>>() {
+            return Ok(Self::U8(array));
+        }
+        if let Ok(array) = obj.extract::<In2<'py, bool>>() {
+            return Ok(Self::Bool(array));
+        }
+        Err(PyTypeError::new_err(format!(
+            "expected a 2-D uint8 or bool array, got {}",
+            received(&obj)
+        )))
+    }
+}
+
+/// The mask as an image that is not 0 where it is set.
+pub(crate) fn mask_from_numpy(mask: &MaskIn<'_>) -> PyResult<Image<u8>> {
+    let (shape, values) = match mask {
+        MaskIn::U8(array) => (array.shape(), array.row_major()?),
+        MaskIn::Bool(array) => {
+            let truths = array.truths()?.into_iter();
+            (array.shape(), truths.map(|t| u8::from(t) * 255).collect())
+        }
+    };
+    Image::from_vec(shape[1], shape[0], values).map_err(|e| value_error_in("image error", e))
+}
+
+/// [`mask_from_numpy`] of an optional argument.
+pub(crate) fn optional_mask(mask: Option<MaskIn<'_>>) -> PyResult<Option<Image<u8>>> {
+    mask.as_ref().map(mask_from_numpy).transpose()
+}
+
 /// The rows of an `(N, K)` array. `name` is the argument's name for the error message.
 pub(crate) fn rows_from_numpy<const K: usize, T: Element + Copy>(
     array: &In2<'_, T>,

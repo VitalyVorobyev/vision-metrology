@@ -184,7 +184,7 @@ has NaN in `xyz` and its reason in `reject`.
 - **Frame.** Points are in the camera frame. Pass a pose, camera from reference, to get
   them in the reference frame, such as a table. See [Metric measurement](metric.md#poses).
 - **Rejections.** A scan line has no point when it has no stripe (`InvalidSample`), when
-  its ray meets the sheet at less than `min_incidence_deg`, 5° by default (`GrazingRay`),
+  its ray meets the sheet at less than `min_incidence`, in radians and 5° by default (`GrazingRay`),
   when they meet behind the camera (`BehindCamera`), or when the lens model
   [cannot place the pixel](metric.md#measure-on-a-plane) (`OutsideLensView`).
 - **Precision.** `mm_per_px` says how far the point moves for one pixel of error in the

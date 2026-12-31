@@ -22,11 +22,8 @@ numbers: [in Rust](../crates/vision-metrology/examples/part_dimensions.rs) and
 ## In short
 
 ```rust
-use vision_metrology::Point2f;
-use vision_metrology::fit::{FitConfig, fit_circle, fit_line};
-use vision_metrology::relate::{
-    GapReference, Tolerance, Verdict, diameter, gap, point_line_distance,
-};
+use vision_metrology::prelude::*;
+use vision_metrology::relate::{GapReference, Verdict};
 
 // Edge points in millimetres: two sides of a plate, and a hole. Each is off by 0.004 mm.
 let off = |i: i32| if i % 4 < 2 { 0.004 } else { -0.004 };
@@ -139,7 +136,8 @@ parts, moved by calculation, 0.01 to 0.06 px, against 0.1 to 0.8 px from the lig
 **Check the fit before the tolerance.** [Two wrong edges](evidence/dimensions.md#wrong-and-sure-of-it) came
 out `Converged`, with a `max_dev` under 0.04 px and a `sigma` under 0.01 px: a cover 0.6 px outside half a
 side, and a stronger edge 6 px beside the right one.
-- Compare `n_used` with the number of calipers. The cover left 21 of 24, the stronger edge all 24. On real
+- Compare `n_used` with the number of calipers. Below half of them the status is
+  `FitStatus::LowCoverage`, and `MetrologyObject::min_share` sets another limit. The cover left 21 of 24, the stronger edge all 24. On real
   parts a limit of 75 % found 5 of 5 rivets that were measured on the wrong ring.
 - Compare the value with the nominal size. Further off than the part can be made is a wrong edge, not a
   bad part.
@@ -223,7 +221,7 @@ model.add(MetrologyObject {
         half_size: Vec2f::new(60.0, 40.0),
         angle: 0.0,
     })
-});
+}).expect("an object that can be measured");
 let found = model.apply(&img, &Similarity2f::new(Vec2f::new(128.0, 96.0), 0.0, 1.0));
 let MetrologyFit::Rectangle(fit) = &found[0].as_ref().expect("measured").fit else {
     panic!("a rectangle")
@@ -258,10 +256,12 @@ assert!(square.zone.value < 0.02);
 |---|---|
 | `Pass` | within the limits, by at least `k` `sigma` |
 | `Fail` | outside a limit, by more than `k` `sigma` |
-| `Uncertain` | too near a limit to tell. Measure again, or better |
+| `Uncertain` | too near a limit to tell, or from a fit that is not converged. Measure again, or better |
 
 - `k = 0` compares the value alone. One limit may be open: a squareness has only an upper one.
 - A value that is not a number, or without `sigma` where `k` needs one, is an error. It never passes.
+- `Measured::status` is that of the fits the value is from. When one is not `Converged`, such as
+  `LowCoverage`, the value may fail but not pass, whatever `k` is: `sigma` does not hold that error.
 
 **`k = 2` lets 1 in 40 parts that lie exactly on a limit pass, and more with few points**, because `sigma`
 is then itself uncertain. What counts is the number of points over the number of parameters: 2 for a

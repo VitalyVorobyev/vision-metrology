@@ -15,10 +15,13 @@ def bar(dtype=np.uint8, first=30, last=60):
     return img
 
 
-def rejection(call, *args, error=vm.MeasureRejected):
-    with pytest.raises(error) as caught:
-        call(*args)
-    return caught.value.args[0]
+def rejection(call, *args):
+    """Why nothing was found, from a result without anything in it."""
+    found = call(*args)
+    assert len(found) == 0 and not found and list(found) == []
+    with pytest.raises(IndexError, match=found.reject or "0 of 0"):
+        found[0]
+    return found.reject
 
 
 def across(**config):
@@ -34,7 +37,9 @@ def across(**config):
 def test_a_caliper_and_its_trace(dtype):
     img = bar(dtype)
     caliper = across()
-    up, down = caliper.measure(img)
+    found = caliper.measure(img)
+    up, down = found
+    assert (canon(found.edges), canon(found[-1]), found.reject) == (canon([up, down]), canon(down), None)
     assert (up.x, up.y, up.t, up.polarity) == (pytest.approx(29.5, abs=0.01), 40, up.x - 45, "rising")
     assert (down.x, down.polarity) == (pytest.approx(59.5, abs=0.01), "falling")
     assert up.amplitude > 0
@@ -50,12 +55,12 @@ def test_a_caliper_and_its_trace(dtype):
     assert np.array_equal(caliper.profile(), trace.profile)
     assert (trace.profile[0], trace.profile[30]) == (0, 200) and 0 < trace.smoothed[14] < 200
     assert np.argmax(trace.response) in (14, 15) and len(trace.candidates) == 2
-    assert trace.threshold == vm.MeasureConfig().threshold
+    assert trace.threshold == vm.MeasureConfig().threshold.resolve_slope_for(img) == 5.0
 
     flat = np.full((90, 100), 128, dtype)
     assert rejection(caliper.measure, flat) == rejection(caliper.measure_pairs, flat) == "no_edge"
     assert (caliper.explain(flat).reject, caliper.explain(flat).edges) == ("no_edge", [])
-    assert caliper.measure_pairs(bar(dtype, last=100)) == [], "one edge makes no pair"
+    assert rejection(caliper.measure_pairs, bar(dtype, last=100)) is None, "one edge makes no pair"
 
 
 def test_caliper_shapes_and_their_moves():
@@ -69,7 +74,7 @@ def test_caliper_shapes_and_their_moves():
     }
     elsewhere = {"rect": ((9.0, 9.0), 1.0, 5.0, 2.0), "radial": ((9.0, 9.0), 5.0, 1.0, 2.0, 1.0),
                  "strip": ((9.0, 9.0), (20.0, 9.0)), "arc": ((9.0, 9.0), 5.0, 0.0, 1.0, 1.0)}
-    config = vm.MeasureConfig(sigma=1.5, threshold=3.0)
+    config = vm.MeasureConfig(sigma=1.5, threshold=vm.Contrast.raw(3.0))
     for name, (place, xs) in shapes.items():
         there = getattr(vm.Caliper, name)(*place, config=config)
         moved = getattr(vm.Caliper, name)(*elsewhere[name], config=config)
@@ -85,14 +90,14 @@ def test_caliper_shapes_and_their_moves():
             getattr(moved, f"move_to_{name}")(*place[:-1], -1.0 if name != "strip" else 0)
         assert canon(moved.explain(ring)) == canon(there.explain(ring)), name
     # `t` grows from the start, whichever way an arc runs.
-    ahead, back = (vm.Caliper.arc((50.0, 60.0), 40.0, *a, 1.0).measure_pairs(bar().T.copy())
+    ahead, back = (vm.Caliper.arc((40.0, 60.0), 40.0, *a, 1.0).measure_pairs(bar().T.copy())
                    for a in ((-1.0, 1.0), (0.0, -1.0)))
     assert ahead[0].width == pytest.approx(back[0].width, abs=0.01)
     assert 0 < back[0].first.t < back[0].second.t < 40
 
 
 def strip(start, end, **config):
-    defaults = dict(sigma=1.0, threshold=0.01, derivative="smooth_then_central", kernel_radius_px=3.0)
+    defaults = dict(sigma=1.0, threshold=vm.Contrast.raw(0.01), derivative="smooth_then_central", kernel_radius_px=3.0)
     return vm.Caliper.strip(start, end, samples=64, config=vm.MeasureConfig(**{**defaults, **config}))
 
 
@@ -140,6 +145,15 @@ def test_a_config_selects_the_edges():
                 dict(select="in_order", sequence=["rising", "falling", "rising"])):
         with pytest.raises(vm.ConfigError):
             vm.MeasureConfig(**bad)
+
+
+
+def test_a_result_compares_as_a_list():
+    caliper = across()
+    for found, flat in ((caliper.measure(bar()), caliper.measure(0 * bar())),
+                        (caliper.measure_pairs(bar()), caliper.measure_pairs(0 * bar()))):
+        assert flat == [] and [] == flat and found != [] and flat != ()
+        assert found == list(found) and found != list(found)[:-1] and found != flat
 
 
 def test_where_a_caliper_locates_the_edge():
@@ -213,6 +227,22 @@ def model_of(*objects):
     return model
 
 
+def test_a_fit_of_a_few_calipers_says_so():
+    """A bore with two thirds of its rim under a cover."""
+    img = disc(40.0)  # around (70, 90)
+    y, x = np.mgrid[:160, :160]
+    img[np.degrees(np.arctan2(y - 90, x - 70)) % 360 < 235] = 110
+    bore = vm.MetrologyShape.circle((70.0, 90.0), 40.0)
+    for settings, status in (({}, "low_coverage"), (dict(min_share=0.0), "converged")):
+        (r,) = model_of((bore, settings)).apply(img, 0.0, 0.0)
+        assert r.n_used < 16 and r.n_placed == 32
+        assert (r.status, r.circle.status) == (status, status)
+        size = vm.diameter(r.circle)
+        verdict = vm.Tolerance(70, 90).check(size.with_allowance(0.1), k=0)
+        assert (size.status, verdict) == (status, "pass" if status == "converged" else "uncertain")
+        assert vm.Tolerance(upper=70).check(size, k=0) == "fail"
+
+
 def test_a_model_on_a_moved_part():
     """The part's circle, off the model's origin, on a disc around (70, 90)."""
     circle = vm.MetrologyShape.circle((35.0, 10.0), 20.0)
@@ -254,6 +284,51 @@ def test_a_model_on_a_moved_part():
             model.layout(0.0, 0.0, scale=scale)
 
 
+def test_a_match_is_a_place():
+    """Teach a bracket and its bore, find the turned bracket elsewhere, and measure the bore
+    there: a match brings its origin, and a pose without one says what is missing."""
+    def part(cx, cy, turn):
+        y, x = np.mgrid[:320, :420].astype(float)
+        c, s = np.cos(turn), np.sin(turn)
+        u, v = c * (x - cx) + s * (y - cy), c * (y - cy) - s * (x - cx)
+        plate = np.minimum(np.minimum(50 - abs(u), 36 - abs(v)), 60 - abs(u + v))
+        inside = np.minimum(plate, np.hypot(u - 18, v + 6) - 15)
+        return (40 + 160 * np.clip(inside + 0.5, 0, 1)).round().astype(np.uint8)
+
+    shapes = vm.ShapeModel(part(100, 90, 0.0), (44, 48, 112, 84))
+    scene = part(262.3, 171.6, 0.4)
+    (match,) = vm.ShapeMatcher().find(scene, shapes)
+    model = model_of((vm.MetrologyShape.circle((118.0, 84.0), 15.0), dict(caliper_half_len=5.0)))
+    (bore,) = model.apply(scene, match)
+    assert bore.status == "converged" and 2 * bore.circle.r == pytest.approx(30.0, abs=0.05)
+    (traced,) = model.explain(scene, match)
+    assert canon(traced.result) == canon(bore)
+    assert canon(model.layout(match)[0]) == canon([c.placement for c in traced.calipers])
+
+    # The hole is where the image it was drawn in says, whatever the frame of the model.
+    c, s = np.cos(0.4), np.sin(0.4)
+    hole = (262.3 + 18 * c + 6 * s, 171.6 + 18 * s - 6 * c)
+    turned = vm.ShapeModel(part(100, 90, 0.0), (44, 48, 112, 84), vm.ShapeModelConfig(reference_angle=1.0))
+    for other in (shapes, turned, turned.resample_at(1.0)):
+        (found,) = vm.ShapeMatcher().find(scene, other)
+        placed = np.array(found.reference_matrix()) @ (118.0, 84.0, 1.0)
+        assert tuple(placed) == pytest.approx(hole, abs=0.1)
+        (bore,) = model.apply(scene, found)
+        assert (bore.status, bore.circle.cx, bore.circle.cy) == ("converged", *(pytest.approx(v, abs=0.03) for v in hole))
+
+    pose = (match.x, match.y, match.angle, match.scale)
+    (same,) = model.apply(scene, *pose, origin=shapes.origin)
+    assert same.circle.r == pytest.approx(bore.circle.r, abs=1e-3)
+    calls = [lambda *a, **k: model.apply(scene, *a, **k), model.layout, lambda *a, **k: model.explain(scene, *a, **k)]
+    for call in calls:
+        with pytest.raises(vm.ConfigError, match="origin is missing"):
+            call(*pose)
+        for args, more in ((([match],), {}), ((None,), {}), ((3.0,), {}), ((match, 1.0), {}),
+                           ((match,), dict(origin=(0.0, 0.0)))):
+            with pytest.raises(TypeError, match="ShapeMatch"):
+                call(*args, **more)
+
+
 def test_an_object_uses_its_own_settings():
     img = disc(30.0)
     img[84:97, 94:109] = 200  # the first caliper finds an edge 8 px outside the rim
@@ -269,10 +344,10 @@ def test_an_object_uses_its_own_settings():
         assert (placed[0].half_len, placed[0].half_width) == (12, 2)
     half = model_of((vm.MetrologyShape.circle((70.0, 90.0), 30.0, (0.0, 1.0)), settings))
     assert max(p.angle for p in half.layout(0.0, 0.0)[0]) <= 1.0
-    bad, good = model_of((vm.MetrologyShape.circle((0.0, 0.0), 0.0), {}),
-                         (vm.MetrologyShape.line((0.0, 5.0), (10.0, 5.0)), dict(n_calipers=3))
-                         ).layout(1.0, 2.0)
-    assert isinstance(bad, vm.MetrologyError)
+    with pytest.raises(vm.ConfigError, match="radius"):
+        model_of((vm.MetrologyShape.circle((0.0, 0.0), 0.0), {}))
+    (good,) = model_of((vm.MetrologyShape.line((0.0, 5.0), (10.0, 5.0)), dict(n_calipers=3))
+                       ).layout(1.0, 2.0, origin=(0.0, 0.0))
     assert [(p.kind, p.center, p.radius) for p in good] == [
         ("rect", pytest.approx((x, 7), abs=1e-4), None) for x in (1, 6, 11)]
 
@@ -428,27 +503,61 @@ def test_the_ends_of_a_ribbon():
         assert traced.evidence.dtype == np.bool_
 
     capper = vm.RibbonCapper()
-    cap = capper.measure(image, walls, heading)
+    end = capper.measure(image, walls, heading)
+    cap = end.cap
+    assert (end.station, end.reject) == (None, None)
     assert off_rim(cap.rim) < 0.3 and cap.evidence > 0.6
     assert (cap.extent, cap.half_chord) == pytest.approx((15, 15), abs=0.3)
     assert cap.center == pytest.approx(MIDDLE + 60 * ALONG, abs=0.01)
     np.testing.assert_allclose(cap.rim[[0, -1]], walls, atol=1e-4)
     keep = np.ones_like(image)
-    assert canon(capper.measure(image, walls, heading, mask=keep)) == canon(cap)
+    assert canon(capper.measure(image, walls, heading, mask=keep).cap) == canon(cap)
     middle = tuple(tuple(np.array(w) - 60 * ALONG) for w in walls)
     for want, args in [("weak", (np.full_like(image, 40), walls, heading)),
                        ("weak", (image, walls, heading, "dark")),
                        ("geometry", (image, (walls[0], walls[0]), heading)),
                        ("open", (image, middle, heading))]:
-        assert rejection(capper.measure, *args, error=vm.RibbonCapRejected) == want
+        end = capper.measure(*args)
+        assert (end.cap, end.reject) == (None, want)
     with pytest.raises(vm.ConfigError):
         capper.measure(image, walls, heading, polarity="grey")
 
 
+def test_a_threshold_takes_the_full_scale():
+    """5 grey levels of an 8-bit image, in each of them; a plain number has no unit. One that
+    nothing can pass says so."""
+    img = bar(np.uint8)
+    rect = ((44.5, 40.0), 0.0, 30.0, 6.0)
+    want = [e.x for e in vm.Caliper.rect(*rect).measure(img)]
+    small = img.astype(np.float32) / 255
+    for other, full_scale in ((img.astype(np.uint16) * 257, 65535), (small, 1)):
+        config = vm.MeasureConfig(threshold=vm.Contrast.gray_levels(5, full_scale=full_scale))
+        assert [e.x for e in vm.Caliper.rect(*rect, config).measure(other)] == pytest.approx(want, abs=1e-3)
+    assert repr(config.threshold) == "Contrast.gray_levels(5.0, full_scale=1.0)"
+    with pytest.raises(vm.ConfigError, match="full_scale"):
+        vm.Caliper.rect(*rect, vm.MeasureConfig(threshold=vm.Contrast.gray_levels(5, full_scale=0)))
+
+    lost = vm.Caliper.rect(*rect).measure(small)
+    trace = vm.Caliper.rect(*rect).explain(small)
+    model = model_of((vm.MetrologyShape.circle((44.0, 40.0), 15.0), {}))
+    (failed,), (traced,) = model.apply(small, 0.0, 0.0), model.explain(small, 0.0, 0.0)
+    prior = np.array([[31, 20], [31, 70]], np.float32)
+    edge = vm.EdgeTracker(vm.EdgeTrackConfig("any")).track(small, prior)
+    ribbon = vm.RibbonTracker().track(small, prior)
+    assert lost.reject == "no_edge" and "full_scale" in repr(lost)
+    for hint in (lost.hint, trace.hint, failed.message, traced.result.message, edge.hint, ribbon.hint):
+        assert "full_scale" in hint
+    with pytest.raises(IndexError, match="full_scale"):
+        lost[0]
+    assert vm.Caliper.rect(*rect).measure(img).hint is None
+    with pytest.raises(TypeError, match="threshold"):
+        vm.MeasureConfig(threshold=5.0)
+
+
 def test_a_ribbon_caliper_as_a_measure_config():
-    m = vm.RibbonCaliper(threshold=7.0, sigma=1.5, step=0.5, off_image="reject").to_measure_config()
+    m = vm.RibbonCaliper(threshold=vm.Contrast.raw(7.0), sigma=1.5, step=0.5, off_image="reject").to_measure_config()
     assert (m.select, m.polarity, m.threshold, m.sigma, m.step, m.off_image) == (
-        "all", "any", 7.0, 1.5, 0.5, "reject")
+        "all", "any", vm.Contrast.raw(7.0), 1.5, 0.5, "reject")
 
 
 # ---------------------------------------------------------------------------

@@ -425,7 +425,7 @@ fn caliper_ratios(spacing: f64, half_width: f64, deg: f64) -> [f64; 2] {
     object.caliper_half_width = half_width as f32;
     object.caliper_half_len = 8.0;
     let mut model = MetrologyModel::new();
-    model.add(object);
+    model.add(object).expect("an object that can be measured");
     let mut spreads: [Spread; 2] = Default::default();
     for trial in 0..400 {
         let img = noisy_edge(size, deg, 6.0, &mut Normal::new(trial + 1));

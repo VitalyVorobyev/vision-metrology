@@ -122,7 +122,7 @@ Never commit anything from the output directory.
   | `track.max_offset` | 8 px | the sweep runs to 12 px, so its top straddles the reach |
   | `spacing` | 2 px | cracks are a few pixels wide and wiggle on that scale |
   | `threshold` | 3 grey levels | faint cracks |
-  | `measure.max_obliquity_deg` | 180° (off) | a rough crack wall's gradient direction is unreliable |
+  | `measure.max_obliquity` | 180° (off) | a rough crack wall's gradient direction is unreliable |
   | everything else | library defaults | including `sigma` 1 px and 3 passes |
 
   `--threshold 5 --obliquity 30 --name tracker_defaults` reruns with the library's own

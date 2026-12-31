@@ -2,6 +2,7 @@
 //! ribbon's end is measured. `RibbonConfig.ends` holds one, or `None` to leave the ends
 //! unmeasured; `RibbonCapper(config)` measures one end on its own.
 
+use super::Contrast;
 use crate::error::ConfigError;
 use crate::repr::{PyRepr, class_repr};
 use pyo3::prelude::*;
@@ -77,7 +78,7 @@ impl RibbonCapTuning {
 ///
 /// The rim is searched over rays from the middle of the chord between the walls' last
 /// points, out to `reach` half chords, for the outward edge from ribbon to background.
-/// `sigma` is the derivative's scale in px; `saturation` the edge response, in input units
+/// `sigma` is the derivative's scale in px; `saturation` the edge response, in pixel values
 /// per px, at which evidence reaches half its full weight; `min_evidence` in `[0, 1)` and
 /// `min_coverage` in `(0, 1]` decide when the rim is measured. `tuning` is a copy: change
 /// it by assigning a whole new value.
@@ -85,7 +86,7 @@ impl RibbonCapTuning {
 #[derive(Debug, Clone)]
 pub struct RibbonCapConfig {
     pub sigma: f32,
-    pub saturation: f32,
+    pub saturation: Contrast,
     pub reach: f32,
     pub min_evidence: f32,
     pub min_coverage: f32,
@@ -101,7 +102,7 @@ impl RibbonCapConfig {
     ))]
     pub fn new(
         sigma: Option<f32>,
-        saturation: Option<f32>,
+        saturation: Option<Contrast>,
         reach: Option<f32>,
         min_evidence: Option<f32>,
         min_coverage: Option<f32>,
@@ -136,7 +137,7 @@ impl RibbonCapConfig {
     pub(crate) fn from_native(n: &NativeRibbonCapConfig) -> Self {
         Self {
             sigma: n.sigma,
-            saturation: n.saturation,
+            saturation: n.saturation.into(),
             reach: n.reach,
             min_evidence: n.min_evidence,
             min_coverage: n.min_coverage,
@@ -148,7 +149,7 @@ impl RibbonCapConfig {
     pub fn to_native(&self) -> PyResult<NativeRibbonCapConfig> {
         Ok(NativeRibbonCapConfig {
             sigma: self.sigma,
-            saturation: self.saturation,
+            saturation: self.saturation.into(),
             reach: self.reach,
             min_evidence: self.min_evidence,
             min_coverage: self.min_coverage,

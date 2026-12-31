@@ -38,10 +38,11 @@ use corrmatch::{
     CompileConfig, MatchConfig as CorrMatchConfig, Matcher as CorrMatcher, RotationSearch,
     Template as CorrTemplate,
 };
+use vision_metrology::Contrast;
 use vision_metrology::fit::{FitConfig, RansacConfig, fit_ellipse};
 use vision_metrology::matching::diagnostics::match_point_scores;
 use vision_metrology::matching::{
-    Contrast, Polarity, ShapeMatch, ShapeMatcher, ShapeModel, ShapeModelBuilder, ShapeModelConfig,
+    Polarity, ShapeMatch, ShapeMatcher, ShapeModel, ShapeModelBuilder, ShapeModelConfig,
     ShapeSearchConfig,
 };
 use vision_metrology::vm_primitives::wrap_angle;

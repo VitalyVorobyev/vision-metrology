@@ -182,20 +182,20 @@ fn masked_pixels_never_change_tracking_or_measurement() {
     let reference = tracker.track(&img, &open(&prior), None).unwrap();
     assert_eq!(
         tracker
-            .track(&img, &open(&prior), Some(&mask.as_view()))
+            .track(&img, &open(&prior), Some(mask.as_view()))
             .unwrap(),
         reference
     );
     let wrong = Image::from_vec(h, w, vec![1u8; w * h]).unwrap();
     assert!(matches!(
-        tracker.track(&img, &open(&prior), Some(&wrong.as_view())),
+        tracker.track(&img, &open(&prior), Some(wrong.as_view())),
         Err(Error::SizeMismatch { .. })
     ));
     for row in mask.data_mut().chunks_exact_mut(w) {
         row[130..200].fill(0);
     }
     let mask = mask.as_view();
-    let got = tracker.track(&img, &open(&prior), Some(&mask)).unwrap();
+    let got = tracker.track(&img, &open(&prior), Some(mask)).unwrap();
     assert!(got.summary.support > 0.3 && got.summary.support < 0.9);
     assert!(
         got.samples
@@ -207,7 +207,7 @@ fn masked_pixels_never_change_tracking_or_measurement() {
             *value = 255 - *value;
         }
     }
-    let trace = explain_ribbon(&mut tracker, &img, &open(&prior), Some(&mask)).unwrap();
+    let trace = explain_ribbon(&mut tracker, &img, &open(&prior), Some(mask)).unwrap();
     assert_eq!(trace.result, got);
     assert_ne!(tracker.track(&img, &open(&prior), None).unwrap(), got);
 }
@@ -229,7 +229,7 @@ fn a_mask_can_hide_just_one_wall() {
     let prior = [Point2f::new(20., 89.5), Point2f::new(200., 89.5)];
     let got = RibbonTracker::new(cfg)
         .unwrap()
-        .track(&img, &open(&prior), Some(&mask.as_view()))
+        .track(&img, &open(&prior), Some(mask.as_view()))
         .unwrap();
     let middle = &got.samples[got.samples.len() / 2];
     assert!(middle.hit.is_err());

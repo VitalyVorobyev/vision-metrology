@@ -120,7 +120,9 @@ fn main() -> Result<()> {
         loss: RobustLoss::Tukey { c: 2.0 },
         ..FitConfig::default()
     };
-    metrology.add(object);
+    metrology
+        .add(object)
+        .expect("an object that can be measured");
 
     // ---- Inspect ------------------------------------------------------
     println!(
@@ -146,7 +148,7 @@ fn main() -> Result<()> {
             continue;
         };
 
-        let results = metrology.apply(&img, &m.pose);
+        let results = metrology.apply(&img, &m.reference_pose);
         let Some(Ok(MetrologyResult {
             fit: MetrologyFit::Circle(fit),
             ..

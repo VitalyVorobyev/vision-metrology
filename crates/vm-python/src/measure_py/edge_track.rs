@@ -1,7 +1,7 @@
 //! `EdgeTracker`, `TrackedEdge` and `EdgeTrace`.
 
 use crate::convert::{
-    In2, any_image_from_numpy, image_from_numpy, points_from_float_array, with_any_image,
+    MaskIn, any_image_from_numpy, optional_mask, points_from_float_array, with_any_image,
 };
 use crate::error::value_error;
 use crate::repr::opt;
@@ -15,7 +15,7 @@ use vision_metrology::measure::{
 };
 use vm_primitives::Image;
 
-use super::caliper::CaliperTrace;
+use super::caliper::{CaliperTrace, hint};
 use super::ribbon::rows;
 use crate::config::EdgeTrackConfig;
 use crate::shared::Shared;
@@ -38,7 +38,8 @@ use crate::shared::Shared;
 /// curve without an observation), `residual_rms` and `residual_max` (px), `margin` (the
 /// lower quartile of the stations' margins, `None` when no station has one), `rejects`
 /// (counts by reason), and `reject`, `None` or why the run as a whole is not to be
-/// trusted: "too_few_observed" or "gap_too_long".
+/// trusted: "too_few_observed" or "gap_too_long". `hint` is set when no station could have
+/// had an edge: what the strips read differs by less than the threshold.
 #[pyclass(get_all, skip_from_py_object)]
 pub struct TrackedEdge {
     pub curve: Py<PyArray2<f32>>,
@@ -65,6 +66,7 @@ pub struct TrackedEdge {
     pub irls_iters: usize,
     pub rejects: Py<PyDict>,
     pub reject: Option<&'static str>,
+    pub hint: Option<String>,
 }
 
 impl TrackedEdge {
@@ -134,6 +136,7 @@ impl TrackedEdge {
             irls_iters: sum.irls_iters,
             rejects: rejects.unbind(),
             reject: sum.reject.map(|r| r.as_str()),
+            hint: hint(sum.below_threshold),
         })
     }
 }
@@ -222,9 +225,8 @@ pub struct EdgeTracker {
 
 /// The prior as a curve, open or closed, and the mask as an image.
 fn arguments(
-    py: Python<'_>,
     prior: &Bound<'_, PyAny>,
-    mask: Option<In2<'_, u8>>,
+    mask: Option<MaskIn<'_>>,
     closed: bool,
 ) -> PyResult<(Curve, Option<Image<u8>>)> {
     let points = points_from_float_array(prior, "prior")?;
@@ -234,7 +236,7 @@ fn arguments(
         Curve::open(points)
     }
     .map_err(value_error)?;
-    let mask = mask.map(|m| image_from_numpy(py, &m)).transpose()?;
+    let mask = optional_mask(mask)?;
     Ok((prior, mask))
 }
 
@@ -271,17 +273,18 @@ impl EdgeTracker {
         py: Python<'_>,
         image: &Bound<'_, PyAny>,
         prior: &Bound<'_, PyAny>,
-        mask: Option<In2<'_, u8>>,
+        mask: Option<MaskIn<'_>>,
         closed: bool,
     ) -> PyResult<TrackedEdge> {
-        let (prior, mask) = arguments(py, prior, mask, closed)?;
+        let (prior, mask) = arguments(prior, mask, closed)?;
         let mask = mask.as_ref().map(|m| m.as_view());
         let any = any_image_from_numpy(py, image)?;
         let edge = self
             .state
-            .with(py, |(tracker, _)| {
-                with_any_image!(any, view => tracker.track(view, &prior, mask.as_ref()))
-            })
+            .with(
+                py,
+                |(tracker, _)| with_any_image!(any, view => tracker.track(view, &prior, mask)),
+            )
             .map_err(value_error)?;
         TrackedEdge::from_native(py, edge)
     }
@@ -293,16 +296,16 @@ impl EdgeTracker {
         py: Python<'_>,
         image: &Bound<'_, PyAny>,
         prior: &Bound<'_, PyAny>,
-        mask: Option<In2<'_, u8>>,
+        mask: Option<MaskIn<'_>>,
         closed: bool,
     ) -> PyResult<EdgeTrace> {
-        let (prior, mask) = arguments(py, prior, mask, closed)?;
+        let (prior, mask) = arguments(prior, mask, closed)?;
         let mask = mask.as_ref().map(|m| m.as_view());
         let any = any_image_from_numpy(py, image)?;
         let trace = self
             .state
             .with(py, |(tracker, _)| {
-                with_any_image!(any, view => explain_edge(tracker, view, &prior, mask.as_ref()))
+                with_any_image!(any, view => explain_edge(tracker, view, &prior, mask))
             })
             .map_err(value_error)?;
         EdgeTrace::from_native(py, trace)

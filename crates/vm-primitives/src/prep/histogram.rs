@@ -62,11 +62,11 @@ pub struct Histogram {
 pub fn histogram<P: Pixel>(
     img: impl AsImageView<Pixel = P>,
     bins: HistogramBins,
-    mask: Option<&ImageView<'_, u8>>,
+    mask: Option<ImageView<'_, u8>>,
 ) -> Result<Histogram, Error> {
     let img = img.as_view();
     if let Some(m) = mask {
-        check_same_size(&img, m)?;
+        check_same_size(&img, &m)?;
     }
     match bins {
         HistogramBins::Levels(width) => count_levels(&img, width, mask),
@@ -77,7 +77,7 @@ pub fn histogram<P: Pixel>(
 fn count_levels<P: Pixel>(
     img: &ImageView<'_, P>,
     width: u32,
-    mask: Option<&ImageView<'_, u8>>,
+    mask: Option<ImageView<'_, u8>>,
 ) -> Result<Histogram, Error> {
     let Some(levels) = P::LEVELS else {
         return Err(Error::InvalidConfig(
@@ -111,7 +111,7 @@ fn count_range<P: Pixel>(
     img: &ImageView<'_, P>,
     [min, max]: [f32; 2],
     count: usize,
-    mask: Option<&ImageView<'_, u8>>,
+    mask: Option<ImageView<'_, u8>>,
 ) -> Result<Histogram, Error> {
     if !(min.is_finite() && max.is_finite() && min < max && count > 0) {
         return Err(Error::InvalidConfig(
@@ -215,7 +215,7 @@ impl Values {
     /// [`Error::InsufficientData`] without a pixel, [`Error::Degenerate`] for a NaN one.
     pub(super) fn of<P: Pixel>(
         img: &ImageView<'_, P>,
-        mask: Option<&ImageView<'_, u8>>,
+        mask: Option<ImageView<'_, u8>>,
     ) -> Result<Self, Error> {
         let values = if P::LEVELS.is_some() {
             Self::Levels(count_levels(img, 1, mask)?)
@@ -296,7 +296,7 @@ pub fn stretch_contrast<P: Pixel>(
     img: impl AsImageView<Pixel = P>,
     low_percent: f32,
     high_percent: f32,
-    mask: Option<&ImageView<'_, u8>>,
+    mask: Option<ImageView<'_, u8>>,
 ) -> Result<Image<u8>, Error> {
     let img = img.as_view();
     let ascending = 0.0 <= low_percent && low_percent < high_percent && high_percent <= 100.0;
@@ -306,7 +306,7 @@ pub fn stretch_contrast<P: Pixel>(
         ));
     }
     if let Some(m) = mask {
-        check_same_size(&img, m)?;
+        check_same_size(&img, &m)?;
     }
     if img.width() * img.height() == 0 {
         return Ok(Image::zeros(img.width(), img.height()));
@@ -346,7 +346,7 @@ mod tests {
     fn percentiles_are_those_of_the_sorted_values() {
         let img = Image::from_fn(37, 11, |x, y| ((x * 7919 + y * 104_729) % 251) as u16 * 200);
         let mask = Image::from_fn(37, 11, |x, y| u8::from((x + y) % 3 > 0));
-        for mask in [None, Some(&mask.as_view())] {
+        for mask in [None, Some(mask.as_view())] {
             let (mut kept, wide) = (Vec::new(), img.to_f32());
             for_each_masked(&wide.as_view(), mask, |v| kept.push(v));
             let h = histogram(&img, HistogramBins::Levels(1), mask).unwrap();
@@ -483,7 +483,7 @@ mod tests {
         assert_eq!(stretch_contrast(&empty, 1.0, 99.0, None).unwrap(), empty);
         let (img, none) = (Image::new_fill(3, 3, 9u8), Image::<u8>::zeros(3, 3));
         assert_eq!(
-            stretch_contrast(&img, 1.0, 99.0, Some(&none.as_view())),
+            stretch_contrast(&img, 1.0, 99.0, Some(none.as_view())),
             Err(Error::InsufficientData { need: 1, got: 0 })
         );
     }
@@ -526,6 +526,6 @@ mod tests {
         assert!(matches!(got, Err(Error::Degenerate(_))));
         // The mask leaves the NaN out.
         let mask = Image::from_vec(2, 1, vec![1u8, 0]).unwrap();
-        assert!(stretch_contrast(&img, 0.0, 100.0, Some(&mask.as_view())).is_ok());
+        assert!(stretch_contrast(&img, 0.0, 100.0, Some(mask.as_view())).is_ok());
     }
 }

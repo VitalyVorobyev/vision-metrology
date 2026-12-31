@@ -4,8 +4,8 @@
 //! *where the part is*; this answers *what its dimensions are*.
 //!
 //! ```text
-//! ShapeMatcher::find  ->  ShapeMatch::pose  ->  MetrologyModel::apply  ->  Fit + residuals
-//!        where                 fixture              measure + fit            the measurement
+//! ShapeMatcher::find  ->  ShapeMatch::reference_pose  ->  MetrologyModel::apply  ->  Fit + residuals
+//!        where                     fixture                    measure + fit         the measurement
 //! ```
 //!
 //! ## The caliper
@@ -34,6 +34,7 @@
 
 // Invariant 21: residuals are always reported.
 
+mod below;
 mod caliper;
 mod config;
 mod continuous;
@@ -49,6 +50,7 @@ mod select;
 mod stations;
 mod strip;
 
+pub use below::BelowThreshold;
 pub use caliper::Caliper;
 pub use config::{
     Derivative, EdgeSelect, EdgeSequence, Locate, MeasureConfig, OffImage, PolaritySelect,

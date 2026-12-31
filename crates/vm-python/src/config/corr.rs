@@ -107,17 +107,18 @@ impl Default for Refine {
 #[pyclass(get_all, set_all, from_py_object)]
 #[derive(Debug, Clone, Copy)]
 pub struct CorrTemplateTuning {
-    /// `None` chooses it from the template's size.
-    pub coarse_angle_step_deg: Option<f32>,
-    pub min_angle_step_deg: f32,
+    /// Radians. `None` chooses it from the template's size.
+    pub coarse_angle_step: Option<f32>,
+    /// Radians.
+    pub min_angle_step: f32,
 }
 
 impl Default for CorrTemplateTuning {
     fn default() -> Self {
         let t = NativeCorrTemplateTuning::default();
         Self {
-            coarse_angle_step_deg: t.coarse_angle_step_deg,
-            min_angle_step_deg: t.min_angle_step_deg,
+            coarse_angle_step: t.coarse_angle_step,
+            min_angle_step: t.min_angle_step,
         }
     }
 }
@@ -125,12 +126,12 @@ impl Default for CorrTemplateTuning {
 #[pymethods]
 impl CorrTemplateTuning {
     #[new]
-    #[pyo3(signature = (coarse_angle_step_deg=None, min_angle_step_deg=None))]
-    pub fn new(coarse_angle_step_deg: Option<f32>, min_angle_step_deg: Option<f32>) -> Self {
+    #[pyo3(signature = (*, coarse_angle_step=None, min_angle_step=None))]
+    pub fn new(coarse_angle_step: Option<f32>, min_angle_step: Option<f32>) -> Self {
         let d = Self::default();
         Self {
-            coarse_angle_step_deg: coarse_angle_step_deg.or(d.coarse_angle_step_deg),
-            min_angle_step_deg: min_angle_step_deg.unwrap_or(d.min_angle_step_deg),
+            coarse_angle_step: coarse_angle_step.or(d.coarse_angle_step),
+            min_angle_step: min_angle_step.unwrap_or(d.min_angle_step),
         }
     }
 
@@ -139,16 +140,13 @@ impl CorrTemplateTuning {
     }
 }
 
-class_repr!(CorrTemplateTuning(
-    coarse_angle_step_deg,
-    min_angle_step_deg
-));
+class_repr!(CorrTemplateTuning(coarse_angle_step, min_angle_step));
 
 impl CorrTemplateTuning {
     pub fn to_native(self) -> NativeCorrTemplateTuning {
         NativeCorrTemplateTuning {
-            coarse_angle_step_deg: self.coarse_angle_step_deg,
-            min_angle_step_deg: self.min_angle_step_deg,
+            coarse_angle_step: self.coarse_angle_step,
+            min_angle_step: self.min_angle_step,
         }
     }
 }

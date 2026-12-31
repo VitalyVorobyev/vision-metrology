@@ -539,7 +539,7 @@ fn a_stripe_lifts_to_its_own_pixels() {
 #[rustfmt::skip]
 const SETTINGS: &[Setting] = &[
     //       setting                                   run                                              NaN    +inf   −1
-    Setting("LaserProfileConfig::min_incidence_deg",   grazing,                                         [Exact, Exact, Exact]),
+    Setting("LaserProfileConfig::min_incidence",       grazing,                                         [Exact, Exact, Exact]),
     Setting("LaserSample::center",                     lifted,                                          [Exact, Exact, No("a stripe may lie left of the image")]),
     Setting("LaserPlane::new offset",                  |v| sheet(LaserPlane::new(Vec3f::z(), v)),       [Exact, Exact, No("the sign is the normal's to choose")]),
     Setting("LaserPlane::new normal",                  |v| sheet(LaserPlane::new(Vec3f::new(0.0, v, 1.0), 5.0)), [Exact, Exact, No("a direction has a sign")]),
@@ -552,9 +552,7 @@ fn grazing(v: f32) -> Reading {
         &sheet,
         &line,
         None,
-        &LaserProfileConfig {
-            min_incidence_deg: v,
-        },
+        &LaserProfileConfig { min_incidence: v },
     )
     .map_or_else(Reading::refused, |_| Reading::of([Feature::default()]))
 }

@@ -54,7 +54,7 @@ for (const tool of ["shape_match", "caliper", "laser_stripe", "contour_primitive
   near(a.y, out.model.origin[1], 0.05, "taught y");
   near(b.x - a.x, 140.3, 0.08, "shift x");
   near(b.y - a.y, 60.6, 0.08, "shift y");
-  near(b.angle_deg, 0, 0.2, "angle");
+  near(b.angle, 0, 0.003, "angle");
   assert.equal(a.contour.length, out.model.points);
 }
 

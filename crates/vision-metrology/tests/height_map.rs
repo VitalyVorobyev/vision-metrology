@@ -1,6 +1,7 @@
 //! `profile::HeightMap` and `fit::fit_plane` on heights with exact truth. Maps from rendered scans
 //! are in `tests/accuracy/laser_features.rs`.
 
+use vision_metrology::Contrast;
 use vision_metrology::corr::{CorrConfig, CorrTemplate, CorrTemplateConfig, find};
 use vision_metrology::fit::{FitConfig, FitStatus, RobustLoss, fit_plane};
 use vision_metrology::measure::{Caliper, MeasureConfig, MeasureRect, RejectReason};
@@ -408,7 +409,7 @@ fn what_needs_every_cell_refuses_a_missing_one() {
         height: 12.0,
     };
     let template = CorrTemplate::from_image(&corner, whole, &CorrTemplateConfig::default());
-    let found = find(&template.unwrap(), z, &CorrConfig::default());
+    let found = find(z, &template.unwrap(), &CorrConfig::default());
     assert!(matches!(found, Err(Error::Degenerate(_))));
 }
 
@@ -453,7 +454,7 @@ fn a_caliper_finds_no_edge_at_a_missing_cell() {
             half_width: 1.0,
         };
         let cfg = MeasureConfig {
-            threshold: 0.05,
+            threshold: Contrast::Raw(0.05),
             ..MeasureConfig::default()
         };
         let mut caliper = Caliper::rect(rect, cfg).unwrap();
@@ -503,6 +504,7 @@ fn a_map_states_its_spread() {
         let height = Measured {
             value: plate.at(4.0, 26.0),
             sigma: plate.sigma_at(4.0, 26.0),
+            status: plate.status,
         };
         let volume = map.volume(&plate, Some(over(&on_dome).as_view())).unwrap();
         [height, plane_step(&plate, &pad).height, volume.net]

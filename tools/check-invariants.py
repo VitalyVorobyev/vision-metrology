@@ -109,7 +109,7 @@ RETIRED_WORD_NAMES = [
 ]
 NOT_OUR_WORDS = re.compile(
     r"\b[0-9a-f]{40,64}\b"
-    r"|\bsha(?:256|384|512)-[A-Za-z0-9+/]+=*"
+    r"|\bsha(?:256|384|512)-[A-Za-z0-9+/]{43,}=*"
     r"|https://github\.com/VitalyVorobyev/vision-metrology/(?:blob|tree)/v\d+\.\d+\.\d+/[^\s)]*"
 )
 

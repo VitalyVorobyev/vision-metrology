@@ -72,7 +72,7 @@
             "profile": {
               "edges": [
                 {
-                  "amplitude": 61.25056457519531,
+                  "amplitude": 61.25056838989258,
                   "polarity": "falling",
                   "pos_px": -0.011338233947753906,
                   "x_mm": null,
@@ -91,7 +91,7 @@
                 200.0,
                 200.0,
                 170.99639892578125,
-                47.56964874267578,
+                47.56963348388672,
                 20.0,
                 20.0,
                 20.0,
@@ -498,8 +498,9 @@
         "line_dy": null,
         "line_px": null,
         "line_py": null,
-        "max_dev": 0.018121719360351562,
+        "max_dev": 0.018120571970939636,
         "message": null,
+        "n_placed": 12,
         "n_used": 12,
         "n_used_mm": null,
         "overlay": [
@@ -1054,8 +1055,9 @@
             "y2": null
           }
         ],
-        "rms": 0.014553145505487919,
-        "rms_mm": null
+        "rms": 0.014553224667906761,
+        "rms_mm": null,
+        "status": "converged"
       }
     ]
   }

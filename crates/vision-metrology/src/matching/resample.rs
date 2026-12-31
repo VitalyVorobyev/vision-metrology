@@ -48,8 +48,9 @@
 use vm_primitives::{Edge2DConfig, Error, Point2f};
 
 use super::build::{MAX_LEVELS, RawPoint, from_raw};
-use super::config::{Contrast, ShapeModelConfig, ShapeModelTuning};
+use super::config::{ShapeModelConfig, ShapeModelTuning};
 use super::model::ShapeModel;
+use crate::Contrast;
 
 /// A narrow scale_range on the resampled model, centered on 1.0 — the
 /// "verify" half of estimate-then-verify. Widening it defeats the point of
@@ -65,7 +66,9 @@ impl ShapeModel {
     /// band around 1.0 (`(0.95, 1.05)`) — a caller doing estimate-then-verify
     /// should search that band, not widen it, and multiply a found match's
     /// own [`ShapeMatch::scale`](super::ShapeMatch::scale) by `s` to recover
-    /// the scale relative to the *original* model. `angle_range` and
+    /// the scale relative to the *original* model. A match's
+    /// [`reference_pose`](super::ShapeMatch::reference_pose) already holds it, and the origin
+    /// of the original too; that of the result is `(0, 0)`. `angle_range` and
     /// `polarity` carry over unchanged (rotation and photometric polarity
     /// are not affected by a uniform rescale); `pre_smooth`/`smooth` carry
     /// over too, so the resampled model stays compatible with a scene
@@ -141,7 +144,7 @@ impl ShapeModel {
         };
 
         let mut out = from_raw(raw, &cfg)?;
-        out.set_reference_angle(self.reference_angle());
+        out.set_reference(self, s);
         Ok(out)
     }
 }
@@ -149,8 +152,10 @@ impl ShapeModel {
 #[cfg(test)]
 mod tests {
     use super::VERIFY_SCALE_RANGE;
-    use crate::matching::{ShapeModelBuilder, ShapeModelConfig};
-    use vm_primitives::{Image, Rect2f};
+    use crate::matching::{
+        ShapeMatcher, ShapeModel, ShapeModelBuilder, ShapeModelConfig, ShapeSearchConfig,
+    };
+    use vm_primitives::{Image, Point2f, Rect2f};
 
     #[test]
     fn a_resampled_model_has_the_size_it_was_asked_for() {
@@ -174,5 +179,75 @@ mod tests {
             assert_eq!(resampled.scale_range(), VERIFY_SCALE_RANGE);
         }
         assert!(model.resample_at(0.0).is_err());
+    }
+
+    /// A point of the reference image 60 px from the part goes where the part goes, whatever
+    /// frame the model has, and also after the model was stored.
+    #[test]
+    fn the_reference_pose_is_that_of_the_reference_image() {
+        // An L about `at`, turned and scaled.
+        let scene = |at: Point2f, angle: f32, scale: f32| {
+            let (sn, cs) = angle.sin_cos();
+            Image::from_fn(300, 260, |x, y| {
+                let on = |k: usize| {
+                    let sub = [-0.375, -0.125, 0.125, 0.375];
+                    let d = Point2f::new(x as f32 + sub[k % 4], y as f32 + sub[k / 4]) - at;
+                    let u = (cs * d.x + sn * d.y) / scale;
+                    let v = (cs * d.y - sn * d.x) / scale;
+                    let foot = (-35.0..35.0).contains(&u) && (0.0..22.0).contains(&v);
+                    foot || ((-35.0..-12.0).contains(&u) && (-40.0..22.0).contains(&v))
+                };
+                20 + (0..16).filter(|&k| on(k)).count() as u8 * 12
+            })
+        };
+        let (home, away) = (Point2f::new(90.0, 100.0), Point2f::new(160.0, 130.0));
+        let (angle, scale) = (0.4_f32, 1.1_f32);
+        let hole = Point2f::new(130.0, 145.0);
+        let turned = nalgebra::Rotation2::new(angle) * (hole - home) * scale;
+        let want = away + turned;
+        let roi = Rect2f {
+            x: 40.0,
+            y: 45.0,
+            width: 100.0,
+            height: 90.0,
+        };
+        let found = |model: &ShapeModel| {
+            let cfg = ShapeSearchConfig {
+                min_score: Some(0.6),
+                ..Default::default()
+            };
+            let all = ShapeMatcher::new().find(scene(away, angle, scale), model, &cfg);
+            all.expect("a valid search").remove(0)
+        };
+        for reference_angle in [0.0, 0.7] {
+            let cfg = ShapeModelConfig {
+                reference_angle,
+                scale_range: (0.9, 1.2),
+                ..Default::default()
+            };
+            let model = ShapeModelBuilder::new()
+                .build(scene(home, 0.0, 1.0), roi, &cfg)
+                .expect("a model");
+            let resampled = model.resample_at(1.08).expect("a scale");
+            #[cfg(feature = "serde")]
+            {
+                let stored = ShapeModel::from_bytes(&resampled.to_bytes().expect("bytes"));
+                assert_eq!(stored.as_ref(), Ok(&resampled));
+            }
+            for model in [
+                model,
+                resampled.resample_at(1.01).expect("a scale"),
+                resampled,
+            ] {
+                let found = found(&model);
+                let off = (found.reference_pose * hole - want).norm();
+                assert!(
+                    off < 0.15,
+                    "{reference_angle}, {:?}: {off} px",
+                    model.origin()
+                );
+                assert!((found.angle() - angle - reference_angle).abs() < 0.01);
+            }
+        }
     }
 }

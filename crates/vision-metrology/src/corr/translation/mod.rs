@@ -45,8 +45,8 @@ impl TranslationEstimator {
         &mut self,
         previous: &ImageView<'_, P>,
         current: &ImageView<'_, P>,
-        previous_mask: Option<&ImageView<'_, u8>>,
-        current_mask: Option<&ImageView<'_, u8>>,
+        previous_mask: Option<ImageView<'_, u8>>,
+        current_mask: Option<ImageView<'_, u8>>,
         prediction: Option<Vec2f>,
         cfg: &TranslationConfig,
     ) -> Result<(Translation, [f64; 4]), Error> {
@@ -199,8 +199,8 @@ impl TranslationEstimator {
         &mut self,
         previous: impl AsImageView<Pixel = P>,
         current: impl AsImageView<Pixel = P>,
-        previous_mask: Option<&ImageView<'_, u8>>,
-        current_mask: Option<&ImageView<'_, u8>>,
+        previous_mask: Option<ImageView<'_, u8>>,
+        current_mask: Option<ImageView<'_, u8>>,
         prediction: Option<Vec2f>,
         cfg: &TranslationConfig,
     ) -> Result<Translation, Error> {

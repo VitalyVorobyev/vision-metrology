@@ -5,6 +5,7 @@
 mod alloc;
 use std::num::NonZeroUsize;
 
+use vision_metrology::Contrast;
 use vision_metrology::measure::{Caliper, Derivative, MeasureConfig, MeasureStrip, ProfileConfig};
 use vision_metrology::vm_primitives::edge::{ProfileSampler, ProfileSamplerConfig, ProfileStation};
 use vision_metrology::{Image, Point2f, Vec2f};
@@ -50,7 +51,7 @@ fn a_warmed_up_sampler_allocates_nothing() {
             sampler
                 .sample(
                     img.as_view(),
-                    Some(&mask.as_view()),
+                    Some(mask.as_view()),
                     &stations,
                     &offsets,
                     &cfg,
@@ -74,7 +75,7 @@ fn a_warmed_up_continuous_caliper_allocates_nothing() {
         across: NonZeroUsize::new(3),
     };
     let cfg = MeasureConfig {
-        threshold: 10.0,
+        threshold: Contrast::Raw(10.0),
         profile: ProfileConfig {
             sigma: 1.5,
             derivative: Derivative::Continuous,

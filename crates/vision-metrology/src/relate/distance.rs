@@ -53,7 +53,8 @@ fn variance_along(p: MeasuredPoint, u: Vector2<f64>) -> Option<f64> {
 pub fn point_point_distance(a: impl Into<MeasuredPoint>, b: impl Into<MeasuredPoint>) -> Measured {
     let (a, b) = (a.into(), b.into());
     let (distance, u) = between(a, b);
-    Measured::new(distance, add(variance_along(a, u), variance_along(b, u)))
+    let variance = add(variance_along(a, u), variance_along(b, u));
+    Measured::new(distance, variance, a.status.and(b.status))
 }
 
 /// Distance of a point from a line, never negative.
@@ -67,7 +68,7 @@ pub fn point_line_distance(point: impl Into<MeasuredPoint>, line: &Fit<Line2f>) 
         variance_along(point, line.normal()),
         line.variance(along, 1.0),
     );
-    Measured::new(off.abs(), variance)
+    Measured::new(off.abs(), variance, point.status.and(line.status))
 }
 
 /// Where two lines cross, with the covariance of the corner. Both lines are infinite.
@@ -94,6 +95,7 @@ pub fn line_line_intersection(a: &Fit<Line2f>, b: &Fit<Line2f>) -> Option<Measur
         x: x.x,
         y: x.y,
         covariance: cov,
+        status: a.status.and(b.status),
     })
 }
 
@@ -106,7 +108,8 @@ pub fn line_line_intersection(a: &Fit<Line2f>, b: &Fit<Line2f>) -> Option<Measur
 pub fn line_line_angle(a: &Fit<Line2f>, b: &Fit<Line2f>) -> Measured {
     let (a, b) = (Edge::from(a), Edge::from(b));
     let angle = a.dir.perp(&b.dir).abs().atan2(a.dir.dot(&b.dir).abs());
-    Measured::new(angle, add(a.variance(1.0, 0.0), b.variance(1.0, 0.0)))
+    let variance = add(a.variance(1.0, 0.0), b.variance(1.0, 0.0));
+    Measured::new(angle, variance, a.status.and(b.status))
 }
 
 /// Distance from a line to the outline of a circle: that of the centre less the radius.
@@ -123,6 +126,7 @@ pub fn line_circle_distance(line: &Fit<Line2f>, circle: &Fit<Circle2f>) -> Measu
     Measured::new(
         off.abs() - f64::from(circle.model.radius),
         add(of_circle, line.variance(along, 1.0)),
+        line.status.and(circle.status),
     )
 }
 
@@ -155,7 +159,7 @@ pub fn circle_circle_distance(a: &Fit<Circle2f>, b: &Fit<Circle2f>) -> Measured 
         fit.covariance()
             .map(|c| quadratic(&c, RowVector3::new(n.x, n.y, r)))
     };
-    Measured::new(value, add(of(big, g), of(small, h)))
+    Measured::new(value, add(of(big, g), of(small, h)), a.status.and(b.status))
 }
 
 /// How far a circle is off a reference circle, from [`concentricity`].
@@ -180,6 +184,7 @@ pub fn concentricity(feature: &Fit<Circle2f>, reference: &Fit<Circle2f>) -> Conc
         zone_diameter: Measured {
             value: 2.0 * distance.value,
             sigma: distance.sigma.map(|s| 2.0 * s),
+            ..distance
         },
     }
 }
@@ -189,5 +194,6 @@ pub fn diameter(circle: &Fit<Circle2f>) -> Measured {
     Measured::new(
         2.0 * f64::from(circle.model.radius),
         circle.covariance().map(|c| 4.0 * c[(2, 2)]),
+        circle.status,
     )
 }

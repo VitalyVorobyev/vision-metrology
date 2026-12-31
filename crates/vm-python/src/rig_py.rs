@@ -264,12 +264,8 @@ impl RigTrajectory {
     /// The length of the path of substrate point `point` over the external length of the same
     /// path, mm; `None` when the point does not move measurably or `external` is 0.
     fn scale_ratio(&self, point: (f32, f32), external: Measured) -> PyResult<Option<Measured>> {
-        let external = vision_metrology::relate::Measured {
-            value: external.value,
-            sigma: external.sigma,
-        };
         self.inner
-            .scale_ratio(Point2f::new(point.0, point.1), external)
+            .scale_ratio(Point2f::new(point.0, point.1), external.inner)
             .map(|r| r.map(Into::into))
             .map_err(value_error)
     }
