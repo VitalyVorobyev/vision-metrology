@@ -98,7 +98,7 @@ impl RibbonCaliper {
         Ok(Self {
             max_offset: max_offset.unwrap_or(d.max_offset),
             half_width: half_width.unwrap_or(d.half_width),
-            threshold: threshold.unwrap_or(d.threshold.into()),
+            threshold: threshold.unwrap_or(d.threshold),
             locate: locate.unwrap_or(d.locate),
             max_obliquity: max_obliquity.unwrap_or(d.max_obliquity),
             sigma: sigma.unwrap_or(d.sigma),
@@ -118,7 +118,7 @@ impl RibbonCaliper {
         self.to_native()?;
         Ok(MeasureConfig {
             sigma: self.sigma,
-            threshold: self.threshold.into(),
+            threshold: self.threshold,
             polarity: "any".into(),
             select: "all".into(),
             sequence: Vec::new(),

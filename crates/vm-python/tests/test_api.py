@@ -43,6 +43,8 @@ def stubbed_defaults():
         given = dict(zip(names[len(names) - len(a.defaults):], a.defaults))
         given.update((k.arg, d) for k, d in zip(a.kwonlyargs, a.kw_defaults) if d is not None)
         names += [k.arg for k in a.kwonlyargs]
+        if any(ast.unparse(d) == "overload" for d in fn.decorator_list):
+            names = [n for n in names if n in given]  # one form may require what another leaves out
         yield name, obj, [n for n in names if n not in ("self", "cls")], given
 
 
@@ -53,24 +55,11 @@ def setting(factory, *args):
     return call
 
 
-def on_metrology_model(method):
-    def call(_, **k):
-        model = vm.MetrologyModel()
-        model.add(vm.MetrologyObject(vm.MetrologyShape.line((30.0, 20.0), (30.0, 90.0))))
-        image = () if method == "layout" else (bracket(),)
-        out = getattr(model, method)(*image, 0.0, 0.0, **k)
-        return out[0].result if method == "explain" else out
-    return call
-
-
 # PyO3 prints a default that is not a simple literal as `...`, which neither a comparison nor
 # `stubtest` can read: these pass the stubbed value. `stubtest-allowlist.txt` names them too.
 UNPRINTED = {
     "Curve.offset": lambda _, **k: vm.Curve(polyline()).offset(3.0, **k).points,
     "Locate.half_contrast": setting(vm.Locate.half_contrast),
-    "MetrologyModel.apply": on_metrology_model("apply"),
-    "MetrologyModel.explain": on_metrology_model("explain"),
-    "MetrologyModel.layout": on_metrology_model("layout"),
     "EdgeTrackConfig.__init__": setting(vm.EdgeTrackConfig, "rising"),
     "DisplacementConfig.__init__": setting(vm.DisplacementConfig, (4.0, 4.0, 40.0, 40.0)),
     **{f"{c}.__init__": setting(CLASSES[c]) for c in [

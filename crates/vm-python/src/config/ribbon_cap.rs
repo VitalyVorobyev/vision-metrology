@@ -111,7 +111,7 @@ impl RibbonCapConfig {
         let d = Self::from_native(&NativeRibbonCapConfig::default());
         Self {
             sigma: sigma.unwrap_or(d.sigma),
-            saturation: saturation.unwrap_or(d.saturation.into()),
+            saturation: saturation.unwrap_or(d.saturation),
             reach: reach.unwrap_or(d.reach),
             min_evidence: min_evidence.unwrap_or(d.min_evidence),
             min_coverage: min_coverage.unwrap_or(d.min_coverage),

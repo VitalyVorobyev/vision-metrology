@@ -27,7 +27,7 @@ A setting or an argument that has no meaning for any image raises `ConfigError`,
 from __future__ import annotations
 
 import os
-from typing import Dict, List, Optional, Sequence, Tuple, Union, final, overload
+from typing import Dict, Iterator, List, Optional, Sequence, Tuple, Union, final, overload
 
 import numpy as np
 import numpy.typing as npt
@@ -1732,7 +1732,7 @@ class MetrologyModel:
     def num_objects(self) -> int:
         """How many objects were added."""
     @overload
-    def apply(self, image: ImageAny, x: ShapeMatch) -> List[Union[MetrologyResult, MetrologyError]]: ...
+    def apply(self, image: ImageAny, x: ShapeMatch, y: None = None) -> List[Union[MetrologyResult, MetrologyError]]: ...
     @overload
     def apply(
         self,
@@ -1747,7 +1747,7 @@ class MetrologyModel:
         """Measure every object at a match, or at the pose `x`, `y`, ... Returns one entry per object, in the order
         added: a `MetrologyResult`, or a `MetrologyError` for an object that failed."""
     @overload
-    def layout(self, x: ShapeMatch) -> List[Union[List[CaliperPlacement], MetrologyError]]: ...
+    def layout(self, x: ShapeMatch, y: None = None) -> List[Union[List[CaliperPlacement], MetrologyError]]: ...
     @overload
     def layout(
         self,
@@ -1762,7 +1762,7 @@ class MetrologyModel:
         Returns one entry per object, in the order added: its placements in caliper order, or a
         `MetrologyError` that says why the object has no place, as `apply` returns it."""
     @overload
-    def explain(self, image: ImageAny, x: ShapeMatch) -> List[ObjectTrace]: ...
+    def explain(self, image: ImageAny, x: ShapeMatch, y: None = None) -> List[ObjectTrace]: ...
     @overload
     def explain(
         self,
@@ -1927,7 +1927,8 @@ class CaliperEdges:
     @property
     def reject(self) -> Optional[str]: ...
     def __len__(self) -> int: ...
-    def __getitem__(self, index: int) -> MeasureEdge: ...
+    def __getitem__(self, key: int, /) -> MeasureEdge: ...
+    def __iter__(self) -> Iterator[MeasureEdge]: ...
 
 @final
 class CaliperPairs:
@@ -1940,7 +1941,8 @@ class CaliperPairs:
     @property
     def reject(self) -> Optional[str]: ...
     def __len__(self) -> int: ...
-    def __getitem__(self, index: int) -> MeasurePair: ...
+    def __getitem__(self, key: int, /) -> MeasurePair: ...
+    def __iter__(self) -> Iterator[MeasurePair]: ...
 
 @final
 class CaliperTrace:

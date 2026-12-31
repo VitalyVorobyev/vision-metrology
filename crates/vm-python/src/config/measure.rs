@@ -440,7 +440,7 @@ impl MeasureConfig {
         }
         Ok(Self {
             sigma: sigma.unwrap_or(d.sigma),
-            threshold: threshold.unwrap_or(d.threshold.into()),
+            threshold: threshold.unwrap_or(d.threshold),
             polarity: polarity.unwrap_or(d.polarity),
             select,
             sequence,

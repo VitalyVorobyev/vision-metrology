@@ -3,6 +3,7 @@
 use crate::error::value_error;
 use pyo3::exceptions::PyIndexError;
 use pyo3::prelude::*;
+use pyo3::types::{PyIterator, PyList};
 use vm_primitives::Error;
 
 use numpy::{IntoPyArray, PyArray1};
@@ -290,6 +291,10 @@ macro_rules! caliper_result {
                         None => format!("index {index} of {n}"),
                     })
                 })
+            }
+
+            fn __iter__<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyIterator>> {
+                PyList::new(py, self.$items.iter().copied())?.try_iter()
             }
 
             fn __repr__(&self) -> String {

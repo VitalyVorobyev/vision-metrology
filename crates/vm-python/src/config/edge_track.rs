@@ -82,7 +82,7 @@ impl EdgeCaliper {
         let d = Self::from_native(&NativeEdgeCaliper::default());
         Ok(Self {
             half_width: half_width.unwrap_or(d.half_width),
-            threshold: threshold.unwrap_or(d.threshold.into()),
+            threshold: threshold.unwrap_or(d.threshold),
             max_obliquity: max_obliquity.unwrap_or(d.max_obliquity),
             sigma: sigma.unwrap_or(d.sigma),
             step: step.unwrap_or(d.step),
@@ -415,7 +415,7 @@ impl EdgeTrackConfig {
             spacing: spacing.unwrap_or(d.spacing),
             max_offset: max_offset.unwrap_or(d.max_offset),
             caliper: caliper.unwrap_or(d.caliper),
-            saturation: saturation.unwrap_or(d.saturation.into()),
+            saturation: saturation.unwrap_or(d.saturation),
             expected,
             selection: selection.unwrap_or(d.selection),
             coupling: coupling.unwrap_or(d.coupling),
