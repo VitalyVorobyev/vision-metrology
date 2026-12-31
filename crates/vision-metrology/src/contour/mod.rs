@@ -14,12 +14,20 @@
 //! [`ContourGraph::chains`] joins the edges that continue each other. With the `curve` feature a
 //! chain or an edge becomes a `curve::Curve`, for its length, frames and offsets.
 
+#[cfg(feature = "fit")]
+mod breaks;
 mod build;
 mod chain;
 mod graph;
 mod grid;
 #[cfg(feature = "fit")]
+mod joints;
+#[cfg(feature = "fit")]
+mod moments;
+#[cfg(feature = "fit")]
 mod primitive;
+#[cfg(feature = "fit")]
+mod settle;
 mod smooth;
 
 pub use build::{ContourBuildConfig, build_graph_from_detector_output, build_graph_from_edgels};
@@ -27,7 +35,8 @@ pub use chain::{ChainConfig, ChainEdge, ContourChain};
 pub use graph::{ContourGraph, EdgeId, GraphEdge, Node, NodeId, NodeKind};
 #[cfg(feature = "fit")]
 pub use primitive::{
-    ArcPrimitive, ContourPrimitive, ContourSegmentConfig, LineSegmentPrimitive,
-    segment_contour_edge, segment_polyline, simplify_polyline_rdp,
+    ArcPrimitive, ContourPrimitive, ContourSegmentConfig, ContourSegments, LineSegmentPrimitive,
+    UnexplainedReason, UnexplainedStretch, segment_contour_edge, segment_polyline,
+    simplify_polyline_rdp,
 };
 pub use smooth::smooth_polyline;

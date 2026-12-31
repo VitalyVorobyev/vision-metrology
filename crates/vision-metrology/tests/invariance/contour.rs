@@ -38,24 +38,23 @@ fn points(p: impl IntoIterator<Item = Point2f>) -> Reading {
     Reading::of(p.into_iter().map(Feature::at))
 }
 
-/// The ends of every primitive, with an arc's radius and centre.
+/// The ends of every primitive, and its rms and radius at the middle between them: neighbours
+/// share an end, so an end does not say which of them it belongs to.
 fn primitives(p: &[Point2f], cfg: &ContourSegmentConfig) -> Reading {
     let found = match segment_polyline(p, false, cfg) {
-        Ok(found) => found,
+        Ok(found) => found.primitives,
         Err(e) => return Reading::refused(e),
     };
-    Reading::of(found.iter().flat_map(|s| match s {
-        ContourPrimitive::Line(l) => [l.start, l.end].map(|p| {
-            Feature::at(p)
-                .with(Unit::Length, l.rms)
-                .with(Unit::Length, 0.0)
-        }),
-        ContourPrimitive::Arc(a) => [a.start, a.end].map(|p| {
-            Feature::at(p)
-                .with(Unit::Length, a.rms)
-                .with(Unit::Length, a.circle.radius)
-        }),
-        _ => unreachable!("lines and arcs"),
+    Reading::of(found.iter().flat_map(|s| {
+        let (start, end, rms, radius) = match s {
+            ContourPrimitive::Line(l) => (l.start, l.end, l.rms, 0.0),
+            ContourPrimitive::Arc(a) => (a.start, a.end, a.rms, a.circle.radius),
+            _ => unreachable!("lines and arcs"),
+        };
+        let middle = Feature::at(start + (end - start) * 0.5)
+            .with(Unit::Length, rms)
+            .with(Unit::Length, radius);
+        [Feature::at(start), Feature::at(end), middle]
     }))
 }
 
@@ -67,11 +66,9 @@ pub const TABLE: &[OnPoints] = &[
     //        operator                            points   run                                                                 shift    unit   size     turn     reverse  poison
     OnPoints("contour::smooth_polyline",          outline, |p, u| points(smooth_polyline(p, 3.0 * u).expect("a valid sigma")),                         [Ulps(12), Exact, SCALED, Ulps(12), Ulps(12), SMOOTHED]),
     OnPoints("contour::simplify_polyline_rdp",    outline, |p, u| points(simplify_polyline_rdp(p, 0.7 * u).expect("a valid epsilon").iter().map(|&i| p[i])), [Exact, Exact, SCALED, Exact, Exact, KEPT]),
-    OnPoints("contour::segment_polyline",         outline, |p, u| primitives(p, &config(u)),                                   [Ulps(4), PIXELS, SCALED, Ulps(4), Ulps(4), OMITTED]),
+    OnPoints("contour::segment_polyline",         outline, |p, u| primitives(p, &config(u)),                                   [Ulps(4), Ulps(4), SCALED, Ulps(4), Ulps(4), OMITTED]),
 ];
 const SCALED: Claim = No("its lengths must grow with the points: `unit`");
-const PIXELS: Claim =
-    No("its first split is at 0.15 to 0.75 px whatever the config, as documented");
 const SMOOTHED: Claim =
     No("it cuts the polyline there, as documented: see `smoothing_with_a_bad_point`");
 const KEPT: Claim =
@@ -113,9 +110,11 @@ fn edge_primitives(i: &Raster, f: &Frame) -> Reading {
         .detect(v, &Edge2DConfig::default())
         .expect("a valid config"));
     let g = build_graph_from_edgels(i.w, i.h, &edgels, &ContourBuildConfig::default());
-    let all = g
-        .iter_edges()
-        .flat_map(|e| segment_contour_edge(e, &config(f.len(1.0))).expect("a valid config"));
+    let all = g.iter_edges().flat_map(|e| {
+        segment_contour_edge(e, &config(f.len(1.0)))
+            .expect("a valid config")
+            .primitives
+    });
     Reading::of(all.map(|s| match s {
         ContourPrimitive::Line(l) => Feature::at(l.start).and(l.end),
         ContourPrimitive::Arc(a) => Feature::at(a.start).and(a.end).and(a.circle.center),
@@ -169,13 +168,9 @@ const SETTINGS: &[Setting] = &[
     Setting("simplify_polyline_rdp epsilon",            |v| simplify_polyline_rdp(&outline(), v).map_or_else(Reading::refused, |kept| points(kept.iter().map(|&i| outline()[i]))), [Exact, Exact, Exact]),
     Setting("ContourSegmentConfig::max_line_dev",       |v| primitives(&outline(), &ContourSegmentConfig { max_line_dev: v, ..Default::default() }), [Exact, WIDE, Exact]),
     Setting("ContourSegmentConfig::max_arc_dev",        |v| primitives(&outline(), &ContourSegmentConfig { max_arc_dev: v, ..Default::default() }), [Exact, WIDE, Exact]),
-    Setting("ContourSegmentConfig::smooth_sigma",       |v| primitives(&outline(), &ContourSegmentConfig { smooth_sigma: v, ..Default::default() }), [Exact, WIDEST, Exact]),
-    Setting("ContourSegmentConfig::corner_angle_rad",   |v| primitives(&outline(), &ContourSegmentConfig { corner_angle_rad: v, ..Default::default() }), [Exact, CORNERS, Exact]),
 ];
 const CHORD: Claim = No("only the chord between the ends is left, as documented");
 const WIDE: Claim = No("an endless tolerance takes every point");
-const CORNERS: Claim = No("no corner is that sharp");
-const WIDEST: Claim = No("the widest stride that the contour allows, as documented");
 
 #[test]
 fn smoothing_with_a_bad_point() {

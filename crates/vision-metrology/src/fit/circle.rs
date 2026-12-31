@@ -108,8 +108,7 @@ pub fn fit_circle(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Circle2f>, Err
         None => Cow::Borrowed(pts),
     };
 
-    // Contour segmentation fits every candidate span this way, so the plain fit
-    // allocates only the index list it returns.
+    // The plain fit allocates only the index list it returns.
     if cfg.loss == RobustLoss::None {
         let mut circle = taubin(&subset)?;
         let mut status = FitStatus::NotConverged;

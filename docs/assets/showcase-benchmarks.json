@@ -57,7 +57,7 @@
       "height": 699,
       "pixel_format": "u8",
       "task": "Trace the outlines of copper as fitted lines and arcs, and measure the width of the traces, in a part of the photo without solder joints. The time is for the whole photo.",
-      "output_summary": "99% of the outlines followed within 2 px, 3 false pieces: two reflections, and a bit of rim that the reading left out. 16 widths: rms error 0.38 px, mean -0.25 px, where two readings differ by 0.37 px. An AI model, not a person, read the outlines and widths from the photo",
+      "output_summary": "99.4% of the outlines followed within 2 px, 21 points missed, or 22 with the corners of the outlines rounded to one trace width. 120 right pieces and 2 false. 16 widths: rms error 0.26 px, mean -0.15 px, where two readings differ by 0.37 px. An AI model, not a person, read the outlines and widths from the photo",
       "median_ms": 28.114,
       "fps": 35.6,
       "measured": "2026-12-26, commit 70b7ba00",

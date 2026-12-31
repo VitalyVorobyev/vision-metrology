@@ -476,6 +476,10 @@ rustdoc-args = ["--cfg", "docsrs"]
 workspace = true
 
 [[test]]
+name = "contour_segments"
+required-features = ["contour", "fit"]
+
+[[test]]
 name = "contour_chains"
 required-features = ["contour"]
 

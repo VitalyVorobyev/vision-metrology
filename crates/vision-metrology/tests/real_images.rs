@@ -329,7 +329,7 @@ fn mounting_hole_boundaries() {
         .unwrap();
     let graph = pcb::trace_graph(&img, &edgels);
     let chains = graph.chains(&ChainConfig::default()).unwrap();
-    let segments = pcb::trace_segments(&graph);
+    let segments = pcb::trace_segments(&graph).fitted;
     let index = support::Stages::new(img.height(), &edgels, &graph, &chains, &segments);
     assert_eq!(scene.probes.len(), 4);
     for probe in &scene.probes {
@@ -361,7 +361,7 @@ fn trace_boundaries() {
         .unwrap();
     let graph = pcb::trace_graph(&img, &edgels);
     check_trace_topology(&graph);
-    let (n, segments, bytes) = alloc::count(|| pcb::trace_segments(&graph));
+    let (n, segments, bytes) = alloc::count(|| pcb::trace_segments(&graph).fitted);
     eprintln!("segment {n} allocations, {bytes} bytes");
     let scene = probes("pcb_traces.png", &img);
     let chains = graph.chains(&ChainConfig::default()).unwrap();
