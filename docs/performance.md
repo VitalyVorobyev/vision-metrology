@@ -35,7 +35,7 @@ No task is fully proven.
 | Follow one edge | **Partly** | Straight and round edges on reduced photographs | [0.012 and 0.003 px](evidence/reduced-photographs.md#reduced-4-times-lens-noise-of-1-grey-level) with the phase | Wrong locks on real images |
 | Pick parts by blob analysis | **Not proven** | One photo, which chose the threshold and the area | [41 of 43 pad holes, 6 extra](evidence/pcb.md#pad-holes-as-blobs) | Labelled regions in uneven light, and parts that touch |
 | Find defective parts | **Partly** | 107 private parts | [Missed](evidence/surface.md#good-and-defective-parts) 1 to 15 of 28 defective parts of one product, by light, and 12 of 33 of the other; false alarms on 0 to 3 of 22 or 24 good ones. AUC 0.099 higher than with one good part | Where the defect is |
-| Register two frames | **Partly** | Two private sequences; reduced photographs | [6 to 27%](evidence/registration.md#real-data-masked-translation) of the pairs accepted; [0.009 px](evidence/reduced-photographs.md#what-it-shows) on parts at low noise, and no result on 34% of the patches. At a noise of 3 grey levels 43% of the answers on images of the eye are over 0.5 px off. With a background clipped to black or white, shifts of [drawn scenes](../CHANGELOG.md#unreleased) are good to about 0.04 px (rms) only | A real motion that is known |
+| Register two frames | **Partly** | Two private sequences; reduced photographs | [6 to 27%](evidence/registration.md#real-data-masked-translation) of the pairs accepted; [0.007 px](evidence/reduced-photographs.md#masked-registration-before-and-after) on parts and 0.005 px on images of the eye, and no result on 16% and 23% of the tries. The strips and the photographs that the method was not chosen on were run with version 0.5.0 only. With a background clipped to black or white, shifts of drawn scenes with hard edges are good to about 0.1 px (rms) only | A real motion that is known |
 | Join cameras to a mosaic | **Partly** | One pair of cameras | [1 µm short](evidence/physical.md#table-set-heights-and-mosaic) over 1.35 mm across the seam | A plane whose height is known from elsewhere |
 | Read a height from a laser stripe | **Partly** | 117 profiles of a flat plate | [0.003 mm off, spread 0.08 mm](evidence/physical.md#laser-set); 1.4% false points. With a lit target in view and no stripe, [52% of the columns](laser.md#a-lit-target-in-view) report one by default | A known height, and shiny surfaces |
 | Measure steps, gaps, beads and volumes on profiles | **Not proven** | Simulated scans | [Gap to 0.04 mm, step to 0.001 mm](#accuracy-envelopes) (bias) | Scans of parts with known heights |
@@ -111,16 +111,22 @@ deterministic trials per cell. The noisy sweep adds independent uniform noise up
 
 | Operator | Unit | Worst bias | Worst σ | Envelope bias / σ |
 |---|---|---|---|---|
-| masked translation, clean | px | 0.0011 | 0 (deterministic repeats) | 0.002 / 0.000001 |
-| masked translation, noise 0/2/5 GL | px | 0.0871 | 0.0104 | 0.14 / 0.016 |
+| masked translation, clean | px | 0.0000 | 0 (deterministic repeats) | 0.002 / 0.000001 |
+| masked translation, noise 0/2/5 GL | px | 0.0021 | 0.0109 | 0.0035 / 0.016 |
+| translation, fine texture (blur of σ 1 px), noise 3 GL | px | 0.0104 | 0.0041 | 0.016 / 0.0065 |
+| translation, blur of σ 1.5 px, noise 3 GL | px | 0.0044 | 0.0052 | 0.007 / 0.008 |
+| translation, blur of σ 3 px, noise 3 GL | px | 0.0041 | 0.0110 | 0.0065 / 0.017 |
+
+The last three rows are Gaussian-blurred white noise with a contrast of 25 grey levels in a 96 px window, `u8`, with 24 draws
+of Gaussian noise at each of 15 subpixel shifts, whole pixels and their neighbourhood included.
 
 Additional tests cover independent validity masks, excluded non-finite pixels, static
 distractors, odd dimensions, strided views, unequal image sizes, predicted motion,
 forward/backward closure, repetitive patterns, search limits, refinement budgets,
 noise-dependent covariance and intensity-unit invariance. An observable 0.01 rad
 rotation is rejected as a translation-model mismatch. A single textured quadrant
-reports that regional consistency is unavailable. Covariance is a local approximation;
-the suite does not certify its statistical coverage or include systematic bias in it.
+reports that regional consistency is unavailable. The stated standard
+deviation is 0.92 to 0.98 times the scatter in the last three rows; it does not include the bias.
 
 Each row sweeps a synthetic fixture with known subpixel ground truth. It reports the worst
 bias and standard deviation found anywhere in the sweep. The envelope is what
@@ -243,7 +249,7 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 | [Bead tracking on concrete cracks](evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks) | 85% (84–86) of 156,240 calls lock onto the crack | 8680 cracks, priors up to 8 px off; the whole dataset, no held-out split |
 | [Lengths on a printed board](evidence/physical.md#table-set-lengths) | Distance of like edges, 1.35 mm: bias 0.03 µm, spread 2.8 µm, of which 0.8 µm (0.06 px) is the measurement. A white square reads 7 µm too wide, which depends on the edge operator. The stated `sigma` is 0.19 times the measurement's spread | 30 held-out images of two private cameras, 0.013 mm per pixel; scale and truth come from the same print |
 | [Laser stripe against a flat plate](evidence/physical.md#laser-set) | Median of a profile: bias 0.003 mm, spread 0.08 mm; one point scatters by 0.24 px, which is 0.05 to 0.23 mm at 9° between sheet and ray. 1.4% are false, nearly all where there is no light | 117 held-out profiles of a private head with six cameras. A robot supports the scale of its plate to 2%; no height is known |
-| [Masked translation on camera strips](evidence/registration.md#real-data-masked-translation) | 6–27% of held-out pairs accepted | Two private held-out sequences; most rejects are real departures from a pure translation |
+| [Masked translation on camera strips](evidence/registration.md#real-data-masked-translation) | 6–27% of held-out pairs accepted, by version 0.5.0 | Two private held-out sequences; most rejects are real departures from a pure translation |
 
 **What these do not show.** No row compares a measurement with a calibrated physical size.
 The board results come from one board. A crack tracker that locks onto the wrong line
@@ -280,7 +286,7 @@ not distributed.
 | [edge-tracker](evidence/edge-tracker.md) | Single-edge tracking on open and closed curves |
 | [curve](evidence/curve.md) | Curve length, frames, projection, offsets |
 | [pose-and-rig](evidence/pose-and-rig.md) | Mosaics, pose from point pairs, planar rigs |
-| [registration](evidence/registration.md) | Masked translation and similarity |
+| [registration](evidence/registration.md) | Masked translation: phase bias, private strips, the regional check |
 | [correlation](evidence/correlation.md) | Template search by correlation: recall over size, blur and rotation |
 | [matching](evidence/matching.md) | Matching and measuring can ends |
 | [contrast](evidence/contrast.md) | Whether one gradient threshold transfers between images |

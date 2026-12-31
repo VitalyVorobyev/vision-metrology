@@ -71,8 +71,6 @@ Other operators:
 | `warp::Map::apply`, polar, 640×480, bilinear | 607 µs |
 | `corr::TranslationEstimator`, prepared two-mask 320×97, successful refinement and regions † | 1.00 ms |
 | `corr::TranslationEstimator`, prepared two-mask 1280×1024, successful refinement and regions † | 34.0 ms |
-| `corr::SimilarityEstimator`, prepared two-mask f32 320×97, native refinement and regions | 4.53 ms |
-| `corr::SimilarityEstimator`, prepared two-mask f32 1280×1024, nearby prediction | 182 ms |
 | `corr::find`, a 64×64 template in 640×480, upright / any rotation † | 4.3 / 69 ms |
 | `corr::displacement`, 320×97, quadratic / Lucas–Kanade † | 1.06 / 1.08 ms |
 | `fit_line`, 500 points, least squares / Tukey loss † | 1.25 / 5.7 µs |

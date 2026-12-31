@@ -32,14 +32,11 @@ definition of every number are in the [tool's README](../../tools/decimation_eva
   The 34 patches of parts with 160 points and more have none either. So the direction is clear,
   while the shares of the small models rest on few patches. The score does not show the error: its
   median is 0.98 for the wrong matches and 0.96 for the others.
-- **`TranslationEstimator` refuses often, and is right at low noise.** It gives no result on 34% of
-  the patches of parts and 50% of the fundus, on the development photographs mostly as
-  `Ambiguous`. At a noise of 1 grey level at most 0.1% of all tries are gross errors, and the bias
-  is 0.009 px on parts and 0.054 px on the fundus. **At a noise of 3 its answers on the fundus are
-  not to be trusted:** 43% of those it gives are gross errors.
+- **`TranslationEstimator` has 0.007 to 0.008 px on parts and 0.005 px on the fundus**, at noises of 0 to 3 grey levels, on the
+  [development photographs](#masked-registration-before-and-after). Of 59 660 accepted shifts none is a gross
+  error. It gives no result on 16% of the tries on parts and 23% on the fundus, nearly always as `Ambiguous`.
 - **Undersampling at least doubles the bias of many operators.** Without a lens blur, on parts and
-  without noise, the default caliper goes from 0.006 to 0.013 px, the straight `EdgeTracker` from 0.012 to 0.076 px and
-  `TranslationEstimator` from 0.018 to 0.057 px.
+  without noise, the default caliper goes from 0.006 to 0.013 px and the straight `EdgeTracker` from 0.012 to 0.076 px.
 
 ## Compared with synthetic images
 
@@ -54,9 +51,10 @@ differences mean something. *Drawn* scenes go through the same code as the photo
 | `displacement`, `Refine::None` | 0.006, oblique texture 0.24 | 0.002 | 0.005 (0.022) * | 0.005 * |
 | `corr::find` | 0.011 | 0.001 | 0.005 (0.007) * | 0.002 * |
 | `ShapeMatcher`, position | **0.003** | 0.008 | **0.012** (0.026) | **0.007** |
-| `TranslationEstimator` | 0.001 clean, 0.087 at 5 grey levels | 0.024 | 0.009 (0.015) | 0.054 |
+| `TranslationEstimator` | 0.010 | – | 0.007 † | 0.005 † |
 
-\* Parts from the 16 new photographs, the fundus from the 12 of its development split.
+\* Parts from the 16 new photographs, the fundus from the 12 of its development split. † The development split,
+reduced 4 and 8 times, box and `lens`.
 
 Some drawn patches hold little but smooth texture, on which `ShapeMatcher` has 14–15% gross errors.
 
@@ -123,15 +121,47 @@ compare the places that are usable in both states.
   before and still is, at a high score.
 - **Without a lens blur** the amplitude of `corr::find` is 0.008 px, and was 0.098.
 
+## Masked registration, before and after
+
+*Before* is `TranslationEstimator` of 0.5.0, which read the current image with bilinear weights and took the slopes from it.
+*After* is what the library does: [slopes of the previous image, four points](registration.md#bias-over-the-subpixel-phase).
+The 7 photographs of parts and 12 of the fundus of the development split, reduced 4 and 8 times, box and `lens`. The masks
+hold in both images. The error is the distance to the known shift: its 95th percentile over the accepted tries, in px.
+
+| Photographs, mask | Noise | Accepted % | Amplitude | p95 | Over 0.5 px off |
+|---|---:|---:|---:|---:|---:|
+| Parts, none | 0 | 59 → 84 | 0.021 → 0.008 | 0.101 → 0.027 | 14 → 0 |
+| | 1 | 63 → 84 | 0.013 → 0.007 | 0.089 → 0.026 | 8 → 0 |
+| | 3 | 70 → 84 | 0.020 → 0.008 | 0.097 → 0.027 | 12 → 0 |
+| Fundus, none | 0 | 53 → 77 | 0.010 → 0.005 | 0.071 → 0.013 | 0 → 0 |
+| | 1 | 74 → 77 | 0.023 → 0.005 | 0.125 → 0.018 | 5 → 0 |
+| | 3 | 59 → 76 | 0.079 → 0.005 | 0.795 → 0.053 | 543 → 0 |
+| Parts, blobs | 3 | 70 → 84 | 0.019 → 0.009 | 0.103 → 0.032 | 11 → 0 |
+| Parts, strips | 3 | 69 → 82 | 0.020 → 0.011 | 0.107 → 0.046 | 12 → 0 |
+| Parts, 1% dead pixels | 3 | 70 → 84 | 0.018 → 0.009 | 0.099 → 0.030 | 13 → 0 |
+| Fundus, blobs | 3 | 58 → 75 | 0.072 → 0.006 | 0.805 → 0.063 | 529 → 0 |
+| Fundus, strips | 3 | 58 → 75 | 0.073 → 0.009 | 0.799 → 0.084 | 548 → 0 |
+| Fundus, 1% dead pixels | 3 | 59 → 76 | 0.084 → 0.007 | 0.795 → 0.060 | 539 → 0 |
+| Parts, 10% dead pixels, 6 photographs | 3 | 64 → 76 | 0.013 → 0.019 | 0.258 → 0.072 | 40 → 6 |
+| Fundus, 10% dead pixels, 6 photographs | 3 | 48 → 68 | 0.067 → 0.013 | 0.903 → 0.143 | 261 → 0 |
+
+- **More tries are accepted, because the quadrants agree:** the regional check rejected 4391 of the 75 240 before, and rejects 183.
+  Refinements that failed fell from 8526 to none. `Ambiguous` did not change: it comes from the search.
+- **With 10% of dead pixels the median amplitude on parts is larger than before**, also on the patches that both
+  states register: 0.018 against 0.013 px. Nearly every pixel is then next to a
+  dead one and is read with two points. The worst errors are still smaller.
+- **The stated deviation is right on noisy images only:** the errors are 0.7 to 1.2 times as large at a noise of 3, and 1.6 to 1.7
+  times without noise, when interpolation is all that is left. Before, they were 3 to 18 times as large.
+
 ## Tables
 
 - The README defines [the numbers](../../tools/decimation_eval/README.md#numbers). Brackets hold the
   95% interval over photographs. 0.000 means that no amplitude was detectable.
-- **The rows *one parabola per axis* are not the library any more**: see
-  [above](#correlation-before-and-after). The test photographs were run once, with it.
+- **The rows *one parabola per axis* and *TranslationEstimator of 0.5.0* are not the library any more**: see
+  above. The test photographs were run once, with them.
   The `ShapeMatcher` rows are from a second run, after a change that no photograph of this set was used for.
 - The amplitude needs 12 good readings of a place. On the fundus 27 of 198 patches have too few for
-  `corr.find`, and 116 for `TranslationEstimator`.
+  `corr.find`, and 116 for `TranslationEstimator` of 0.5.0.
 - **Finding**: `bias` is an amplitude above 0.02 px, `gross` a share above 1%, at `lens` and a noise
   of 1 grey level, reduced 4 or 8 times. With a question mark the interval reaches below the limit.
 
@@ -173,7 +203,7 @@ measured 16 times, and the shift operators compare 15 reductions with the first.
 | corr.find, one parabola per axis | 0.050 (0.045–0.070) | 0.124 | 1.2 (0.4–2.0) | 0.101 (0.080–0.116) | 5.3 (4.1–6.6) | 0.028 | 3.7 | parts: bias, gross?; fundus: bias, gross |
 | corr.displacement, Lucas-Kanade (default) | 0.007 (0.006–0.008) | 0.011 | 2.3 (0.0–5.6) | 0.003 (0.002–0.004) | 0.0 (0.0–0.0) | 0.002 | 2.8 | parts: gross? |
 | corr.displacement, one parabola per axis | 0.063 (0.055–0.082) | 0.153 | 3.9 (1.2–7.2) | 0.102 (0.083–0.117) | 6.4 (5.1–7.9) | 0.030 | 5.4 | parts: bias, gross; fundus: bias, gross |
-| TranslationEstimator | 0.009 (0.007–0.011) | 0.015 | 0.0 (0.0–0.0) | 0.054 (0.050–0.058) | 0.1 (0.0–0.2) | 0.024 | 0.0 | fundus: bias |
+| TranslationEstimator of 0.5.0 | 0.009 (0.007–0.011) | 0.015 | 0.0 (0.0–0.0) | 0.054 (0.050–0.058) | 0.1 (0.0–0.2) | 0.024 | 0.0 | fundus: bias |
 | baseline: phase correlation | 0.094 (0.091–0.097) | 0.107 | 0.1 (0.0–0.3) | 0.058 (0.051–0.063) | 0.2 (0.1–0.4) | 0.126 | 68.9 | parts: bias; fundus: bias |
 | ShapeMatcher, SingleFit (default) | 0.012 (0.011–0.014) | 0.026 | 0.8 (0.0–2.4) | 0.007 (0.005–0.013) | 8.9 (5.4–13.1) | 0.008 | 14.3 | fundus: gross |
 | ShapeMatcher, LeastSquares | 0.010 (0.008–0.012) | 0.030 | 0.7 (0.0–2.2) | 0.006 (0.004–0.010) | 9.8 (6.1–14.1) | 0.003 | 15.0 | fundus: gross |
@@ -216,7 +246,7 @@ times, `lens`, noise of 1 grey level.
 | corr.find, one parabola per axis | 0.117 | 0.036 | 0.046 | 0.090 | 0.038 | 0.038 | 0.043 | 0.0 | 0.0 |
 | corr.displacement, Lucas-Kanade (default) | 0.010 | 0.001 | 0.006 | 0.004 | 0.001 | 0.003 | 0.008 | 0.0 | 0.0 |
 | corr.displacement, one parabola per axis | 0.119 | 0.044 | 0.045 | 0.102 | 0.056 | 0.053 | 0.057 | 0.0 | 0.0 |
-| TranslationEstimator | 0.057 | 0.002 | 0.010 | 0.026 | 0.003 | 0.004 | 0.016 | 33.5 | 49.7 |
+| TranslationEstimator of 0.5.0 | 0.057 | 0.002 | 0.010 | 0.026 | 0.003 | 0.004 | 0.016 | 33.5 | 49.7 |
 | baseline: phase correlation | 0.155 | 0.174 | 0.095 | 0.071 | 0.027 | 0.031 | 0.050 | 0.0 | 0.0 |
 | ShapeMatcher, SingleFit (default) | 0.020 | 0.009 | 0.011 | 0.010 | 0.005 | 0.008 | 0.017 | 1.0 | 1.5 |
 | ShapeMatcher, LeastSquares | 0.017 | 0.001 | 0.009 | 0.009 | 0.004 | 0.006 | 0.015 | 1.0 | 1.5 |

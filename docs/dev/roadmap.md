@@ -61,7 +61,7 @@ conditions. *Limited* means that a specific missing check matters to real use.
 | Dimensions and their σ | Limited. Propagation is validated against 3000 repeated fits on synthetic points and images, for independent random errors. On [real parts](../evidence/repeatability.md#is-the-stated-sigma-right) σ is too small for 6 of 12 dimensions, 0.36 to 1.38 times the error, and on a [printed board](../evidence/physical.md#table-set-lengths) 0.19 times | A part of certified size, to compare the stated σ with the real error |
 | Curves and offsets | Validated for tested analytic geometry and invalid spans. Folds remain in the output | Verify downstream rejection at self-crossings and ambiguous nearest points |
 | Bead and single-edge tracking | Limited. Phase and rival tests, public crack results and prior-dependent capture range | Score wrong locks at fixed coverage with independently paired walls. Support alone cannot certify a lock |
-| Correlation and registration | Template search validated on synthetic texture, and for its precision on reduced photographs. It loses copies where the scene repeats the template. Translation limited by texture, mask support and band-pass covariance. Local similarity remains experimental | Calibrate false acceptance on new motion and illumination sequences |
+| Correlation and registration | Template search validated on synthetic texture, and for its precision on reduced photographs. It loses copies where the scene repeats the template. Translation limited by texture, mask support and band-pass covariance | Calibrate false acceptance on new motion and illumination sequences |
 | Warp, calibration, mosaic and rig pose | Limited. Validated for tested mapping, validity masks and synthetic geometry. On one real pair of cameras a length across the seam is [2 µm short](../evidence/physical.md#table-set-heights-and-mosaic) over 2.7 mm, on the plane that the same images gave | A seam over a plane whose height is known from elsewhere |
 | Laser extraction and profile | Limited. Synthetic stripe, gap, axis and ray-plane checks. [Real stripes on a flat plate](../evidence/physical.md#laser-set): 0.24 px of scatter, 1.4% false points, nearly all where there is no light | Real saturated and reflective scans with verified heights across pixel types |
 | Profile features and height maps | Limited, experimental. Rendered scans with noise, speckle, saturation, shadows and reflections: the stated σ holds, and points that are wrong together do not show | Scans of parts with known heights |
@@ -115,8 +115,6 @@ planned, and the trigger listed here reopens them.
 - **Measurement plan** ([#89]): a curve model compiled into native caliper poses.
 - **Appearance-assisted localization** ([#92]), only if fusion leaves a measurable share of
   wrong locks.
-- **Similarity registration** stays behind `corr-experimental`. Promotion needs closure no
-  worse than translation's and a held-out run. The motion models are not extended.
 - **Planar pose graph** ([#91]), only if chained poses drift and a consumer reports it.
 - **Sparse point tracking** ([#158]), if masked translation on patches cannot serve a case.
 - **Local 3-D curve and surface geometry** ([#159]), if a consumer needs local frames.

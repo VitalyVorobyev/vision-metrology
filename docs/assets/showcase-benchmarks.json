@@ -132,7 +132,7 @@
       "height": 320,
       "pixel_format": "u8",
       "task": "Register a tabletop photograph and a simulated second frame across subpixel motion, gain/offset shift, read noise, and a masked-out foreground occluder with regional χ² validation.",
-      "output_summary": "shift (+3.35, -1.90) px (err 0.114 px, ZNCC 0.99, 129482 px support)",
+      "output_summary": "shift (+3.39, -1.81) px (err 0.017 px, ZNCC 0.99, 127602 px support)",
       "median_ms": 5.617,
       "fps": 178.0,
       "measured": "2026-12-26, commit 70b7ba00",

@@ -46,11 +46,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   2448×2048 mask with a bar 400 px thick is thinned about 40 times faster, and masks of thin lines take as long
   as before. Skeletons and labels are the same. `watershed` with few seeds needs more memory: 120 MB in place of
   27 at 2448×2048. `TranslationEstimator` is slower on masked images of about 24×24 pixels and less.
-- **The shifts and covariances of `TranslationEstimator` change where much of the image is exactly flat**, such as a
-  background clipped to 0 or 255, with or without noise. On drawn scenes of that kind 48% of the shifts moved by more than
-  0.0001 px, the largest by 0.08 px, and a variance changed by up to 4.5 times. Those shifts are as far from the truth
-  as before, 0.04 px RMS. On photographs that are not clipped, shifts move by less than 0.00001 px. In rare cases,
-  mostly pairs that fail either way, the status changes too.
+- **`TranslationEstimator` measures again: its shifts, covariances and some statuses change.** With 3 grey levels of noise its
+  shift was pulled towards half pixels, by up to 0.031, 0.058 and 0.152 px on texture blurred by σ 1, 1.5 and 3 px. Now it is
+  0.010, 0.004 and 0.004 px. It weights its equations with the slopes of the previous image, and reads the current one with four points in
+  place of two ([evidence](docs/evidence/registration.md#bias-over-the-subpixel-phase)).
+  - **On photographs** the shift with the subpixel phase falls from 0.013–0.021 to 0.007–0.008 px on parts and from
+    0.010–0.079 to 0.005 px on images of the eye. 84% and 77% of the tries are accepted, and were 59–70% and 53–74%. None is
+    more than 0.5 px off, where 543 were on images of the eye at a noise of 3.
+  - **Shifts move** by 0.01 to 0.06 px in the median, and 95% of them by less than 0.16 px, on private camera strips. Fewer of those pairs are accepted, 470 in place of
+    553 of 1428, and on one sequence 13 in place of 63: the regional check sees more departure from a translation. Forward and backward shifts
+    agree within 0.10 px in 95% of them, 0.19 before.
+  - **The covariance is honest where the images hold only noise in one direction.** It was small there, and is now large.
+  - The outer pixels hold less evidence, one more ring of the current image, and `support` is smaller. With 10% of the pixels masked
+    at random the shift on parts can be a little worse than before, 0.019 px in place of 0.013.
+  - **Where a background is clipped to 0 or 255**, shifts of drawn scenes are off by 0.07 px (rms), 0.18 before.
+  - An estimate takes about 1.25 times the instructions.
 - `watershed` refuses a relief of more than 2³¹ − 3 pixels with `Error::InvalidConfig`.
 - **`corr` runs on corrmatch 0.4.1.** Its own subpixel fit is off, because `corr` measures the pose
   itself. Accuracy and speed stay the same.
@@ -100,6 +110,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **`corr::SimilarityEstimator`**, `SimilarityConfig` and `Similarity`, the feature `corr-experimental` and the Python module
+  `vision_metrology.experimental`. They were outside the compatibility promise until the evidence supported them, and it
+  does not: 95% of the accepted pairs of the development sequences close within 0.27 px, against 0.10 px for the translation
+  ([evidence](docs/evidence/registration.md#real-data-masked-translation)). `tools/registration_eval` loses `similarity_run.py` and its viewer.
 - The `stage_timing` example, and the development tools `tools/contrast_eval` and `tools/filter_bench`. Their
   results stay in `docs/evidence`, with links to the tools as of 0.5.0.
 
@@ -109,6 +123,8 @@ Rows in bold run without an error and give other results.
 
 | Before | After | Found by |
 |---|---|---|
+| `corr::SimilarityEstimator` and the feature `corr-experimental`, `vision_metrology.experimental` in Python | `TranslationEstimator`, or `ShapeMatcher` for a part that turns | the compiler, in Python the import |
+| **`TranslationEstimator`: shifts up to 0.15 px towards half pixels under noise, and small covariances where only noise fixes the shift** | **No pull, and large covariances there. A limit on `covariance` may refuse more** | **nothing** |
 | **`InspectConfig::min_images` was 3 by default** | **10. Pixels learned from 3 to 9 images are no longer judged, and `judged` is smaller. Add good images, or set `min_images: 3`** | **nothing** |
 | `SurfaceInspector::new` accepted a reference of 3 to 9 images with the default settings | `InsufficientData`, in Python `ValueError`. Add good images, or set `min_images` | the error, at run time |
 | **`Histogram::percentile` and `stretch_contrast` could take a neighbouring value for a percentage such as 99.9, too high or too low** | **The value at the exact rank. Percentages that `f32` holds exactly, such as 1, 50 and 99, give the same as before** | **nothing** |

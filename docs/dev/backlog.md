@@ -54,34 +54,24 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   radius of 30 px. It is known, so it could be corrected or stated.
 - **Translation's default bias floor is a tolerance, not a calibration.** On the private
   strips most regional disagreement is real model error: it far exceeds the local
-  covariance, part of it is a rotation that the similarity fit absorbs, and part is
-  neither. The calibrated minimum floor (at most 1% false rejects of true translations)
+  covariance, part of it is a rotation, and part is
+  not. The calibrated minimum floor (at most 1% false rejects of true translations)
   halved coverage; the default tolerates more, and coverage is still below a fixed
   limit's on some sequences ([performance](../evidence/registration.md#registration-calibration-the-regional-check)). Pairs that
-  converge only under the floor are accepted with wider closure. The remedy for rotation is similarity, once promoted; for
-  the rest, a model of the departure, not a looser gate.
+  converge only under the floor are accepted with wider closure. The remedy is a model
+  of the departure, not a looser gate.
 - **The regional covariance ignores a caller's band-pass.** Residuals of DoG-filtered
   images are spatially correlated, so the local covariance is optimistic by a roughly
   constant factor; the bias floor covers it at the stated noise, but false rejects grow
   with heavier noise ([registration](../evidence/registration.md#registration-calibration-the-regional-check)). An effective-sample-size correction of
   the covariance would make the test noise-independent.
-- **`TranslationEstimator` has a phase bias under noise.** With 3 grey levels of noise in a
-  96 px window, the worst bias over the subpixel phase is 0.019 px on texture blurred by
-  sigma 1 px, 0.039 at 1.5 and 0.149 at 3. `displacement`, in a 64 px window on the same
-  images, has 0.008 px at sigma 1 and 0.003 at 3. Without noise it is at most 0.005 px. The
-  bilinear samples and slopes are the likely cause: in a trial, four-point weights and Scharr slopes brought 0.15 px
-  to 0.004. Untested are photographs, masks and the cost in time. The
-  [reduced photographs](../evidence/reduced-photographs.md) show it too, a smaller one without
-  noise, and wrong answers on the fundus at 3 grey levels.
+- **`TranslationEstimator` keeps a phase bias of 0.01 px on fine texture** (blur of σ 1 px), with noise and
+  without. It is the error of the four-point weights. A kernel of six points or a B-spline would lower it, and cost
+  time and pixels beside masks ([kernels](literature.md#registration-without-phase-bias)).
 - **`displacement` can be wrong when all contrast lies in the outer 2 px of the window.** On a
   photo of a circuit board, reduced 4 times, a 32 px window read (−1.14, −0.46) for a true shift
   of (−0.50, −0.25), with a score of 0.94. Taking the border gradients from the image, or
   refusing a step that lowers the correlation, did not help overall.
-- **Similarity is not yet promoted.** Its recalibrated check raises coverage on the
-  development sequences, but its reciprocal-closure p95 there is worse than translation's (more,
-  and harder, pairs accepted), and the held-out evidence is thin. It stays behind
-  `corr-experimental`; promotion needs closure no worse than translation's on accepted
-  pairs and a held-out run.
 - **The laser takes the edge of a stronger parallel step for the stripe's**, 5 to 7 px from its
   centre, and reports a wrong centre instead of a gap ([laser guide](../laser.md#what-it-gets-wrong)).
   The edge is as strong as the stripe's, so no comparison of strengths can tell. The width of the
@@ -247,8 +237,7 @@ moves results or meaning.
 - **Allocation per call.** `segment`, binary `morph`, `chamfer_distance` and
   `build_graph_from_edgels` allocate their scratch on each call and offer no workspace, which
   invariant 6 asks for.
-- **Long functions.** `build_graph_from_edgels`, the edge tracker's `run`, the similarity
-  `estimate` and the matcher's `run` are 200 lines or more. Split each when it is next changed.
+- **Long functions.** `build_graph_from_edgels`, the edge tracker's `run` and the matcher's `run` are 200 lines or more. Split each when it is next changed.
 - **Invariant 19 is partially open.** Integer-specific operations in `morph`, `segment` and
   `filter` take `u8` only, until multi-depth callers arrive.
 - **`filter` large-σ cascade vectorisation.** Box width at radius ≥ 8 on NEON and ≥ 4 on AVX2
@@ -271,15 +260,14 @@ moves results or meaning.
 
 - **A search with rotation is slow for small templates on 5 MP images**: 175 to 1804 ms for templates under 96 px
   (audit of 2026-12-26, not repeated).
-- **Two photometric Gauss-Newton loops do the same work**, in `corr/translation/refine.rs` and `corr/similarity/refine.rs`, about 120
-  lines (audit of 2026-12-26, not repeated). One loop over the motion model would serve both.
-- **No page says which operator registers what.** `corr::find`, `corr::displacement`, `TranslationEstimator`, `SimilarityEstimator`,
+- **No page says which operator registers what.** `corr::find`, `corr::displacement`, `TranslationEstimator`,
   `matching` and `fit_rigid` overlap. A table by task would do.
 - **`TranslationEstimator`: the shift is ill-conditioned on a clipped background.** Where much of the image is exactly 0
   or 255 the robust scale is near its floor. A relative change of 5e-6 in 1% of the pixels then moves the shift by up to
-  0.06 px, and the RMS error is about 0.04 px.
-- **`TranslationEstimator` accepts variances above 1 px²**, up to 6e10, in 15 of 35 000 accepted random cases. `refine.rs`
-  checks the conditioning before each step and not after the last one.
+  0.09 px, and the RMS error is 0.03 px, or 0.1 px where the background is far below 0.
+- **`TranslationEstimator` accepts variances above 1 px²**, in 545 of 32 175 accepted cases on small random
+  images, up to 84 px². They are honest: most of these shifts are more than 0.5 px off. A status like the `NotFixed` of
+  `displacement` would spare the caller the comparison.
 - **`corr::find` still loses some copies where the scene resembles the template**: up to 9%
   of the turned ones for templates of 24 to 48 px ([table](../evidence/correlation.md)), with
   the wide beam too. Try one level less for the second search.
