@@ -2,12 +2,18 @@
 //!
 //! Each line offers a few candidate pairs of edges, or nothing. A path takes at most one from each
 //! line, in pieces. A piece earns 1 for each line it is on, or less where other edges as strong lie
-//! about it. It pays for every deviation from a smooth course, and `min_lines` once. So it counts only
-//! when it goes on smoothly for longer than that, and a line that no piece needs stays empty.
+//! about it or a brighter pair is on the line. It pays for every deviation from a smooth course, and
+//! `min_lines` once. So it counts only when it goes on for longer than that, and a line that no piece
+//! needs stays empty.
+//!
+//! A step or a kink does not end a piece. Its course may begin again at any candidate, for a price
+//! that grows with the jump. The price is more than a line earns, so that noise does not make a chain
+//! of jumps, and a new piece limits it.
 //!
 //! The expected place on the next line follows from the slope that each candidate keeps from its own
-//! best path. In everything else the search is exact. A path that was worse up to a candidate is not
-//! looked at again, though its slope might have suited the lines after it.
+//! best path. A candidate keeps two of them, one that goes on and one that begins again there. In
+//! everything else the search is exact. Another path that was worse up to a candidate is not looked at
+//! again, though its slope might have suited the lines after it.
 //!
 //! Ties go to the start of a new piece, then to the nearer line, then to the first candidate on it.
 
@@ -19,24 +25,39 @@ use vm_primitives::EdgePeak;
 
 use super::pairing::Pair;
 
+/// The edges of a wide stripe lie on flat flanks, where noise moves them by a share of the width. All
+/// tolerances in pixels are for stripes up to this width, in pixels, and grow with it from there.
+const NARROW: f32 = 7.5;
 /// Distance from the expected centre that costs what a line earns, in pixels.
 const JITTER: f32 = 1.5;
-/// A pair further than this from the expected centre begins a new piece, in pixels.
+/// A pair further than this from the expected centre does not go on with the course, in pixels.
 const REACH: f32 = 4.0;
 /// Change of width that costs what a line earns, in pixels.
 const WIDTH_JITTER: f32 = 2.0;
 /// The most that a change of strength costs. A stripe changes it at once where the surface does.
-const STRENGTH_COST: f32 = 0.25;
-/// Deviations that cost less than this together are noise, and cost nothing.
-const FREE_COST: f32 = 0.3;
+const STRENGTH_COST: f32 = 1.0;
+/// Deviations that cost less than this together are noise ...
+const FREE_COST: f32 = 0.5;
+/// ... and cost only this share, which decides between pairs of the same light.
+const NOISE_COST: f32 = 0.3;
+/// What it costs to begin the course again, for each pixel of the jump, and for each factor of e in
+/// strength.
+const AGAIN_COST: f32 = 2.0;
+const JUMP_COST: f32 = 0.1;
+const CHANGE_COST: f32 = 4.0;
 /// What a line without a pair costs within a piece, besides what it does not earn.
 const GAP_COST: f64 = 0.5;
 /// The slope from which on a piece pays most where it begins, what a line earns, and the steepest
 /// possible there, in pixels per line.
 const FIRST_SLOPE: f32 = 8.0;
 const MAX_SLOPE: f32 = 32.0;
-/// The share of what a line earns that decides between a brighter and a fainter stripe.
-const BRIGHTER: f32 = 0.002;
+/// What a line earns less when another pair on it is stronger by [`FAINT`] or more, and in proportion
+/// below that. On a short scan it is more, so that over all lines it comes to half of what a piece pays.
+const FAINT_COST: f32 = 0.1;
+const FAINT: f32 = 0.3;
+/// What it earns less when a pair that overlaps this one, so another choice of edges on the same
+/// light, is much stronger. In proportion again.
+const BLUR_COST: f32 = 2.0;
 /// The number of points that the slope is fitted to, once there are as many.
 const SLOPE_POINTS: f32 = 6.0;
 /// The number of points that the width and the strength are averaged over.
@@ -46,8 +67,10 @@ const SHAPE_POINTS: f32 = 4.0;
 /// common. So a line earns less where edges about as strong lie about the pair. Edges within this
 /// distance of it, in pixels, count as its rivals ...
 const RIVAL_REACH: f32 = 100.0;
-/// ... when they are this many times as strong as its weaker edge.
+/// ... when they are this many times as strong as its weaker edge ...
 const RIVAL_STRENGTH: f32 = 0.7;
+/// ... and further than this many widths from both its edges. Nearer ones are on its own flanks.
+const OWN_FLANK: f32 = 0.5;
 /// What a line earns less for each rival after the first two, and what it earns at least.
 const RIVAL_COST: f32 = 0.125;
 const LEAST_EARNED: f32 = 0.25;
@@ -66,6 +89,8 @@ struct Node {
     line: u32,
     /// The candidate before it in its piece, or [`NONE`] where one begins.
     before: u32,
+    /// Whether the course begins again here.
+    again: bool,
     /// The line on which its piece begins.
     begin: u32,
     value: f64,
@@ -80,6 +105,11 @@ struct Course {
     width: f32,
     strength: f32,
     points: f32,
+}
+
+/// How many times larger than for a narrow stripe the tolerances are.
+fn tolerance(width: f32) -> f32 {
+    (width / NARROW).max(1.0)
 }
 
 impl Course {
@@ -98,22 +128,24 @@ impl Course {
         let reach = if self.points == 1.0 {
             MAX_SLOPE * lines
         } else {
-            REACH
+            REACH * tolerance(self.width)
         };
         (self.at + self.slope * lines, reach)
     }
 
     /// What it costs to go on to `pair`, `d` pixels from the expected centre and `lines` further on.
     fn cost(&self, pair: &Pair, d: f32, lines: f32) -> f32 {
+        let scale = tolerance(self.width);
         let position = if self.points == 1.0 {
             (d.abs() / (FIRST_SLOPE * lines)).min(1.0)
         } else {
-            (d / JITTER).powi(2)
+            (d / (JITTER * scale)).powi(2)
         };
-        let width = ((pair.width() - self.width) / WIDTH_JITTER).powi(2);
+        let width = ((pair.width() - self.width) / (WIDTH_JITTER * scale)).powi(2);
         let (a, b) = (pair.strength, self.strength);
-        let strength = (a.max(b) / a.min(b) - 1.0).powi(2);
-        (position + width + strength.min(STRENGTH_COST) - FREE_COST).max(0.0)
+        let strength = (a.max(b) / a.min(b) - 1.0).powi(2).min(STRENGTH_COST);
+        let shape = position + width;
+        (shape + strength - FREE_COST).max(NOISE_COST * shape.min(1.0))
     }
 
     /// The course after it went on to `pair`, `lines` further on: least squares over all points up to
@@ -141,8 +173,13 @@ pub(super) struct Path {
     lines: Vec<u32>,
     /// The value of the best path up to each line, and the last node of its last piece.
     best: Vec<(f64, u32)>,
+    /// For each candidate of a line, the value of the best path whose course begins again there, and
+    /// the node before.
+    again: Vec<(f64, u32)>,
     /// What a piece costs once.
     enter: f64,
+    /// What the faintest candidates of a line earn less.
+    faint_cost: f32,
     /// The lines from which on a piece pays that in full, though the scan cuts it off.
     min_lines: usize,
     max_gap: usize,
@@ -159,6 +196,7 @@ impl Path {
         let least = min_lines.min(lines.div_ceil(2)).max(1);
         // So that exactly `least` are worth it.
         self.enter = least as f64 - 0.5;
+        self.faint_cost = FAINT_COST.max(0.5 * self.enter as f32 / lines as f32);
         // A short scan has asked for less already.
         self.min_lines = if least < min_lines { 0 } else { least };
         // Beyond this a new piece costs less.
@@ -173,36 +211,50 @@ impl Path {
     pub(super) fn push(&mut self, candidates: &[Pair], edges: &[EdgePeak]) {
         let line = self.lines.len() - 1;
         let (idle, idle_end) = self.best.last().copied().unwrap_or((0.0, NONE));
+        // What a new piece is worth before it earns.
+        let new = idle - self.enter;
         let first = self.nodes.len();
         self.nodes.extend(candidates.iter().map(|pair| Node {
             pair: *pair,
             line: line as u32,
             before: NONE,
+            again: false,
             begin: line as u32,
-            value: idle - self.enter,
+            value: new,
             course: Course::start(pair),
         }));
+        self.again.clear();
+        self.again.resize(candidates.len(), (new, NONE));
 
         for gap in 0..line.min(self.max_gap + 1) {
             let lines = (gap + 1) as f32;
             for j in self.nodes_of(line - 1 - gap) {
-                let prev = self.nodes[j];
-                let (expected, reach) = prev.course.ahead(lines);
+                let prev = &self.nodes[j];
                 let value = prev.value - GAP_COST * gap as f64;
-                if value <= idle - self.enter {
-                    // A new piece is worth as much.
+                if value <= new {
                     continue;
                 }
-                let from = candidates.partition_point(|p| p.center < expected - reach);
-                for (i, pair) in candidates.iter().enumerate().skip(from) {
-                    let d = pair.center - expected;
-                    if d > reach {
-                        break;
-                    }
-                    let value = value - f64::from(prev.course.cost(pair, d, lines));
+                let (expected, reach) = prev.course.ahead(lines);
+                let (course, at) = (prev.course, prev.pair);
+                for (i, pair, d) in near(candidates, expected, reach) {
+                    let value = value - f64::from(course.cost(pair, d, lines));
                     let node = &mut self.nodes[first + i];
                     if value > node.value {
                         (node.value, node.before) = (value, j as u32);
+                    }
+                }
+                let value = value - f64::from(AGAIN_COST);
+                if value <= new {
+                    continue;
+                }
+                let jump_cost = JUMP_COST / tolerance(at.width());
+                let reach = (value - new) as f32 / jump_cost;
+                for (i, pair, d) in near(candidates, at.center, reach) {
+                    let change = (pair.strength / course.strength).ln().abs();
+                    let cost = jump_cost * d.abs() + CHANGE_COST * change;
+                    let value = value - f64::from(cost);
+                    if value > self.again[i].0 {
+                        self.again[i] = (value, j as u32);
                     }
                 }
             }
@@ -210,18 +262,41 @@ impl Path {
 
         let strongest = candidates.iter().fold(0.0f32, |m, p| m.max(p.strength));
         let mut best = (idle, idle_end);
-        for (i, pair) in (first..).zip(candidates) {
-            let before = self.nodes[i].before;
+        for (i, pair) in candidates.iter().enumerate() {
+            let faint = ((1.0 - pair.strength / strongest) / FAINT).min(1.0);
+            let earned = f64::from(earned(pair, candidates, edges) - self.faint_cost * faint);
+            let node = first + i;
+            let before = self.nodes[node].before;
             if before != NONE {
                 let prev = &self.nodes[before as usize];
                 let lines = line as f32 - prev.line as f32;
                 let (begin, course) = (prev.begin, prev.course.follow(pair, lines));
-                (self.nodes[i].begin, self.nodes[i].course) = (begin, course);
+                (self.nodes[node].begin, self.nodes[node].course) = (begin, course);
             }
-            let fainter = BRIGHTER * (1.0 - pair.strength / strongest);
-            self.nodes[i].value += f64::from(earned(pair, edges) - fainter);
-            if self.nodes[i].value > best.0 {
-                best = (self.nodes[i].value, i as u32);
+            let mut ends = [Some(node), None];
+            let (value, before) = self.again[i];
+            if before != NONE {
+                let again = Node {
+                    before,
+                    again: true,
+                    begin: self.nodes[before as usize].begin,
+                    value,
+                    course: Course::start(pair),
+                    ..self.nodes[node]
+                };
+                if self.nodes[node].before == NONE {
+                    self.nodes[node] = again;
+                } else {
+                    ends[1] = Some(self.nodes.len());
+                    self.nodes.push(again);
+                }
+            }
+            for end in ends.into_iter().flatten() {
+                let node = &mut self.nodes[end];
+                node.value += earned;
+                if node.value > best.0 {
+                    best = (node.value, end as u32);
+                }
             }
         }
         self.best.push(best);
@@ -283,7 +358,10 @@ impl Path {
         while node.before != NONE {
             let before = &self.nodes[node.before as usize];
             for line in (before.line + 1..node.line).rev() {
-                if let Some(pair) = self.between(before, node, line) {
+                // Within a jump there is no course to compare with.
+                if !node.again
+                    && let Some(pair) = self.between(before, node, line)
+                {
                     found(line as usize, pair);
                 }
             }
@@ -308,19 +386,38 @@ impl Path {
             .min_by(|a, b| misfit(a).total_cmp(&misfit(b)))
     }
 }
+/// The `candidates` within `reach` of `center`, with their indices and the distances from it.
+fn near(candidates: &[Pair], center: f32, reach: f32) -> impl Iterator<Item = (usize, &Pair, f32)> {
+    let from = candidates.partition_point(|p| p.center < center - reach);
+    candidates[from..]
+        .iter()
+        .enumerate()
+        .map(move |(i, p)| (from + i, p, p.center - center))
+        .take_while(move |&(_, _, d)| d <= reach)
+}
 
-/// What a line earns with `pair`, given all its `edges`: less where many are as strong.
-fn earned(pair: &Pair, edges: &[EdgePeak]) -> f32 {
-    // `Pair::strength` is twice that of the weaker edge.
+/// What a line earns with `pair`: less where many `edges` are as strong, or where another of the
+/// `candidates` has stronger edges on the same light.
+fn earned(pair: &Pair, candidates: &[Pair], edges: &[EdgePeak]) -> f32 {
+    let overlaps = |p: &&Pair| p.left < pair.right && pair.left < p.right;
+    let same_light = candidates
+        .iter()
+        .filter(overlaps)
+        .fold(0.0f32, |m, p| m.max(p.strength));
+    let blur = 1.0 - pair.strength / same_light;
+
     let least = 0.5 * RIVAL_STRENGTH * pair.strength;
-    let enough = 2 + 2 + ((1.0 - LEAST_EARNED) / RIVAL_COST) as usize;
+    let own = OWN_FLANK * pair.width();
+    let is_own = |x: f32| (x - pair.left).abs() <= own || (x - pair.right).abs() <= own;
     let from = edges.partition_point(|e| e.x < pair.center - RIVAL_REACH);
+    // More rivals than this cost no more.
+    let enough = 2 + ((1.0 - LEAST_EARNED) / RIVAL_COST) as usize;
     let strong = edges[from..]
         .iter()
         .take_while(|e| e.x <= pair.center + RIVAL_REACH)
-        .filter(|e| e.strength >= least)
+        .filter(|e| e.strength >= least && !is_own(e.x))
         .take(enough)
         .count();
-    // The two edges of the pair and two rivals cost nothing.
-    1.0 - RIVAL_COST * strong.saturating_sub(4) as f32
+    // Two rivals cost nothing.
+    1.0 - RIVAL_COST * strong.saturating_sub(2) as f32 - BLUR_COST * blur
 }
