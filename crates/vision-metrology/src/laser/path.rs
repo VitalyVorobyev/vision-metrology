@@ -54,9 +54,9 @@ const MAX_SLOPE: f32 = 32.0;
 /// What a line earns less when another pair on it is stronger by [`FAINT`] or more, and in proportion
 /// below that. On a short scan it is more, so that over all lines it comes to half of what a piece pays.
 ///
-/// Only light that was there first counts. A reflection that comes later may be much brighter than the
-/// stripe.
-const FAINT_COST: f32 = 0.1;
+/// Only light that was there first counts, or on the same line. A reflection that comes later may be
+/// much brighter than the stripe. Light that comes back after a dark stretch is not new.
+const FAINT_COST: f32 = 0.25;
 const FAINT: f32 = 0.3;
 /// Pairs on a common course are the same light when the fainter has this share of the strength of the
 /// other.
@@ -212,6 +212,8 @@ pub(super) struct Path {
     /// For each candidate of a line, the value of the best path whose course begins again there, and
     /// the node before.
     again: Vec<(f64, u32)>,
+    /// The strongest light that ended: the lines on which it was first and last seen, and its course.
+    ended: Option<(u32, u32, Course)>,
     /// What a piece costs once.
     enter: f64,
     /// What the faintest candidates of a line earn less.
@@ -229,6 +231,7 @@ impl Path {
         self.lines.clear();
         self.lines.push(0);
         self.best.clear();
+        self.ended = None;
         let least = min_lines.min(lines.div_ceil(2)).max(1);
         // So that exactly `least` are worth it.
         self.enter = least as f64 - 0.5;
@@ -305,6 +308,29 @@ impl Path {
             }
         }
 
+        // Light of which no line within reach has more has ended. It may come back anywhere.
+        if line > self.max_gap + 1 {
+            for node in &self.nodes[self.nodes_of(line - self.max_gap - 2)] {
+                let is_piece = f64::from(node.line - node.seen) >= self.enter;
+                let counts_more = self.ended.is_none_or(|(seen, _, course)| {
+                    if course.is_same_light(&node.pair) {
+                        node.seen < seen
+                    } else {
+                        node.course.strength > course.strength
+                    }
+                });
+                if !node.goes_on && is_piece && counts_more {
+                    self.ended = Some((node.seen, node.line, node.course));
+                }
+            }
+        }
+        if let Some((seen, last, course)) = self.ended {
+            for (node, pair) in self.nodes[first..].iter_mut().zip(candidates) {
+                if node.seen > last && course.is_same_light(pair) {
+                    node.seen = seen;
+                }
+            }
+        }
         // Light that ends where the course begins again has moved there.
         for (node, &(_, before)) in (first..).zip(&self.again) {
             if before != NONE && !self.nodes[before as usize].goes_on {

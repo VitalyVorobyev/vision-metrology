@@ -319,13 +319,19 @@ fn a_brighter_reflection_far_away_is_ignored() {
 }
 
 /// Nor does one of the whole length that is fainter than the stripe, when the stripe is dark on a few
-/// lines or has a step.
+/// lines, one by one or together, or has a step.
 #[test]
 fn a_fainter_reflection_of_the_whole_stripe_is_ignored() {
     for share in [0.1, 0.3, 0.6] {
-        for (dark, step) in [(1, 0.0), (3, 0.0), (0, 20.0), (0, 1.5)] {
+        for (dark, apart, step) in [
+            (1, 1, 0.0),
+            (3, 30, 0.0),
+            (8, 1, 0.0),
+            (0, 1, 20.0),
+            (0, 1, 1.5),
+        ] {
             let truth = |y: usize| 60.0 + if y < 57 { 0.0 } else { step };
-            let is_dark = |y: usize| y % 30 == 15 && y < 30 * dark;
+            let is_dark = |y: usize| (0..dark).any(|i| y == 50 + i * apart);
             for seed in 1..4 {
                 let img = noisy_scene(seed, 1.0, |x, y| {
                     let peak = if is_dark(y) { 0.0 } else { 100.0 };
