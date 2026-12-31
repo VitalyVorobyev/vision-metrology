@@ -9,7 +9,7 @@ mod search;
 pub use config::{RegionCheck, TranslationConfig, TranslationTuning};
 pub use result::{Translation, TranslationStatus};
 
-use plane::Plane;
+use plane::{NEAR, Plane, WIDE};
 use vm_primitives::{AsImageView, Error, ImageView, Pixel, Vec2f};
 
 /// Reusable masked subpixel translation estimator.
@@ -86,8 +86,8 @@ impl TranslationEstimator {
         }
         self.previous.resize_with(levels, Plane::default);
         self.current.resize_with(levels, Plane::default);
-        let (mean_a, scale_a, na) = self.previous[0].load(previous, previous_mask)?;
-        let (mean_b, scale_b, nb) = self.current[0].load(current, current_mask)?;
+        let (mean_a, scale_a, na) = self.previous[0].load(previous, previous_mask, NEAR)?;
+        let (mean_b, scale_b, nb) = self.current[0].load(current, current_mask, WIDE)?;
         let stats = [mean_a, scale_a, mean_b, scale_b];
         for l in 1..levels {
             let (a, b) = self.previous.split_at_mut(l);
@@ -192,6 +192,9 @@ impl TranslationEstimator {
     /// # Errors
     /// Invalid configuration, mask dimensions, images smaller than 4×4,
     /// non-finite prediction, or non-finite valid f32 pixels.
+    ///
+    /// A `current` image that is 4 pixels wide or high is no error, but its status is never `Accepted`: the
+    /// slopes and the interpolation need more than 4 pixels each way.
     pub fn estimate<P: Pixel>(
         &mut self,
         previous: impl AsImageView<Pixel = P>,
@@ -221,6 +224,7 @@ impl TranslationEstimator {
         let radius = cfg.search_radius.get() as f64;
         let shift = [peak.x as f64, peak.y as f64];
         let (a, b) = (&self.previous[0], &self.current[0]);
+        a.slopes(&mut self.refinement.slopes);
         let fit = match refine::refine(
             a,
             b,

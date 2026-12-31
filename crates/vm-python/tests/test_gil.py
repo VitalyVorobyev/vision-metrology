@@ -50,7 +50,6 @@ from test_array_inputs import (
     stripe,
     texture,
 )
-from vision_metrology import experimental
 
 DEADLINE_S = 20.0
 
@@ -580,13 +579,12 @@ def displacement(_):
     return dict(call=lambda: vm.displacement(prev, curr, cfg), arrays=[prev, curr])
 
 
-@gil("TranslationEstimator.estimate", "SimilarityEstimator.estimate")
-def registration(name):
+@gil("TranslationEstimator.estimate")
+def registration(_):
     previous, current = texture(), texture((0.7, -0.3))
     previous_mask = keep_mask((97, 161), (slice(10, 40), slice(20, 90)))
     current_mask = keep_mask((97, 161), (slice(50, 80), slice(100, 150)))
-    module = vm if name.startswith("Translation") else experimental
-    estimator = getattr(module, name.split(".")[0])()
+    estimator = vm.TranslationEstimator()
 
     def run():
         return estimator.estimate(previous, current, previous_mask=previous_mask,

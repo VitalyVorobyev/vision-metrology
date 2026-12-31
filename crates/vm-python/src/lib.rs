@@ -43,7 +43,6 @@ mod scale_py;
 mod segment;
 mod shape;
 mod shared;
-mod similarity_py;
 mod surface_py;
 mod translation_py;
 mod types;
@@ -52,7 +51,6 @@ mod warp_py;
 use pyo3::prelude::*;
 use pyo3::wrap_pyfunction;
 
-use crate::config::SimilarityConfig;
 use crate::config::{MotionNoise, RigPoseConfig, RigPoseTuning, RigSmootherConfig};
 use config::{
     Contrast, CorrConfig, CorrSearchTuning, CorrTemplateConfig, CorrTemplateTuning,
@@ -84,7 +82,6 @@ use scale_py::{
 };
 use segment::{BlobFeatures, MinAreaRect, Segmenter};
 use shape::{Fitter, LsdDetector};
-use similarity_py::{Similarity, SimilarityEstimator};
 use translation_py::{Translation, TranslationEstimator};
 use types::{
     ComponentStats, Edgel, LevelEdge, LineSegment, MeasureEdge, MeasurePair, PoseConstraint,
@@ -239,13 +236,5 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
 
     // Declarative free functions
     functions::register(m)?;
-
-    // Experimental API, outside the compatibility promise. `vision_metrology.experimental`
-    // (python/vision_metrology/experimental.py) re-exports this submodule.
-    let experimental = PyModule::new(m.py(), "_experimental")?;
-    experimental.add_class::<Similarity>()?;
-    experimental.add_class::<SimilarityConfig>()?;
-    experimental.add_class::<SimilarityEstimator>()?;
-    m.add_submodule(&experimental)?;
     Ok(())
 }
