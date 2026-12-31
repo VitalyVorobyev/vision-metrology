@@ -60,7 +60,7 @@ def test_only_documentation_skips(decide, event):
 @pytest.mark.parametrize("event", ["push", "pull_request"])
 @pytest.mark.parametrize(
     "file",
-    ["README.md", "CHANGELOG.md", "book/src/intro.md", "docs/bead.md", "docs/evidence/surface.md",
+    ["README.md", "CHANGELOG.md", "book/src/intro.md", "docs/ribbon.md", "docs/evidence/surface.md",
      "Cargo.lock", ".github/workflows/ci.yml", "crates/a/CONTRIBUTING.md"],
 )  # fmt: skip
 def test_anything_else_beside_it_is_code(decide, event, file):

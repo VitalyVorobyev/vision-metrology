@@ -194,7 +194,7 @@ GUIDE_TIMES = {
     "Contours": "contours",
     "Line segments": "lsd",
     "Calipers and circle fit": "outliers",
-    "Bead tracking": "bead",
+    "Ribbon tracking": "ribbon",
     "Masked translation": "registration",
 }
 

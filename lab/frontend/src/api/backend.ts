@@ -93,9 +93,9 @@ export type BlobOut = Schemas["BlobOut"];
 export type LaserRequest = Schemas["LaserRequest"];
 export type LaserResponse = Schemas["LaserResponse"];
 export type LaserSampleOut = Schemas["LaserSampleOut"];
-export type BeadRequest = Schemas["BeadRequest"];
-export type BeadResponse = Schemas["BeadResponse"];
-export type BeadStationOut = Schemas["BeadStationOut"];
+export type RibbonRequest = Schemas["RibbonRequest"];
+export type RibbonResponse = Schemas["RibbonResponse"];
+export type RibbonStationOut = Schemas["RibbonStationOut"];
 export type ScaleFindRequest = Schemas["ScaleFindRequest"];
 export type ScaleFindResponse = Schemas["ScaleFindResponse"];
 export type MaskedTranslationRequest = Schemas["MaskedTranslationRequest"];
@@ -224,7 +224,7 @@ export interface LabBackend {
   featuresLsd(req: LsdRequest): Promise<LsdResponse>;
   featuresSegment(req: SegmentRequest): Promise<SegmentResponse>;
   featuresLaser(req: LaserRequest): Promise<LaserResponse>;
-  featuresBead(req: BeadRequest): Promise<BeadResponse>;
+  featuresRibbon(req: RibbonRequest): Promise<RibbonResponse>;
   findScale(req: ScaleFindRequest): Promise<ScaleFindResponse>;
   displacementMasked(req: MaskedTranslationRequest): Promise<MaskedTranslationResponse>;
 
@@ -541,10 +541,10 @@ function createHttpBackend(): LabBackend {
       });
     },
 
-    async featuresBead(req: BeadRequest) {
-      return timed("bead", async () => {
-        const res = await client.POST("/api/features/bead", { body: req });
-        return unwrap<BeadResponse>(res, "bead track");
+    async featuresRibbon(req: RibbonRequest) {
+      return timed("ribbon", async () => {
+        const res = await client.POST("/api/features/ribbon", { body: req });
+        return unwrap<RibbonResponse>(res, "ribbon track");
       });
     },
 

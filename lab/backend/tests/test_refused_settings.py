@@ -90,7 +90,7 @@ def requests_that_work(client: TestClient) -> dict[str, tuple[str, dict]]:
             "image_id": ids["sample_laser_stripe.png"], "sigma": 1.5, "min_score": 5.0,
             "min_width": 1.5, "max_width": 25.0,
         }),
-        "bead": ("/api/features/bead", {
+        "ribbon": ("/api/features/ribbon", {
             "image_id": shapes, "prior": [[20.0, 60.0], [120.0, 60.0]], "min_width": 6.0,
             "max_width": 40.0, "spacing": 4.0, "max_offset": 24.0, "half_width": 2.0,
             "threshold": 12.0, "passes": 2,
@@ -111,7 +111,7 @@ def _numbers(value, path=()) -> Iterator[tuple[tuple, float]]:
 
 ROUTES = [
     "teach", "crop", "find", "scale", "logpolar", "measure", "rectify", "displacement", "masked",
-    "edges", "lsd", "adaptive", "region_grow", "laser", "bead",
+    "edges", "lsd", "adaptive", "region_grow", "laser", "ribbon",
 ]
 
 

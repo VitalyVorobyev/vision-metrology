@@ -36,7 +36,7 @@ use vision_metrology::{
 };
 use vm_primitives::{Hysteresis, Subpix2D, wrap_angle};
 
-/// The points as the open curve a bead tracker takes.
+/// The points as the open curve a ribbon tracker takes.
 fn open(points: &[Point2f]) -> vision_metrology::curve::Curve {
     vision_metrology::curve::Curve::open(points.to_vec()).expect("an open curve")
 }
@@ -56,17 +56,17 @@ mod strip;
 #[path = "accuracy/phase.rs"]
 mod phase;
 
-// The bead tracker over the same phase sweep.
-#[path = "accuracy/bead_phase.rs"]
-mod bead_phase;
+// The ribbon tracker over the same phase sweep.
+#[path = "accuracy/ribbon_phase.rs"]
+mod ribbon_phase;
 
-// The bead fixture: a ribbon along a curve, with continuous truth.
-#[path = "../examples/common/ribbon.rs"]
+// The ribbon fixture: a ribbon along a curve, with continuous truth.
+#[path = "../examples/common/ribbon_scene.rs"]
+mod ribbon_scene;
+
+// The ribbon fixture's checks, against `strip`'s closed form among others.
+#[path = "accuracy/ribbon.rs"]
 mod ribbon;
-
-// The bead fixture's checks, against `strip`'s closed form among others.
-#[path = "accuracy/bead.rs"]
-mod bead;
 
 #[path = "accuracy/rig.rs"]
 mod rig;
@@ -105,17 +105,17 @@ mod verdicts;
 #[path = "accuracy/on_plane.rs"]
 mod on_plane;
 
-// Coupled pairing's walls on the bead fixture's hard cases.
-#[path = "accuracy/bead_coupled.rs"]
-mod bead_coupled;
+// Coupled pairing's walls on the ribbon fixture's hard cases.
+#[path = "accuracy/ribbon_coupled.rs"]
+mod ribbon_coupled;
 
-// Measured bead ends on straight beads with shaped ends, scored by their exact distance.
-#[path = "accuracy/bead_cap.rs"]
-mod bead_cap;
-#[path = "bead/end_scene.rs"]
+// Measured ribbon ends on straight ribbons with shaped ends, scored by their exact distance.
+#[path = "ribbon/end_scene.rs"]
 mod end_scene;
+#[path = "accuracy/ribbon_cap.rs"]
+mod ribbon_cap;
 
-// The edge tracker on the bead fixture's one wall: independent against coupled selection.
+// The edge tracker on the ribbon fixture's one wall: independent against coupled selection.
 #[path = "accuracy/edge_track.rs"]
 mod edge_track;
 
@@ -147,7 +147,7 @@ mod boundaries;
 #[path = "accuracy/laser_profile.rs"]
 mod laser_profile;
 
-// Steps, gaps, bends, beads and height maps on the images of a synthetic scanner.
+// Steps, gaps, bends, ribbons and height maps on the images of a synthetic scanner.
 #[path = "accuracy/laser_features.rs"]
 mod laser_features;
 
@@ -1398,52 +1398,52 @@ struct Row {
 /// | caliper_rect_pixel_integrated (px)   | 0.067               | 0.304            | 0.10            | 0.46              |
 /// | caliper_arc_radial_position (px)     | 0.074               | 0.229            | 0.11            | 0.35              |
 ///
-/// The bead tracker rows (`accuracy/bead.rs`, measured 2026-10-06) track the ribbon
-/// fixture's line, arc and sine with beads 8, 30 and 60 px wide, blurred by σ 0.8 or
+/// The ribbon tracker rows (`accuracy/ribbon.rs`, measured 2026-10-06) track the ribbon
+/// fixture's line, arc and sine with ribbons 8, 30 and 60 px wide, blurred by σ 0.8 or
 /// 1.5 px, under 0, 2 or 5 DN of noise, from a prior 2 px off and bent by a further 1 px.
 /// Every worst cell is σ 1.5 px at 5 DN; noise-free, every bias is under 0.011 px and
 /// every spread under 0.016 px:
 ///
 /// | Row                                 | measured \|bias\| | measured sigma | envelope bias | envelope sigma |
 /// |--------------------------------------|-------------------:|----------------:|---------------:|-----------------:|
-/// | bead_center_normal (px)              | 0.0113              | 0.0869           | 0.017           | 0.13              |
-/// | bead_width (px)                      | 0.0214              | 0.1697           | 0.032           | 0.25              |
-/// | bead_track_curve (px)                | 0.0120              | 0.0487           | 0.018           | 0.073             |
+/// | ribbon_center_normal (px)              | 0.0113              | 0.0869           | 0.017           | 0.13              |
+/// | ribbon_width (px)                      | 0.0214              | 0.1697           | 0.032           | 0.25              |
+/// | ribbon_track_curve (px)                | 0.0120              | 0.0487           | 0.018           | 0.073             |
 ///
-/// The coupled rows (`accuracy/bead.rs` with `BeadPairing::Coupled`, and
-/// `accuracy/bead_coupled.rs`, measured 2026-10-16) run the same sweep with coupled
-/// pairing, then a light bead 8 px wide at 60 DN contrast under 2 DN, from a prior 2 px
+/// The coupled rows (`accuracy/ribbon.rs` with `RibbonPairing::Coupled`, and
+/// `accuracy/ribbon_coupled.rs`, measured 2026-10-16) run the same sweep with coupled
+/// pairing, then a light ribbon 8 px wide at 60 DN contrast under 2 DN, from a prior 2 px
 /// off, with each final wall's signed error pooled over a line, an arc and a sine. The
 /// walls snap to the caliper's edges, so the sweep's rows match per-station pairing's. A
-/// stripe 2 px outside a wall and a highlight inside the bead merge with it in the
+/// stripe 2 px outside a wall and a highlight inside the ribbon merge with it in the
 /// derivative, which no choice between edges undoes:
 ///
 /// | Row                                 | measured \|bias\| | measured sigma | envelope bias | envelope sigma |
 /// |--------------------------------------|-------------------:|----------------:|---------------:|-----------------:|
-/// | bead_coupled_center_normal (px)      | 0.0113              | 0.0868           | 0.017           | 0.13              |
-/// | bead_coupled_width (px)              | 0.0214              | 0.1697           | 0.032           | 0.25              |
-/// | bead_coupled_track_curve (px)        | 0.0120              | 0.0487           | 0.018           | 0.073             |
-/// | bead_coupled_walls (px)              | 0.0025              | 0.0578           | 0.004           | 0.087             |
-/// | bead_coupled_walls_continuous (px)   | 0.0041              | 0.0674           | 0.0062          | 0.10              |
-/// | bead_coupled_varying_width (px)      | 0.0055              | 0.0609           | 0.0083          | 0.091             |
-/// | bead_coupled_distractor_2px (px)     | 0.4557              | 0.0513           | 0.68            | 0.077             |
-/// | bead_coupled_gap (px)                | 0.0028              | 0.0579           | 0.0042          | 0.087             |
-/// | bead_coupled_highlight (px)          | 0.1730              | 0.2142           | 0.26            | 0.32              |
+/// | ribbon_coupled_center_normal (px)      | 0.0113              | 0.0868           | 0.017           | 0.13              |
+/// | ribbon_coupled_width (px)              | 0.0214              | 0.1697           | 0.032           | 0.25              |
+/// | ribbon_coupled_track_curve (px)        | 0.0120              | 0.0487           | 0.018           | 0.073             |
+/// | ribbon_coupled_walls (px)              | 0.0025              | 0.0578           | 0.004           | 0.087             |
+/// | ribbon_coupled_walls_continuous (px)   | 0.0041              | 0.0674           | 0.0062          | 0.10              |
+/// | ribbon_coupled_varying_width (px)      | 0.0055              | 0.0609           | 0.0083          | 0.091             |
+/// | ribbon_coupled_distractor_2px (px)     | 0.4557              | 0.0513           | 0.68            | 0.077             |
+/// | ribbon_coupled_gap (px)                | 0.0028              | 0.0579           | 0.0042          | 0.087             |
+/// | ribbon_coupled_highlight (px)          | 0.1730              | 0.2142           | 0.26            | 0.32              |
 ///
-/// The bead-end rows (`accuracy/bead_cap.rs`, measured 2026-12-03) score every rim point
-/// by its exact signed distance from the end fixture's outline: a bead 20 px wide, axis at
+/// The ribbon-end rows (`accuracy/ribbon_cap.rs`, measured 2026-12-03) score every rim point
+/// by its exact signed distance from the end fixture's outline: a ribbon 20 px wide, axis at
 /// 0°, 17° and 108°, two phases, clean and under 5 DN. The square and skewed ends' spread
 /// is their blurred corners. Each row also bounds every pooled point's distance, and the
-/// clipped row the run of points without evidence, inside `accuracy/bead_cap.rs`:
+/// clipped row the run of points without evidence, inside `accuracy/ribbon_cap.rs`:
 ///
 /// | Row                                 | measured \|bias\| | measured sigma | envelope bias | envelope sigma |
 /// |--------------------------------------|-------------------:|----------------:|---------------:|-----------------:|
-/// | bead_cap_round (px)                  | 0.0403              | 0.0587           | 0.061           | 0.089             |
-/// | bead_cap_square (px)                 | 0.0518              | 0.2625           | 0.078           | 0.40              |
-/// | bead_cap_skew (px)                   | 0.0723              | 0.3160           | 0.11            | 0.48              |
-/// | bead_cap_clipped (px)                | 0.0418              | 0.0642           | 0.063           | 0.097             |
-/// | bead_cap_distractor (px)             | 0.0498              | 0.2618           | 0.075           | 0.40              |
-/// | bead_ends_tracked (px)               | 0.0505              | 0.2218           | 0.076           | 0.34              |
+/// | ribbon_cap_round (px)                  | 0.0403              | 0.0587           | 0.061           | 0.089             |
+/// | ribbon_cap_square (px)                 | 0.0518              | 0.2625           | 0.078           | 0.40              |
+/// | ribbon_cap_skew (px)                   | 0.0723              | 0.3160           | 0.11            | 0.48              |
+/// | ribbon_cap_clipped (px)                | 0.0418              | 0.0642           | 0.063           | 0.097             |
+/// | ribbon_cap_distractor (px)             | 0.0498              | 0.2618           | 0.075           | 0.40              |
+/// | ribbon_ends_tracked (px)               | 0.0505              | 0.2218           | 0.076           | 0.34              |
 ///
 /// Rows 5-6 are the scale sweep: 12 true scales geometrically spaced 0.5..2.0x, 3 rotations each,
 /// model taught at scale 1.0 with `scale_range = (0.45, 2.1)`. Every scale
@@ -2011,127 +2011,127 @@ const ROWS: &[Row] = &[
     },
     Row {
         // Measured: |bias| 0.0113, sigma 0.0869. ~1.5x, rounded.
-        name: "bead_center_normal",
-        measure: bead::bead_center_normal_sweep,
+        name: "ribbon_center_normal",
+        measure: ribbon::ribbon_center_normal_sweep,
         bias_envelope: 0.017,
         sigma_envelope: 0.13,
     },
     Row {
         // Measured: |bias| 0.0214, sigma 0.1697. ~1.5x, rounded.
-        name: "bead_width",
-        measure: bead::bead_width_sweep,
+        name: "ribbon_width",
+        measure: ribbon::ribbon_width_sweep,
         bias_envelope: 0.032,
         sigma_envelope: 0.25,
     },
     Row {
         // Measured: |bias| 0.0120, sigma 0.0487. ~1.5x, rounded.
-        name: "bead_track_curve",
-        measure: bead::bead_track_curve_sweep,
+        name: "ribbon_track_curve",
+        measure: ribbon::ribbon_track_curve_sweep,
         bias_envelope: 0.018,
         sigma_envelope: 0.073,
     },
     Row {
         // Measured: |bias| 0.0113, sigma 0.0868. ~1.5x, rounded.
-        name: "bead_coupled_center_normal",
-        measure: bead::bead_coupled_center_normal_sweep,
+        name: "ribbon_coupled_center_normal",
+        measure: ribbon::ribbon_coupled_center_normal_sweep,
         bias_envelope: 0.017,
         sigma_envelope: 0.13,
     },
     Row {
         // Measured: |bias| 0.0214, sigma 0.1697. ~1.5x, rounded.
-        name: "bead_coupled_width",
-        measure: bead::bead_coupled_width_sweep,
+        name: "ribbon_coupled_width",
+        measure: ribbon::ribbon_coupled_width_sweep,
         bias_envelope: 0.032,
         sigma_envelope: 0.25,
     },
     Row {
         // Measured: |bias| 0.0120, sigma 0.0487. ~1.5x, rounded.
-        name: "bead_coupled_track_curve",
-        measure: bead::bead_coupled_track_curve_sweep,
+        name: "ribbon_coupled_track_curve",
+        measure: ribbon::ribbon_coupled_track_curve_sweep,
         bias_envelope: 0.018,
         sigma_envelope: 0.073,
     },
     Row {
         // Measured: |bias| 0.0025, sigma 0.0578. ~1.5x, rounded.
-        name: "bead_coupled_walls",
-        measure: bead_coupled::walls,
+        name: "ribbon_coupled_walls",
+        measure: ribbon_coupled::walls,
         bias_envelope: 0.004,
         sigma_envelope: 0.087,
     },
     Row {
         // Measured: |bias| 0.0041, sigma 0.0674. ~1.5x, rounded.
-        name: "bead_coupled_walls_continuous",
-        measure: bead_coupled::walls_continuous,
+        name: "ribbon_coupled_walls_continuous",
+        measure: ribbon_coupled::walls_continuous,
         bias_envelope: 0.0062,
         sigma_envelope: 0.10,
     },
     Row {
         // Measured: |bias| 0.0055, sigma 0.0609. ~1.5x, rounded.
-        name: "bead_coupled_varying_width",
-        measure: bead_coupled::varying_width,
+        name: "ribbon_coupled_varying_width",
+        measure: ribbon_coupled::varying_width,
         bias_envelope: 0.0083,
         sigma_envelope: 0.091,
     },
     Row {
         // Measured: |bias| 0.4557, sigma 0.0513. ~1.5x, rounded.
-        name: "bead_coupled_distractor_2px",
-        measure: bead_coupled::distractor_2px,
+        name: "ribbon_coupled_distractor_2px",
+        measure: ribbon_coupled::distractor_2px,
         bias_envelope: 0.68,
         sigma_envelope: 0.077,
     },
     Row {
         // Measured: |bias| 0.0028, sigma 0.0579. ~1.5x, rounded.
-        name: "bead_coupled_gap",
-        measure: bead_coupled::gap,
+        name: "ribbon_coupled_gap",
+        measure: ribbon_coupled::gap,
         bias_envelope: 0.0042,
         sigma_envelope: 0.087,
     },
     Row {
         // Measured: |bias| 0.1730, sigma 0.2142. ~1.5x, rounded.
-        name: "bead_coupled_highlight",
-        measure: bead_coupled::highlight,
+        name: "ribbon_coupled_highlight",
+        measure: ribbon_coupled::highlight,
         bias_envelope: 0.26,
         sigma_envelope: 0.32,
     },
     Row {
         // Measured: |bias| 0.0403, sigma 0.0587. ~1.5x, rounded.
-        name: "bead_cap_round",
-        measure: bead_cap::round,
+        name: "ribbon_cap_round",
+        measure: ribbon_cap::round,
         bias_envelope: 0.061,
         sigma_envelope: 0.089,
     },
     Row {
         // Measured: |bias| 0.0518, sigma 0.2625. ~1.5x, rounded.
-        name: "bead_cap_square",
-        measure: bead_cap::square,
+        name: "ribbon_cap_square",
+        measure: ribbon_cap::square,
         bias_envelope: 0.078,
         sigma_envelope: 0.4,
     },
     Row {
         // Measured: |bias| 0.0723, sigma 0.3160. ~1.5x, rounded.
-        name: "bead_cap_skew",
-        measure: bead_cap::skew,
+        name: "ribbon_cap_skew",
+        measure: ribbon_cap::skew,
         bias_envelope: 0.11,
         sigma_envelope: 0.48,
     },
     Row {
         // Measured: |bias| 0.0418, sigma 0.0642. ~1.5x, rounded.
-        name: "bead_cap_clipped",
-        measure: bead_cap::clipped,
+        name: "ribbon_cap_clipped",
+        measure: ribbon_cap::clipped,
         bias_envelope: 0.063,
         sigma_envelope: 0.097,
     },
     Row {
         // Measured: |bias| 0.0498, sigma 0.2618. ~1.5x, rounded.
-        name: "bead_cap_distractor",
-        measure: bead_cap::distractor,
+        name: "ribbon_cap_distractor",
+        measure: ribbon_cap::distractor,
         bias_envelope: 0.075,
         sigma_envelope: 0.4,
     },
     Row {
         // Measured: |bias| 0.0505, sigma 0.2218. ~1.5x, rounded.
-        name: "bead_ends_tracked",
-        measure: bead_cap::tracked,
+        name: "ribbon_ends_tracked",
+        measure: ribbon_cap::tracked,
         bias_envelope: 0.076,
         sigma_envelope: 0.34,
     },
@@ -2208,16 +2208,16 @@ const ROWS: &[Row] = &[
     },
     Row {
         // Measured: |bias| 0.0076, sigma 0.0217. ~1.5x, rounded.
-        name: "profile_bead_section",
-        measure: laser_features::bead_section,
+        name: "profile_ribbon_section",
+        measure: laser_features::ribbon_section,
         bias_envelope: 0.012,
         sigma_envelope: 0.033,
     },
     Row {
         // Measured: |bias| 0.0004, sigma 0.0068. ~1.5x, rounded. The bias is the mean of the noise, so its
         // envelope is a tenth of sigma or more.
-        name: "profile_bead_crown",
-        measure: laser_features::bead_crown,
+        name: "profile_ribbon_crown",
+        measure: laser_features::ribbon_crown,
         bias_envelope: 0.001,
         sigma_envelope: 0.01,
     },

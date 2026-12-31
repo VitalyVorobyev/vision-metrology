@@ -1,6 +1,6 @@
 //! Seeing what a caliper did: [`explain`] traces one measurement, [`explain_model`] traces
-//! every caliper of a [`MetrologyModel`] along with its fits, [`explain_bead`] traces every
-//! station of a [`BeadTracker`](super::BeadTracker) run, [`explain_edge`] every station of
+//! every caliper of a [`MetrologyModel`] along with its fits, [`explain_ribbon`] traces every
+//! station of a [`RibbonTracker`](super::RibbonTracker) run, [`explain_edge`] every station of
 //! an [`EdgeTracker`](super::EdgeTracker) run, and [`layout`] places a model's calipers at
 //! a fixture pose without measuring.
 //!
@@ -12,11 +12,13 @@
 
 use vm_primitives::{AsImageView, Error, LevelEdge, Pixel, Similarity2f};
 
-pub use super::bead::{BeadCapTrace, BeadPassTrace, BeadStationTrace, BeadTrace, explain_bead};
 pub use super::edge_track::{EdgeStationTrace, EdgeTrace, explain_edge};
 use super::layout::caliper_placements;
 pub use super::model::CaliperShape;
 use super::model::measure_placed;
+pub use super::ribbon::{
+    RibbonCapTrace, RibbonPassTrace, RibbonStationTrace, RibbonTrace, explain_ribbon,
+};
 use super::{Caliper, MeasureEdge, MetrologyModel, MetrologyResult, RejectReason};
 
 /// Everything one caliper measurement computed, from the sampled profile to the result.

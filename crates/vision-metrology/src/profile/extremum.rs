@@ -15,7 +15,7 @@ use crate::relate::Measured;
 /// Which extreme [`Profile::extremum`] looks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Extreme {
-    /// The crown of a bead or of another round top.
+    /// The crown of a ribbon or of another round top.
     Highest,
     /// The bottom of a round groove or a dent.
     Lowest,

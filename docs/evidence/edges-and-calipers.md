@@ -257,12 +257,12 @@ How to read them:
   less than the default there (1.15 against 1.37), but locks more on the unblurred step.
 - **Its spread is lower** at every σ: the 2-D kernel also averages across the scan.
 
-The same check on the whole bead tracker (`tests/accuracy/bead_phase.rs`): a straight light
+The same check on the whole ribbon tracker (`tests/accuracy/ribbon_phase.rs`): a straight light
 bar 16 px wide with its normal along +x, the angle at which the strips lock most; the
 three blurs; 2 DN of noise; a prior 2 px off; 200 phases. The rows read both final-stage
 edges of every station:
 
-| `BeadTracker` | Worst \|bias\| (px) | Locking index, no blur / σ 0.5 / σ 1.0 | Envelope (bias / index) |
+| `RibbonTracker` | Worst \|bias\| (px) | Locking index, no blur / σ 0.5 / σ 1.0 | Envelope (bias / index) |
 |---|---:|---|---|
 | default config | 0.045 | 1.76 / 1.16 / 1.13 | 0.067 / 2.15 |
 | both stages `Continuous`, σ 2.5 px | 0.015 | 1.17 / 1.07 / 1.06 | 0.022 / 1.2 |

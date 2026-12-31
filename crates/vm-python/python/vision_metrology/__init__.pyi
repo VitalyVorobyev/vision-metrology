@@ -565,9 +565,9 @@ class MeasureConfig:
         ...
 
 @final
-class BeadCaliper:
-    """The caliper one stage of a `BeadTracker` measures with. The default is the
-    tracking stage's (`max_offset` 15 px, `half_width` 2 px); `BeadConfig()` measures
+class RibbonCaliper:
+    """The caliper one stage of a `RibbonTracker` measures with. The default is the
+    tracking stage's (`max_offset` 15 px, `half_width` 2 px); `RibbonConfig()` measures
     with a stricter one. Every strip keeps all edges of both polarities. The string
     fields take the names `MeasureConfig`'s do; `locate` may not be
     `Locate.midpoint_crossing()`. The other defaults are those of `MeasureConfig`."""
@@ -598,15 +598,15 @@ class BeadCaliper:
         derivative: Optional[str] = None,
         kernel_radius_px: Optional[float] = None,
         off_image: Optional[str] = None,
-    ) -> BeadCaliper: ...
+    ) -> RibbonCaliper: ...
     def to_measure_config(self) -> MeasureConfig:
         """The `MeasureConfig` each strip of this stage measures with: every edge
         (`select="all"`) of either polarity (`polarity="any"`)."""
         ...
 
 @final
-class BeadTuning:
-    """How hard a `BeadTracker` works and how stiff its corrections are. `loss` is
+class RibbonTuning:
+    """How hard a `RibbonTracker` works and how stiff its corrections are. `loss` is
     "none", "huber" (default, `loss_scale` 1 px) or "tukey", applied by `irls_iters`
     reweighted solves after a least-squares one. Corrections shorter than about
     `2*pi*bending_px` are suppressed in one pass and decay over passes. `passes` and
@@ -637,11 +637,11 @@ class BeadTuning:
         irls_iters: Optional[int] = None,
         tangent_window_px: Optional[float] = None,
         min_support: Optional[float] = None,
-    ) -> BeadTuning: ...
+    ) -> RibbonTuning: ...
 
 @final
-class BeadCoupling:
-    """The costs of a `BeadTracker`'s coupled pairing: set `BeadConfig.pairing` to one
+class RibbonCoupling:
+    """The costs of a `RibbonTracker`'s coupled pairing: set `RibbonConfig.pairing` to one
     to choose both walls at every station together, as one exact path along the curve,
     with states for one visible wall and for absence. `saturation` and `absent_level`
     are derivative responses in input units per px; the stiffnesses, `switch_cost` and
@@ -676,11 +676,11 @@ class BeadCoupling:
         bin_px: Optional[float] = None,
         margin_tol_px: Optional[float] = None,
         margin_quantile: Optional[float] = None,
-    ) -> BeadCoupling: ...
+    ) -> RibbonCoupling: ...
 
 @final
-class BeadCapTuning:
-    """The search grid and the smoothness of a bead end's rim. `rays` is the number of
+class RibbonCapTuning:
+    """The search grid and the smoothness of a ribbon end's rim. `rays` is the number of
     rays over the half turn, at least 3; `step_px` the radial step in px; `stiffness` the
     dimensionless cost of bending the rim; `max_slope` the steepest radius change, in px
     per px of arc. Defaults: 61, 0.25, 0.05 and 8."""
@@ -695,13 +695,13 @@ class BeadCapTuning:
         step_px: Optional[float] = None,
         stiffness: Optional[float] = None,
         max_slope: Optional[float] = None,
-    ) -> BeadCapTuning: ...
+    ) -> RibbonCapTuning: ...
 
 @final
-class BeadCapConfig:
-    """How a bead's end is measured: set `BeadConfig.ends` to one, or pass one to
-    `BeadCapper`. The rim is searched over rays from the middle of the chord between the
-    walls' last points, out to `reach` half chords, for the edge from bead to background.
+class RibbonCapConfig:
+    """How a ribbon's end is measured: set `RibbonConfig.ends` to one, or pass one to
+    `RibbonCapper`. The rim is searched over rays from the middle of the chord between the
+    walls' last points, out to `reach` half chords, for the edge from ribbon to background.
     `sigma` is the derivative's scale in px; `saturation` the edge response, in input
     units per px, at which evidence reaches half its full weight; `min_evidence` in
     [0, 1) and `min_coverage` in (0, 1] decide when the rim is measured. `tuning` is a
@@ -715,7 +715,7 @@ class BeadCapConfig:
     reach: float
     min_evidence: float
     min_coverage: float
-    tuning: BeadCapTuning
+    tuning: RibbonCapTuning
     def __new__(
         cls,
         sigma: Optional[float] = None,
@@ -723,21 +723,21 @@ class BeadCapConfig:
         reach: Optional[float] = None,
         min_evidence: Optional[float] = None,
         min_coverage: Optional[float] = None,
-        tuning: Optional[BeadCapTuning] = None,
-    ) -> BeadCapConfig: ...
+        tuning: Optional[RibbonCapTuning] = None,
+    ) -> RibbonCapConfig: ...
 
 @final
-class BeadConfig:
-    """What a `BeadTracker` tracks and measures. `polarity` is "light" (default) or
+class RibbonConfig:
+    """What a `RibbonTracker` tracks and measures. `polarity` is "light" (default) or
     "dark". `clearance` and `min_margin` are off when `None`. `track`, `measure` and
     `tuning` are copies: assign a whole new value to change one. `pairing` is `None`
-    (each station's pair chosen on its own) or a `BeadCoupling` (both walls along the
+    (each station's pair chosen on its own) or a `RibbonCoupling` (both walls along the
     whole curve at once); coupled pairing needs `min_margin` to be `None` and reads
     `clearance` as a cost. `ends` is `None` (default: the ends are not measured) or a
-    `BeadCapConfig`, which measures the rim of each end into `TrackedBead.ends`.
+    `RibbonCapConfig`, which measures the rim of each end into `TrackedRibbon.ends`.
 
     Defaults: `min_width` 30, `max_width` 80 and `spacing` 4, in px. `track` is
-    `BeadCaliper()`; `measure` searches 3 px either side with a `half_width` of 1 and a
+    `RibbonCaliper()`; `measure` searches 3 px either side with a `half_width` of 1 and a
     `step` of 0.5."""
 
     polarity: str
@@ -746,11 +746,11 @@ class BeadConfig:
     spacing: float
     clearance: Optional[float]
     min_margin: Optional[float]
-    track: BeadCaliper
-    measure: BeadCaliper
-    tuning: BeadTuning
-    pairing: Optional[BeadCoupling]
-    ends: Optional[BeadCapConfig]
+    track: RibbonCaliper
+    measure: RibbonCaliper
+    tuning: RibbonTuning
+    pairing: Optional[RibbonCoupling]
+    ends: Optional[RibbonCapConfig]
     def __new__(
         cls,
         polarity: Optional[str] = None,
@@ -759,12 +759,12 @@ class BeadConfig:
         spacing: Optional[float] = None,
         clearance: Optional[float] = None,
         min_margin: Optional[float] = None,
-        track: Optional[BeadCaliper] = None,
-        measure: Optional[BeadCaliper] = None,
-        tuning: Optional[BeadTuning] = None,
-        pairing: Optional[BeadCoupling] = None,
-        ends: Optional[BeadCapConfig] = None,
-    ) -> BeadConfig: ...
+        track: Optional[RibbonCaliper] = None,
+        measure: Optional[RibbonCaliper] = None,
+        tuning: Optional[RibbonTuning] = None,
+        pairing: Optional[RibbonCoupling] = None,
+        ends: Optional[RibbonCapConfig] = None,
+    ) -> RibbonConfig: ...
 
 # ---------------------------------------------------------------------------
 # Result types
@@ -1902,15 +1902,15 @@ class MeasureRejected(Exception):
     `"no_edge"`, `"wrong_polarity"`, `"too_oblique"`, `"off_image"`,
     `"incomplete_sequence"`, `"low_contrast"` or `"no_crossing"`."""
 
-class BeadCapRejected(Exception):
-    """Raised by `BeadCapper.measure` when the end was not measured; `args[0]` is one
+class RibbonCapRejected(Exception):
+    """Raised by `RibbonCapper.measure` when the end was not measured; `args[0]` is one
     of `"geometry"` (the walls or the heading are degenerate), `"unobserved"` (too few
     rays observed), `"weak"` (too little evidence along the rim) or `"open"` (no end
     closes the walls within the search)."""
 
 @final
-class BeadCap:
-    """A measured bead end's rim. `rim` is (K, 2), one point per ray, from the wall on
+class RibbonCap:
+    """A measured ribbon end's rim. `rim` is (K, 2), one point per ray, from the wall on
     the -n side round the end to the wall on the +n side, starting and ending on the
     walls' points; `rim_evidence` is each point's evidence in (-1, 1), NaN where the
     point was not observed. `extent` counts only the points with evidence. `center` is the middle of
@@ -1929,27 +1929,27 @@ class BeadCap:
     coverage: float
 
 @final
-class BeadEnd:
-    """One end of a tracked bead. `station` indexes the tracked bead's arrays at the
+class RibbonEnd:
+    """One end of a tracked ribbon. `station` indexes the tracked ribbon's arrays at the
     station whose walls the rim starts from (`None` without walls). `cap` is the measured
     rim, or `None` with `reject` naming why: "no_walls", "geometry", "unobserved",
     "weak" or "open". The outline at this end is the walls up to `station`, then the
     rim; the stations beyond it, noise pairs past the end included, stay in the arrays."""
 
     station: Optional[int]
-    cap: Optional[BeadCap]
+    cap: Optional[RibbonCap]
     reject: Optional[str]
 
 @final
-class BeadEnds:
-    """Both ends of a tracked bead: `start` at the prior's first point, `end` at its
+class RibbonEnds:
+    """Both ends of a tracked ribbon: `start` at the prior's first point, `end` at its
     last."""
 
-    start: BeadEnd
-    end: BeadEnd
+    start: RibbonEnd
+    end: RibbonEnd
 
 @final
-class BeadSolve:
+class RibbonSolve:
     """One pass's solve and the correction it applied. Lengths are in px;
     `step_scale` is the fraction of the solved correction applied, below 1 when the
     full step would fold the curve; `irls_iters` counts the reweighted solves after the
@@ -1963,7 +1963,7 @@ class BeadSolve:
     irls_iters: int
 
 @final
-class BeadPass:
+class RibbonPass:
     """One tracking pass. `longest_gap` is in px; `solve` is `None` when the pass
     found too few pairs to solve and left the curve where it was. With coupled
     pairing, `path_margin` is the pass's whole-call margin (the first pass's window is
@@ -1974,27 +1974,27 @@ class BeadPass:
     n_valid: int
     support: float
     longest_gap: float
-    solve: Optional[BeadSolve]
+    solve: Optional[RibbonSolve]
     rejects: Dict[str, int]
     path_margin: Optional[float]
     path_evidence: Optional[float]
 
 @final
-class TrackedBead:
-    """A tracked bead, one array row per station of the refined curve. `centerline`
+class TrackedRibbon:
+    """A tracked ribbon, one array row per station of the refined curve. `centerline`
     is the next call's prior as it stands. `offset`, `width`, `confidence`, `center`,
     `first` and `second` (the edges on the -n and +n sides) come from the final stage
     and are NaN where it rejected; `reject` names the reason there. The statistics are
     `None` without a hit. `stop` is "converged" (the last solved correction was below
     `tol` and applied in full), "pass_limit" or "too_few_valid"; it says the loop
     stopped, while `center_rms` and `center_max_dev` say whether the curve sits on the
-    bead. `rejects` counts the final stage's rejections by reason, in a fixed order.
+    ribbon. `rejects` counts the final stage's rejections by reason, in a fixed order.
     With coupled pairing, `margin` is each station's max-marginal margin (NaN where the
     path found no wall), `wall` the one wall of a "one_sided" station (NaN elsewhere)
     and `wall_side` its side, "first" or "second"; `path_margin` and `path_evidence`
     score the final stage's path. With per-station pairing they are NaN and `None`.
 
-    No value says that the line found is the bead. `support` and `passes[0].path_evidence`
+    No value says that the line found is the ribbon. `support` and `passes[0].path_evidence`
     together say how good a line it is: on cracks in concrete, at least 0.55 and 0.4 still
     accept 32% of the calls that followed another line."""
 
@@ -2024,8 +2024,8 @@ class TrackedBead:
     width_max: Optional[float]
     rejects: Dict[str, int]
     stop: str
-    passes: List[BeadPass]
-    ends: Optional[BeadEnds]
+    passes: List[RibbonPass]
+    ends: Optional[RibbonEnds]
 
 @final
 class EdgeCaliper:
@@ -2235,21 +2235,21 @@ class EdgeTracker:
         ...
 
 @final
-class BeadTracker:
-    """Tracks a bead along a prior curve and measures its position and width along the
+class RibbonTracker:
+    """Tracks a ribbon along a prior curve and measures its position and width along the
     refined curve. Raises `ConfigError` for an invalid config."""
 
-    config: BeadConfig
-    def __new__(cls, config: Optional[BeadConfig] = None) -> BeadTracker: ...
+    config: RibbonConfig
+    def __new__(cls, config: Optional[RibbonConfig] = None) -> RibbonTracker: ...
     def track(
         self,
         image: ImageAny,
         prior: PointsIn,
         mask: Optional[ImageU8] = None,
-    ) -> TrackedBead:
+    ) -> TrackedRibbon:
         """Track from `prior`, an (N, 2) float32 or float64 polyline in any memory
         layout. A same-sized uint8 mask excludes zeros and requires continuous
-        derivatives in both stages. A missing bead is a result
+        derivatives in both stages. A missing ribbon is a result
         with every station rejected; a prior with fewer than two points, a non-finite
         point or no length raises `ValueError`. Reject reasons are the caliper's
         (`"no_edge"`, `"off_image"`, ...) or the pair gates' (`"no_pair"`, `"width"`,
@@ -2261,19 +2261,19 @@ class BeadTracker:
         image: ImageAny,
         prior: PointsIn,
         mask: Optional[ImageU8] = None,
-    ) -> BeadTrace:
+    ) -> RibbonTrace:
         """`track` with every station's evidence kept: `result` is what `track`
         returns for the same arguments. A rejected station is part of the trace,
         never an exception; a bad prior raises `ValueError` as in `track`."""
         ...
 
 @final
-class BeadCapper:
-    """Measures one end of a bead from its walls' last points. Raises `ConfigError` for
+class RibbonCapper:
+    """Measures one end of a ribbon from its walls' last points. Raises `ConfigError` for
     an invalid config."""
 
-    config: BeadCapConfig
-    def __new__(cls, config: Optional[BeadCapConfig] = None) -> BeadCapper: ...
+    config: RibbonCapConfig
+    def __new__(cls, config: Optional[RibbonCapConfig] = None) -> RibbonCapper: ...
     def measure(
         self,
         image: ImageAny,
@@ -2281,32 +2281,32 @@ class BeadCapper:
         heading: Tuple[float, float],
         polarity: str = "light",
         mask: Optional[ImageU8] = None,
-    ) -> BeadCap:
+    ) -> RibbonCap:
         """Measure the end whose last wall points are `walls` (-n side, then +n side),
         heading towards the end along `heading`. `polarity` is "light" (default) or
-        "dark"; the mask's zeros carry no evidence. Raises `BeadCapRejected` when the end
+        "dark"; the mask's zeros carry no evidence. Raises `RibbonCapRejected` when the end
         was not measured."""
         ...
 
 @final
-class BeadTrace:
-    """A bead tracker's run, explained. `result` is what `track` returns;
-    `passes` has one `BeadPassTrace` per tracking pass, parallel to
-    `result.passes`; `measure` has one `BeadStationTrace` per station of the
+class RibbonTrace:
+    """A ribbon tracker's run, explained. `result` is what `track` returns;
+    `passes` has one `RibbonPassTrace` per tracking pass, parallel to
+    `result.passes`; `measure` has one `RibbonStationTrace` per station of the
     final stage, parallel to `result`'s arrays. `start_cap` and `end_cap` explain
     each measured end, `None` when the ends are off or the end had no walls."""
 
-    result: TrackedBead
-    passes: List[BeadPassTrace]
-    measure: List[BeadStationTrace]
-    start_cap: Optional[BeadCapTrace]
-    end_cap: Optional[BeadCapTrace]
+    result: TrackedRibbon
+    passes: List[RibbonPassTrace]
+    measure: List[RibbonStationTrace]
+    start_cap: Optional[RibbonCapTrace]
+    end_cap: Optional[RibbonCapTrace]
 
 @final
-class BeadCapTrace:
+class RibbonCapTrace:
     """One end's measurement, explained. `station` is the end station; `center`,
     `outward` and `half_chord` the rays' frame. `radii` holds the search radii in px;
-    `response` is (rays, len(radii)), each ray's edge response at each radius (bead to
+    `response` is (rays, len(radii)), each ray's edge response at each radius (ribbon to
     background positive), and `evidence` the same shape, whether each sample counted.
     `cap` and `reject` are the end's result. With degenerate walls the frame is zero and
     the arrays are empty."""
@@ -2319,11 +2319,11 @@ class BeadCapTrace:
     radii: npt.NDArray[np.float32]
     response: npt.NDArray[np.float32]
     evidence: npt.NDArray[np.bool_]
-    cap: Optional[BeadCap]
+    cap: Optional[RibbonCap]
     reject: Optional[str]
 
 @final
-class BeadPassTrace:
+class RibbonPassTrace:
     """One tracking pass, one array row or list entry per station, as the pass
     measured it, before it moved it. `points`, `tangents`, `normals`,
     `strip_starts` and `strip_ends` are (N, 2) `(x, y)`; `windows` is (N, 2) of
@@ -2350,12 +2350,12 @@ class BeadPassTrace:
     margins: npt.NDArray[np.float32]
 
 @final
-class BeadStationTrace:
+class RibbonStationTrace:
     """One station of the final stage, explained. Points and directions are
     `(x, y)`; the strip scans from `strip_start`, its -n end, to `strip_end`;
     `window` is `(lo, hi)` in px along the normal. `caliper` is everything the
     strip's caliper computed. At a hit `pair`, `offset` and `confidence`
-    describe the bead's pair and `reject` is `None`; at a rejection they are
+    describe the ribbon's pair and `reject` is `None`; at a rejection they are
     `None` and `reject` names the reason. With coupled pairing `margin` is the
     path's margin there, and `wall` and `wall_side` the one wall of a
     "one_sided" station; `None` otherwise."""

@@ -11,7 +11,7 @@
 //! | Gap and flush of two sheets | [`seam`] |
 //! | Corner point and angle | [`corner`] |
 //! | Highest or lowest point | [`Profile::extremum`] |
-//! | Section of a bead or a groove | [`Profile::area`] |
+//! | Section of a ribbon or a groove | [`Profile::area`] |
 //! | End of a face at a sharp edge | [`Profile::end_of_face`] |
 //!
 //! A [`HeightMap`] is a grid of heights from many profiles:

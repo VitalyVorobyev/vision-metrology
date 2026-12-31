@@ -44,6 +44,11 @@ Checks, over every file tracked by git:
  10. Every annotation file under tools/datasets/annotations/<id>/ belongs to a dataset
      registered as `verified` whose `annotations.path` names it, says so in its
      `protocol.dataset`, sits beside a LICENSE, and holds no synthetic annotations.
+ 11. The old word for a ribbon (RETIRED_WORD) is in no tracked file and no path, part of a
+     longer name included. It may stay in the released sections of CHANGELOG.md, in a
+     "### Migration" section, once in the ribbon guide, for the people who search for it, in
+     a link to a release of this repository, and in the external names of RETIRED_WORD_NAMES.
+     Digests do not count.
 
 Retiring an invariant is still allowed — keep its number and mark the entry
 `**(retired)**`, saying what replaced it. That keeps the list contiguous and every old
@@ -94,6 +99,19 @@ LABEL_EXEMPT = {"CHANGELOG.md", "docs/dev/roadmap.md", SELF_REL}
 
 # Written with a character class so that this file does not itself contain the name.
 FORBIDDEN_NAME = re.compile(r"rt[v]t", re.IGNORECASE)
+
+# Check 11. The word was the jargon of one application. "Ribbon" names the shape.
+RETIRED_WORD = re.compile(r"b[e]ad", re.IGNORECASE)
+RETIRED_WORD_GUIDE = "docs/ribbon.md"
+# Titles, dataset ids and other names that are not ours to change, exactly as written.
+RETIRED_WORD_NAMES = [
+    'RIBBON_NAMES = ("Ribbon", "Be' 'ad")',  # tools/review also runs release 0.5.0
+]
+NOT_OUR_WORDS = re.compile(
+    r"\b[0-9a-f]{40,64}\b"
+    r"|\bsha(?:256|384|512)-[A-Za-z0-9+/]+=*"
+    r"|https://github\.com/VitalyVorobyev/vision-metrology/(?:blob|tree)/v\d+\.\d+\.\d+/[^\s)]*"
+)
 
 # Private dataset adapters: git-ignored, never tracked. The term list beside them is local.
 PRIVATE_DIR = "tools/private/"
@@ -279,6 +297,43 @@ def annotation_problems() -> list[str]:
     return problems
 
 
+def retired_word_problems(rel: str, text: str) -> list[str]:
+    """Check 11 on one tracked file: its path and its text."""
+    problems = []
+    if RETIRED_WORD.search(rel):
+        problems.append(f"{rel}: the path holds '{RETIRED_WORD.search(rel)[0]}'")
+    allowed_uses = 1 if rel == RETIRED_WORD_GUIDE else 0
+    section = ""
+    for lineno, line in enumerate(text.splitlines(), 1):
+        if rel == "CHANGELOG.md":
+            if line.startswith(("## ", "### ")):
+                released = line.startswith("## ") and not line.startswith("## [Unreleased]")
+                section = "released" if released or section == "released" else line
+            if section in ("released", "### Migration"):
+                continue
+        ours = NOT_OUR_WORDS.sub("", line)
+        for name in RETIRED_WORD_NAMES:
+            ours = ours.replace(name, "")
+        for m in RETIRED_WORD.finditer(ours):
+            if allowed_uses:
+                allowed_uses -= 1
+                continue
+            problems.append(f"{rel}:{lineno}: '{m[0]}': write 'ribbon'")
+    return problems
+
+
+def retired_words() -> list[str]:
+    problems = []
+    for rel in all_tracked():
+        path = REPO / rel
+        try:
+            text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        except UnicodeDecodeError:
+            text = ""
+        problems += retired_word_problems(rel, text)
+    return problems
+
+
 def registered_names(entries: list[dict]) -> list[str]:
     return [n for e in entries for n in [e["name"], *e.get("aliases", [])]]
 
@@ -430,6 +485,7 @@ def main() -> int:
         ("private dataset leaks", private),
         ("public datasets in the registry", dataset_problems()),
         ("committed annotation files", annotation_problems()),
+        ("the old word for a ribbon", retired_words()),
     ]
     failed = [(title, items) for title, items in sections if items]
     if failed:

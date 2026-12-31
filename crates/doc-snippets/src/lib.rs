@@ -29,7 +29,7 @@ pages! {
     book_curve_geometry => "book/src/metrology/curve-geometry.md",
     book_edge_tracking => "book/src/metrology/edge-tracking.md",
     book_fitting => "book/src/metrology/fitting.md",
-    guide_bead => "docs/bead.md",
+    guide_ribbon => "docs/ribbon.md",
     guide_curve => "docs/curve.md",
     guide_dimensions => "docs/dimensions.md",
     guide_edge_tracker => "docs/edge-tracker.md",

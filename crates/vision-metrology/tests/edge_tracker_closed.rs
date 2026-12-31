@@ -11,13 +11,13 @@
 
 #[path = "../examples/common/closed_shape.rs"]
 mod closed_shape;
-#[path = "../examples/common/ribbon.rs"]
-mod ribbon;
+#[path = "../examples/common/ribbon_scene.rs"]
+mod ribbon_scene;
 
 use std::f64::consts::TAU;
 
 use closed_shape::{Part, Shape};
-use ribbon::P2;
+use ribbon_scene::P2;
 use vision_metrology::curve::Curve;
 use vision_metrology::measure::{
     EdgeReject, EdgeTrackConfig, EdgeTrackReject, EdgeTrackTuning, EdgeTracker, PolaritySelect,

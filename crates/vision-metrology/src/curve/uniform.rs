@@ -1,5 +1,5 @@
 //! The station kernels on plain `f64` slices, for a caller that keeps its own scratch:
-//! the bead and edge trackers, whose stations are uniform in arc length.
+//! the ribbon and edge trackers, whose stations are uniform in arc length.
 //!
 //! Station `i` of a uniform polyline sits at arc length `i·h`, and a point between
 //! stations is linear between them. A closed one has a last interval, of the same

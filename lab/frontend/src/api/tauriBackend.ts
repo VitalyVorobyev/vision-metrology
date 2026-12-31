@@ -36,8 +36,8 @@ import type {
   BatchFindRequest,
   BatchFindResponse,
   BatchProgress,
-  BeadRequest,
-  BeadResponse,
+  RibbonRequest,
+  RibbonResponse,
   CalibrationOut,
   ContourOut,
   DirEntry,
@@ -382,8 +382,8 @@ export function createTauriBackend(): LabBackend {
       return invoke<LaserResponse>("features_laser", { req });
     },
 
-    async featuresBead(req: BeadRequest) {
-      return invoke<BeadResponse>("features_bead", { req });
+    async featuresRibbon(req: RibbonRequest) {
+      return invoke<RibbonResponse>("features_ribbon", { req });
     },
 
     async findScale(req: ScaleFindRequest) {

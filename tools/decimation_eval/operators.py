@@ -122,10 +122,10 @@ def circle(image, center, radius):
 
 
 EDGE_TRACKER = vm.EdgeTracker(vm.EdgeTrackConfig('any', max_offset=6.))
-BEAD_TRACKER = vm.BeadTracker(vm.BeadConfig(
+RIBBON_TRACKER = vm.RibbonTracker(vm.RibbonConfig(
     polarity='dark', min_width=3., max_width=14.,
-    track=vm.BeadCaliper(max_offset=8., half_width=2., threshold=THRESHOLD),
-    measure=vm.BeadCaliper(max_offset=3., half_width=1., step=.5, threshold=THRESHOLD)))
+    track=vm.RibbonCaliper(max_offset=8., half_width=2., threshold=THRESHOLD),
+    measure=vm.RibbonCaliper(max_offset=3., half_width=1., step=.5, threshold=THRESHOLD)))
 
 
 def track_edge(image, prior, closed):
@@ -134,9 +134,9 @@ def track_edge(image, prior, closed):
     return ((r.edge - r.points)*r.normals).sum(1)
 
 
-def track_bead(image, prior):
+def track_ribbon(image, prior):
     """(points, widths) per station of the refined curve."""
-    r = BEAD_TRACKER.track(image, prior)
+    r = RIBBON_TRACKER.track(image, prior)
     return np.asarray(r.center, float), np.asarray(r.width, float)
 
 

@@ -1,6 +1,6 @@
 //! `measure::EdgeTracker` end to end, on the ribbon fixture restricted to one wall.
 //!
-//! Every scene comes from `examples/common/ribbon.rs`: a light ribbon 60 px wide, blurred
+//! Every scene comes from `examples/common/ribbon_scene.rs`: a light ribbon 60 px wide, blurred
 //! by σ = 1.2 px, at 180 DN on a 40 DN background, along a line at 17°, a clockwise arc of
 //! radius 150 px, or a sine of amplitude 12 px and period 160 px. The tracker follows the
 //! ribbon's `+n` wall, 30 px from the centreline: along a scan from `−n` to `+n` it falls
@@ -13,12 +13,12 @@
 //! What a shift, a turn, light, pixel type and stride do to a result is in
 //! `tests/invariance.rs`; closed priors are in `edge_tracker_closed.rs`.
 
-#[path = "../examples/common/ribbon.rs"]
-mod ribbon;
+#[path = "../examples/common/ribbon_scene.rs"]
+mod ribbon_scene;
 
 use std::f64::consts::TAU;
 
-use ribbon::{Curve, P2, Raster, Ribbon, Scene, Stripe, Width};
+use ribbon_scene::{Curve, P2, Raster, RibbonShape, Scene, Stripe, Width};
 use vision_metrology::curve::Curve as Prior;
 use vision_metrology::measure::diagnostics::explain_edge;
 use vision_metrology::measure::{
@@ -58,17 +58,17 @@ fn sine() -> Curve {
     Curve::sine(P2::new(60.0, 130.0), P2::polar(0.1), 240.0, 12.0, 160.0)
 }
 
-fn ribbon_on(curve: Curve) -> Ribbon {
-    Ribbon::new(curve, Width::Const(WIDTH))
+fn ribbon_on(curve: Curve) -> RibbonShape {
+    RibbonShape::new(curve, Width::Const(WIDTH))
 }
 
-fn render(ribbon: &Ribbon) -> Raster {
+fn render(ribbon: &RibbonShape) -> Raster {
     Scene::new(SIZE.0, SIZE.1, ribbon.clone(), BG, FG, SIGMA).render()
 }
 
 /// A prior along `ribbon`'s wall from arc length `s0` to `s1`, a vertex every 4 px, moved
 /// by `bend(s)` px along the true normal.
-fn prior(ribbon: &Ribbon, s0: f64, s1: f64, bend: impl Fn(f64) -> f64) -> Prior {
+fn prior(ribbon: &RibbonShape, s0: f64, s1: f64, bend: impl Fn(f64) -> f64) -> Prior {
     let n = ((s1 - s0) / 4.0).ceil() as usize;
     let pts = (0..=n)
         .map(|k| {
@@ -81,7 +81,7 @@ fn prior(ribbon: &Ribbon, s0: f64, s1: f64, bend: impl Fn(f64) -> f64) -> Prior 
 
 /// The standard perturbed prior: 15 px in from each end, 4 px off the wall and bent by a
 /// further ±2 px over the ribbon's length.
-fn perturbed(ribbon: &Ribbon) -> Prior {
+fn perturbed(ribbon: &RibbonShape) -> Prior {
     let len = ribbon.length();
     prior(ribbon, 15.0, len - 15.0, |s| {
         4.0 + 2.0 * (TAU * s / len).sin()
@@ -94,14 +94,14 @@ fn falling() -> EdgeTrackConfig {
 }
 
 /// Whether arc length `s` carries truth: away from the ends and from every gap's ends.
-fn has_truth(ribbon: &Ribbon, s: f64) -> bool {
+fn has_truth(ribbon: &RibbonShape, s: f64) -> bool {
     let away = |a: f64| (s - a).abs() > END_MARGIN;
     away(0.0) && away(ribbon.length()) && ribbon.gaps.iter().all(|&(a, b)| away(a) && away(b))
 }
 
 /// The refined curve's worst distance from the wall over the stations with truth, and how
 /// many were checked.
-fn worst_error(edge: &TrackedEdge, ribbon: &Ribbon) -> (f64, usize) {
+fn worst_error(edge: &TrackedEdge, ribbon: &RibbonShape) -> (f64, usize) {
     let (mut worst, mut n) = (0.0f64, 0);
     for p in edge.curve.points() {
         let (s, d) = ribbon.nearest(*p);
@@ -241,7 +241,7 @@ fn an_edge_leaving_the_image_is_rejected_where_it_leaves() {
 }
 
 /// The line's ribbon with no ribbon over `[s0, s1]`.
-fn gapped(s0: f64, s1: f64) -> Ribbon {
+fn gapped(s0: f64, s1: f64) -> RibbonShape {
     ribbon_on(line()).gap(s0, s1)
 }
 
@@ -376,7 +376,7 @@ fn a_masked_occluder_is_not_evidence() {
 }
 
 /// The gapped line beside a stripe whose far edge falls 9 px outside the wall.
-fn gap_beside_a_stripe() -> (Ribbon, Image<u8>) {
+fn gap_beside_a_stripe() -> (RibbonShape, Image<u8>) {
     let ribbon = gapped(90.0, 130.0);
     let scene = Scene::new(SIZE.0, SIZE.1, ribbon.clone(), BG, FG, SIGMA).parallel(Stripe {
         offset: WALL + 7.5,
@@ -387,7 +387,7 @@ fn gap_beside_a_stripe() -> (Ribbon, Image<u8>) {
 }
 
 /// Observations further than 1.5 px from the wall, or more than 3 px inside the gap.
-fn wrong_locks(edge: &TrackedEdge, ribbon: &Ribbon) -> usize {
+fn wrong_locks(edge: &TrackedEdge, ribbon: &RibbonShape) -> usize {
     edge.stations
         .iter()
         .filter_map(|st| st.hit.ok())

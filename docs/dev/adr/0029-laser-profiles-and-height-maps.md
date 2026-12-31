@@ -6,7 +6,7 @@
 ## Context
 
 `metric::laser_line_to_profile` ends at points in millimetres. A drawing asks for a step, a gap and
-flush between two sheets, a bend, a weld bead's area, a flatness or a volume. Each of these words
+flush between two sheets, a bend, a weld seam's area, a flatness or a volume. Each of these words
 has several meanings, and two readings of one part differ by more than the noise when the meaning is
 not fixed. Neighbouring samples of a stripe also share pixels, speckle and smoothing, so a
 covariance that takes them as independent claims too much.

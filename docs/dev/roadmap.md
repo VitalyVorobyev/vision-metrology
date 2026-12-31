@@ -60,7 +60,7 @@ conditions. *Limited* means that a specific missing check matters to real use.
 | Line, circle, ellipse and pose fits | Validated on synthetic noise, contamination, partial arcs, eccentric ellipses and pose trials, at 5–3000 px and up to 8000 px from the origin | Compare with calibrated targets |
 | Dimensions and their σ | Limited. Propagation is validated against 3000 repeated fits on synthetic points and images, for independent random errors. On [real parts](../evidence/repeatability.md#is-the-stated-sigma-right) σ is too small for 6 of 12 dimensions, 0.36 to 1.38 times the error, and on a [printed board](../evidence/physical.md#table-set-lengths) 0.19 times | A part of certified size, to compare the stated σ with the real error |
 | Curves and offsets | Validated for tested analytic geometry and invalid spans. Folds remain in the output | Verify downstream rejection at self-crossings and ambiguous nearest points |
-| Bead and single-edge tracking | Limited. Phase and rival tests, public crack results and prior-dependent capture range | Score wrong locks at fixed coverage with independently paired walls. Support alone cannot certify a lock |
+| Ribbon and single-edge tracking | Limited. Phase and rival tests, public crack results and prior-dependent capture range | Score wrong locks at fixed coverage with independently paired walls. Support alone cannot certify a lock |
 | Correlation and registration | Template search validated on synthetic texture, and for its precision on reduced photographs. It loses copies where the scene repeats the template. Translation limited by texture, mask support and band-pass covariance | Calibrate false acceptance on new motion and illumination sequences |
 | Warp, calibration, mosaic and rig pose | Limited. Validated for tested mapping, validity masks and synthetic geometry. On one real pair of cameras a length across the seam is [2 µm short](../evidence/physical.md#table-set-heights-and-mosaic) over 2.7 mm, on the plane that the same images gave | A seam over a plane whose height is known from elsewhere |
 | Laser extraction and profile | Limited. Synthetic stripe, gap, axis and ray-plane checks. [Real stripes on a flat plate](../evidence/physical.md#laser-set): 0.24 px of scatter, 1.4% false points, nearly all where there is no light | Real saturated and reflective scans with verified heights across pixel types |
@@ -76,7 +76,7 @@ conditions. *Limited* means that a specific missing check matters to real use.
 |---|---|---|
 | Edges and contours | 1-D and 2-D edges, contour graph, line and arc segments, LSD | Topology measured on reflective parts |
 | Location | Shape matching, on several threads if wanted, scale, cross-correlation, registration | — |
-| Dimensions | Calipers; line, circle, ellipse, rectangle and slot objects; fits with a covariance; distance, angle, gap, orientation and concentricity between them, and a tolerance check; bead and edge trackers | Errors that dimensions from one edge have in common; bias in the stated uncertainty |
+| Dimensions | Calipers; line, circle, ellipse, rectangle and slot objects; fits with a covariance; distance, angle, gap, orientation and concentricity between them, and a tolerance check; ribbon and edge trackers | Errors that dimensions from one edge have in common; bias in the stated uncertainty |
 | Regions | Otsu, adaptive (`u8`), band, hysteresis and local-contrast thresholds, binary morphology, distance transforms, mask operations and hole filling, labelling and selection, shape and grey-value features, inscribed circles, boundaries, watershed | — |
 | Surface | Comparison with a reference learned from good parts; local mean and deviation; top-hat, black-hat, median, box mean (`u8`) | A detector of thin lines such as scratches, which [waits for data](#waiting-for-something-outside-the-code) |
 | Preparation | Filters, warp, undistortion, bicubic sampling, arithmetic, lookup tables, histograms, shading correction, colour planes and luma, exposure and sharpness checks | — |
@@ -111,7 +111,7 @@ planned, and the trigger listed here reopens them.
   parameter, reported for review; and a straightened view, stations by offset, is an output.
   The scenes come from
   [`tools/sequence_bench`](../../tools/sequence_bench/README.md) ([#86]), and the baseline is
-  [masked continuous tracking](../bead.md#excluding-an-occluder) at matched coverage.
+  [masked continuous tracking](../ribbon.md#excluding-an-occluder) at matched coverage.
 - **Measurement plan** ([#89]): a curve model compiled into native caliper poses.
 - **Appearance-assisted localization** ([#92]), only if fusion leaves a measurable share of
   wrong locks.
@@ -138,7 +138,7 @@ planned, and the trigger listed here reopens them.
   Still missing: a target or gauge with a certificate that did not calibrate, a stage whose steps are known to a few µm
   (the one used was 0.2 mm off), and edges of real parts above the plane.
 - **Two walls against human annotation** ([#85]). Optional: the stations are frozen and
-  the [tools](../../tools/bead_eval/README.md#hand-annotated-cross-sections) are ready.
+  the [tools](../../tools/ribbon_eval/README.md#hand-annotated-cross-sections) are ready.
 - **A direct `calibration-rs` dependency**, when its solver chain reaches nalgebra 0.35. It
   replaces the `metric` mirror types ([ADR-0003](adr/0003-metric-calibration-bridge.md)).
 - **A shared raster crate**, when a second crate of the family copies `ImageView`

@@ -225,8 +225,8 @@ candidate.
 | DAGM 2007, class 6 | A dark band about 50 px wide. That is no thin line, and a ridge detector is known to lose on it: reported, and not part of the rule | 300, 45 | 700, 105 |
 
 The DAGM test images had not been scored before. Those of DamSegment had: a study of
-[bead tracking](bead.md#real-data-bead-tracking-on-damsegment-cracks) used the whole set, and one of ridge filters
-[as seeds](../../tools/bead_eval/README.md#acquisition-without-a-prior) too. No setting is taken from them.
+[ribbon tracking](ribbon.md#real-data-ribbon-tracking-on-damsegment-cracks) used the whole set, and one of ridge filters
+[as seeds](../../tools/ribbon_eval/README.md#acquisition-without-a-prior) too. No setting is taken from them.
 
 **A find** is an 8-connected region of pixels above a threshold that is large or long enough; its length
 is the diagonal of its bounding box. It hits when at least half of it lies in the mark, widened by 3 px.

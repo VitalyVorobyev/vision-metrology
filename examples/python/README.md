@@ -19,7 +19,7 @@ subpixel accuracy:
 | [`part_dimensions.py`](part_dimensions.py) | Image to pass or fail in millimetres: locate, calipers, plane map, `fit_rect`, `gap`, `Tolerance.check` |
 | [`profile_dimensions.py`](profile_dimensions.py) | Images of a laser scan to a gap, a step and a volume with a verdict: `Profile`, `seam`, `HeightMap` |
 | [`laser_and_edge1d.py`](laser_and_edge1d.py) | `Edge1DDetector`, `LevelCrossing1D` half-contrast edge, and saturated `extract_laser_line` |
-| [`bead_track.py`](bead_track.py) | Multi-pass `BeadTracker` along a curved prior with gap & clearance rejection diagnostics |
+| [`ribbon_track.py`](ribbon_track.py) | Multi-pass `RibbonTracker` along a curved prior with gap & clearance rejection diagnostics |
 | [`shape_matching.py`](shape_matching.py) | Pyramid `ShapeModel` + 360° `ShapeMatcher` + coordinate mapping verification |
 | [`masked_registration.py`](masked_registration.py) | `TranslationEstimator` with dual foreground validity masks and gain/offset invariance |
 

@@ -522,14 +522,14 @@ async fn features_laser(
 }
 
 #[tauri::command]
-async fn features_bead(
+async fn features_ribbon(
     app: tauri::AppHandle,
-    req: commands::bead::BeadRequest,
-) -> Result<commands::bead::BeadResponse, String> {
+    req: commands::ribbon::RibbonRequest,
+) -> Result<commands::ribbon::RibbonResponse, String> {
     let handle = app.clone();
     blocking(&app, move |state| {
-        timed(&handle, "bead", || {
-            commands::bead::features_bead(state, req).map_err(state_err)
+        timed(&handle, "ribbon", || {
+            commands::ribbon::features_ribbon(state, req).map_err(state_err)
         })
     })
     .await
@@ -636,7 +636,7 @@ pub fn run() {
             features_segment,
             features_mask_image,
             features_laser,
-            features_bead,
+            features_ribbon,
             find_scale,
             displacement_masked,
         ])

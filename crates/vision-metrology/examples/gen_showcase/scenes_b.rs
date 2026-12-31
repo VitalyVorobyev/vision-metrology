@@ -1,10 +1,10 @@
-//! Blobs, bead tracking, registration and laser extraction.
+//! Blobs, ribbon tracking, registration and laser extraction.
 
 use anyhow::{Context, Result};
 use image::{Rgb, RgbImage};
 use vision_metrology::corr::TranslationStatus;
 use vision_metrology::laser::{ColAccess, LaserExtractConfig, LaserExtractor, ScanAxis};
-use vision_metrology::measure::BeadPolarity;
+use vision_metrology::measure::RibbonPolarity;
 use vision_metrology::prelude::*;
 
 use crate::bench::{Clock, TaskBenchmark};
@@ -126,7 +126,7 @@ pub fn run_blobs(clock: &Clock) -> Result<TaskBenchmark> {
 
 /// A crack in concrete, tracked from a coarse prior, against the mask that DamSegment publishes
 /// for this image (`dam_crack.png`, `dam_crack_mask.png`).
-pub fn run_bead_tracking(clock: &Clock) -> Result<TaskBenchmark> {
+pub fn run_ribbon_tracking(clock: &Clock) -> Result<TaskBenchmark> {
     let photo = load_source("dam_crack.png")?;
     let mask = load_source("dam_crack_mask.png")?.luma;
     let prior = Curve::open(vec![
@@ -138,8 +138,8 @@ pub fn run_bead_tracking(clock: &Clock) -> Result<TaskBenchmark> {
         Point2f::new(452.0, 622.0),
     ])?;
 
-    let mut cfg = BeadConfig {
-        polarity: BeadPolarity::Dark,
+    let mut cfg = RibbonConfig {
+        polarity: RibbonPolarity::Dark,
         min_width: 2.0,
         max_width: 18.0,
         spacing: 3.0,
@@ -150,10 +150,10 @@ pub fn run_bead_tracking(clock: &Clock) -> Result<TaskBenchmark> {
     cfg.measure.threshold = 3.0;
     cfg.measure.max_obliquity_deg = 180.0;
 
-    let mut tracker = BeadTracker::new(cfg)?;
-    let time = clock.time("bead", 2, 12, || {
-        let bead = tracker.track(&photo.luma, &prior, None).unwrap();
-        bead.samples.len()
+    let mut tracker = RibbonTracker::new(cfg)?;
+    let time = clock.time("ribbon", 2, 12, || {
+        let ribbon = tracker.track(&photo.luma, &prior, None).unwrap();
+        ribbon.samples.len()
     });
     let tracked = tracker.track(&photo.luma, &prior, None)?;
 
@@ -273,13 +273,13 @@ pub fn run_bead_tracking(clock: &Clock) -> Result<TaskBenchmark> {
     println!(
         "  {outside} of {walls} wall points lie outside the mask, the prior is up to {off:.1} px off"
     );
-    save_asset(&fig.canvas, "showcase-bead.png")?;
+    save_asset(&fig.canvas, "showcase-ribbon.png")?;
 
     Ok(TaskBenchmark {
-        id: "bead".into(),
-        title: "Bead & Crack Wall Tracking".into(),
-        module: "measure::bead".into(),
-        image: "showcase-bead.png".into(),
+        id: "ribbon".into(),
+        title: "Ribbon & Crack Wall Tracking".into(),
+        module: "measure::ribbon".into(),
+        image: "showcase-ribbon.png".into(),
         width: photo.luma.width(),
         height: photo.luma.height(),
         pixel_format: "u8".into(),

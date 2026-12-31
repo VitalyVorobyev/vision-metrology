@@ -32,7 +32,7 @@ $$\sum_i h\,c_i(u_i) \;+\; \sum_i \beta\,\frac{(u_{i+1} - u_i)^2}{h} \;+\; \gamm
 
 over one offset or *absent* per station, where $h$ is the station spacing, $c_i$ the
 negated score, and absence costs what an edge of strength `absent_level` would earn. The
-minimum is exact, by dynamic programming on the same layered min-path core the bead
+minimum is exact, by dynamic programming on the same layered min-path core the ribbon
 tracker's coupled pairing uses. A weaker edge that continues the curve beats a stronger one
 that does not, and a gap is called absent instead of being filled with a stray edge.
 

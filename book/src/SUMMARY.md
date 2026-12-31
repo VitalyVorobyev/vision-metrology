@@ -13,7 +13,7 @@
 - [Surface inspection](guides/surface.md)
 - [Laser stripes](guides/laser.md)
 - [Laser profiles](guides/profiles.md)
-- [Beads](guides/bead.md)
+- [Ribbons](guides/ribbon.md)
 - [Tracking an edge](guides/edge-tracker.md)
 - [Curves](guides/curve.md)
 - [Registration](guides/registration.md)
@@ -39,7 +39,7 @@
 
 - [Geometric Fitting & Robust Estimators](metrology/fitting.md)
 - [Calipers & Metrology Models](metrology/calipers-and-models.md)
-- [Laser Stripes & Bead Tracking](metrology/laser-and-beads.md)
+- [Laser Stripes & Ribbon Tracking](metrology/laser-and-ribbons.md)
 - [Planar Curve Geometry](metrology/curve-geometry.md)
 - [Single-Edge Tracking](metrology/edge-tracking.md)
 

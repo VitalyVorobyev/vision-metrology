@@ -1,7 +1,7 @@
 //! Numerical cores shared inside `measure`: an exact layered min-path with max-marginals,
 //! and a robust Whittaker smoother (ADR-0020).
 //!
-//! Both are crate-private. The bead tracker's regularised solve (ADR-0018) runs on the
+//! Both are crate-private. The ribbon tracker's regularised solve (ADR-0018) runs on the
 //! smoother, its coupled pairing (ADR-0019) on the min-path, and its measured ends on the
 //! min-path with soft pins.
 

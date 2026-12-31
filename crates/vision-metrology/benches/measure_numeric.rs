@@ -12,7 +12,7 @@
 //! - `minpath_coupled_300layers_65x21x2`: the coupled two-boundary extraction's state space
 //!   at its prototype's defaults: 300 stations, 65 centre bins × 21 width bins, a present
 //!   and an absent plane, bands of 8 and 2 bins. Solve, max-marginals and path.
-//! - `minpath_rim_61rays_113radii`: the bead-end rim, 61 rays of 113 radius bins, a band
+//! - `minpath_rim_61rays_113radii`: the ribbon-end rim, 61 rays of 113 radius bins, a band
 //!   of 8 bins, both end rays pinned.
 //! - `whittaker_cyclic_huber_n*`: the same smoother problem as a closed loop, 1.3 times
 //!   the open solve.
@@ -201,7 +201,7 @@ fn bench_minpath(c: &mut Criterion) {
         });
     });
 
-    // The bead-end rim: one radius per ray, the end rays pinned.
+    // The ribbon-end rim: one radius per ray, the end rays pinned.
     let (rays, radii) = (61usize, 113usize);
     let grid = Grid {
         planes: 1,

@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 import vision_metrology as vm
 from test_array_inputs import (
-    RECT, ROI, arc_points, bead_image, bracket, canon, estimate, learned, polyline, rig_inputs,
+    RECT, ROI, arc_points, ribbon_image, bracket, canon, estimate, learned, polyline, rig_inputs,
     section, step_image, stripe, stubbed, texture,
 )
 
@@ -102,9 +102,9 @@ def test_defaults_that_are_none_in_the_signature():
     seg = vm.Segmenter()
     assert np.array_equal(vm.adaptive_threshold(image), seg.adaptive_threshold(image))
     for got, want in [
-        (vm.BeadConfig().max_width, 80.0), (vm.BeadConfig().track.max_offset, 15.0),
-        (vm.BeadConfig().measure.max_offset, 3.0), (vm.BeadCaliper().max_offset, 15.0),
-        (vm.BeadCapConfig().reach, 2.0), (vm.BeadCoupling().bin_px, 0.5),
+        (vm.RibbonConfig().max_width, 80.0), (vm.RibbonConfig().track.max_offset, 15.0),
+        (vm.RibbonConfig().measure.max_offset, 3.0), (vm.RibbonCaliper().max_offset, 15.0),
+        (vm.RibbonCapConfig().reach, 2.0), (vm.RibbonCoupling().bin_px, 0.5),
         (vm.CorrTemplateConfig().rotation, True), (vm.CorrConfig().metric, "zncc"),
         (vm.LogPolarScaleConfig().scale_search, pytest.approx((0.4, 2.5))),
         (vm.MomentScaleConfig().polarity, "dark_on_bright"), (vm.FitConfig().loss, "none"),
@@ -129,7 +129,7 @@ def config_objects():
         "PlaneGrid": [(0.0, 0.0), 0.1, 9, 9],
     }
     made_by = {"Locate": vm.Locate.half_contrast, "Refine": vm.Refine.lucas_kanade}
-    pattern = "Config$|Tuning$|Coupling$|^(Bead|Edge)Caliper$|^RegionCheck$|Noise$"
+    pattern = "Config$|Tuning$|Coupling$|^(Ribbon|Edge)Caliper$|^RegionCheck$|Noise$"
     for name, cls in CLASSES.items():
         if name in made_by:
             yield name, made_by[name]()
@@ -160,8 +160,8 @@ def same(a, b):
 def other_values(value):
     """Values to put in place of `value`; the first that the class takes is used."""
     if value is None:
-        return [3, 0.123456789, (0.5, 1.5), (0.0, 1.0, 9.0, 9.0), vm.BeadCapConfig(sigma=0.7),
-                vm.BeadCoupling(bin_px=0.3), vm.EdgeExpectation(2.0)]
+        return [3, 0.123456789, (0.5, 1.5), (0.0, 1.0, 9.0, 9.0), vm.RibbonCapConfig(sigma=0.7),
+                vm.RibbonCoupling(bin_px=0.3), vm.EdgeExpectation(2.0)]
     by_type = {
         bool: lambda: [not value],
         int: lambda: [value + 1],
@@ -221,7 +221,7 @@ def test_the_repr_of_every_config_builds_the_same_config():
             except (TypeError, AttributeError):
                 continue
             wrong += [] if evaluates(config) else [f"{name}.{field}=None: {config!r}"]
-    assert {"ShapeModelConfig", "CorrConfig", "BeadCapConfig", "RigPoseTuning", "MotionNoise",
+    assert {"ShapeModelConfig", "CorrConfig", "RibbonCapConfig", "RigPoseTuning", "MotionNoise",
             "LaserExtractConfig"} <= seen
     assert not wrong, "\n".join(wrong)
     assert evaluates(vm.MeasureConfig(select="in_order", sequence=["rising", "either"]))
@@ -256,8 +256,8 @@ def correlate(template=None, search=None):
     return vm.find(vm.CorrTemplate(bracket(), RECT, template), bracket(), search)
 
 
-def track_bead(**k):
-    return vm.BeadTracker(vm.BeadConfig(**k)).track(*bead_image())
+def track_ribbon(**k):
+    return vm.RibbonTracker(vm.RibbonConfig(**k)).track(*ribbon_image())
 
 
 def track_edge(config):
@@ -278,12 +278,12 @@ def smooth_rig(config):
 
 # Class -> a call that uses the config.
 USED_BY = {
-    "BeadCaliper": lambda c: track_bead(track=c),
-    "BeadCapConfig": lambda c: track_bead(ends=c),
-    "BeadCapTuning": lambda c: track_bead(ends=vm.BeadCapConfig(tuning=c)),
-    "BeadConfig": lambda c: vm.BeadTracker(c).track(*bead_image()),
-    "BeadCoupling": lambda c: track_bead(pairing=c),
-    "BeadTuning": lambda c: track_bead(tuning=c),
+    "RibbonCaliper": lambda c: track_ribbon(track=c),
+    "RibbonCapConfig": lambda c: track_ribbon(ends=c),
+    "RibbonCapTuning": lambda c: track_ribbon(ends=vm.RibbonCapConfig(tuning=c)),
+    "RibbonConfig": lambda c: vm.RibbonTracker(c).track(*ribbon_image()),
+    "RibbonCoupling": lambda c: track_ribbon(pairing=c),
+    "RibbonTuning": lambda c: track_ribbon(tuning=c),
     "ContourSegmentConfig": lambda c: vm.segment_polyline(polyline(), config=c),
     "CorrConfig": lambda c: correlate(search=c),
     "CorrSearchTuning": lambda c: correlate(search=vm.CorrConfig(tuning=c)),
@@ -323,7 +323,7 @@ USED_BY = {
 }
 # Where the message has other words than the name of the field, or of every field of a class.
 WORDS = {
-    "BeadTuning.loss_scale": "loss constant", "EdgeTrackTuning.loss_scale": "loss constant",
+    "RibbonTuning.loss_scale": "loss constant", "EdgeTrackTuning.loss_scale": "loss constant",
     "ContourSegmentConfig": "contour segmentation limits", "CorrSearchTuning.min_var_i": "min_variance",
     "CorrTemplateTuning": "rotation steps", "Edge1DConfig.neg_thresh": "edge thresholds",
     "Edge1DConfig.pos_thresh": "edge thresholds", "Edge2DConfig.low_thresh": "hysteresis",
@@ -336,7 +336,7 @@ WORDS = {
     "TranslationTuning": "translation configuration",
 }
 # Fields that take any value of their type, or say no more than its type.
-UNCHECKED = """BeadCaliper.border_constant BeadCaliper.kernel_radius_px BeadCaliper.locate
+UNCHECKED = """RibbonCaliper.border_constant RibbonCaliper.kernel_radius_px RibbonCaliper.locate
     CorrConfig.rotation CorrSearchTuning.min_distance CorrTemplateConfig.rotation
     ContourSegmentConfig.min_segment_points DisplacementConfig.refine DisplacementConfig.window
     Edge1DConfig.border_value Edge1DConfig.centroid_radius EdgeCaliper.border_constant
@@ -398,11 +398,11 @@ def test_a_config_keeps_its_value_when_it_refuses_another():
         assert getattr(config, field) == kept
     with pytest.raises(vm.ConfigError, match='"any", "rising", "falling"'):
         config.polarity = "up"
-    tracker, edges = vm.BeadTracker(), vm.EdgeTracker(edge_config())
-    detector, capper = vm.Edge2DDetector(), vm.BeadCapper()
-    for call in (lambda: setattr(tracker, "config", vm.BeadConfig(spacing=0.0)),
+    tracker, edges = vm.RibbonTracker(), vm.EdgeTracker(edge_config())
+    detector, capper = vm.Edge2DDetector(), vm.RibbonCapper()
+    for call in (lambda: setattr(tracker, "config", vm.RibbonConfig(spacing=0.0)),
                  lambda: setattr(edges, "config", edge_config(max_offset=-1.0)),
-                 lambda: setattr(capper, "config", vm.BeadCapConfig(reach=0.5)),
+                 lambda: setattr(capper, "config", vm.RibbonCapConfig(reach=0.5)),
                  lambda: detector.set_config(vm.Edge2DConfig(low_thresh=NAN))):
         with pytest.raises(vm.ConfigError):
             call()

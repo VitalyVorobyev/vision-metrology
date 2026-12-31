@@ -1,4 +1,4 @@
-//! Python bindings for `measure`: calipers, the metrology model, the bead tracker and the edge
+//! Python bindings for `measure`: calipers, the metrology model, the ribbon tracker and the edge
 //! tracker.
 //!
 //! ## `RejectReason`
@@ -32,22 +32,24 @@ use pyo3::{create_exception, exceptions::PyException};
 use vision_metrology::measure::{MeasureArc, MeasureRadial, MeasureRect, MeasureStrip};
 use vm_primitives::{Point2f, Similarity2f, Vec2f, similarity_from_parts, wrap_angle};
 
-mod bead;
-mod bead_cap;
-mod bead_trace;
 mod caliper;
 mod edge_track;
 mod model;
+mod ribbon;
+mod ribbon_cap;
+mod ribbon_trace;
 
-pub use bead::{BeadPass, BeadSolve, BeadTracker, TrackedBead};
-pub use bead_cap::{BeadCap, BeadCapRejected, BeadCapTrace, BeadCapper, BeadEnd, BeadEnds};
-pub use bead_trace::{BeadPassTrace, BeadStationTrace, BeadTrace};
 pub use caliper::{Caliper, CaliperTrace};
 pub use edge_track::{EdgeTrace, EdgeTracker, TrackedEdge};
 pub use model::{
     CaliperDiagnostics, CaliperPlacement, MetrologyError, MetrologyModel, MetrologyObject,
     MetrologyResult, MetrologyShape, ObjectTrace,
 };
+pub use ribbon::{RibbonPass, RibbonSolve, RibbonTracker, TrackedRibbon};
+pub use ribbon_cap::{
+    RibbonCap, RibbonCapRejected, RibbonCapTrace, RibbonCapper, RibbonEnd, RibbonEnds,
+};
+pub use ribbon_trace::{RibbonPassTrace, RibbonStationTrace, RibbonTrace};
 
 create_exception!(
     vision_metrology,

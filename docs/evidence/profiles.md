@@ -181,7 +181,7 @@ circle that takes its own scatter has none to state in 6 to 41 % of the trials. 
 has fewer than the 10 samples that a piece needs, and is refused. With speckle of 0.3 the spread at
 a radius of 1 mm is 0.24 mm.
 
-## Bends and beads
+## Bends and ribbons
 
 Angles in radians, lengths in mm, sections in mm².
 
@@ -216,11 +216,11 @@ A radius needs a long arc: at 150° and 3 mm the arc spans 30°, and the radius 
 
 `Profile::extremum` smooths the profile by a parabola, which gives a number for any shape. *No test*
 is what it gives; *refused* is what the test of the shape and of the fall on both sides leaves out.
-Lengths in mm, a width of 1 mm, and 2 for the widest bead. The range reaches 0.5 mm past the shape.
+Lengths in mm, a width of 1 mm, and 2 for the widest ribbon. The range reaches 0.5 mm past the shape.
 
 | Shape | Error, no test | Above 3 σ | Refused | Error | Above 3 σ |
 |---|---:|---:|---:|---:|---:|
-| bead of 6 by 1 mm | 0.003 ± 0.007 | 0.7 % | 0 % | 0.003 ± 0.007 | 0.3 % |
+| ribbon of 6 by 1 mm | 0.003 ± 0.007 | 0.7 % | 0 % | 0.003 ± 0.007 | 0.3 % |
 | the same, no samples over 0.2 mm | 0.007 ± 0.036 | 3 % | 12 % | 0.003 ± 0.008 | 0.7 % |
 | the same, no samples over 0.6 mm | 0.081 ± 0.276 | 9.3 % | 100 % | | |
 | the same, no samples over 1.6 mm | 0.053 ± 0.428 | 86 % | 100 % | | |
@@ -230,8 +230,8 @@ Lengths in mm, a width of 1 mm, and 2 for the widest bead. The range reaches 0.5
 | flat rib, 4 by 0.1 mm | 0.017 ± 0.006 | 12 % | 88 % | 0.020 ± 0.006 | 3 % |
 | ridge, flanks of 45° | −0.101 ± 0.007 | 100 % | 100 % | | |
 | ridge, flanks of 17° | −0.030 ± 0.008 | 69 % | 58 % | −0.032 ± 0.007 | 29 % |
-| shallow bead, 3 by 0.15 mm | 0.005 ± 0.007 | 0.3 % | 1 % | 0.005 ± 0.007 | 0.3 % |
-| shallow bead, 10 by 0.3 mm | 0.004 ± 0.005 | 0.3 % | 0 % | 0.004 ± 0.005 | 0 % |
+| shallow ribbon, 3 by 0.15 mm | 0.005 ± 0.007 | 0.3 % | 1 % | 0.005 ± 0.007 | 0.3 % |
+| shallow ribbon, 10 by 0.3 mm | 0.004 ± 0.005 | 0.3 % | 0 % | 0.004 ± 0.005 | 0 % |
 | ramp of 0.02 | −0.007 ± 0.007 | 13 % | 100 % | | |
 
 A hole up to a quarter of the width is allowed. A flat top reads high because the parabola

@@ -247,7 +247,7 @@ pub struct MeasureConfig {
     /// own axis, not the edge's normal, and the two differ by `1/cos θ`. At a
     /// corner or a cap there is no meaningful crossing at all. Rejecting those
     /// is what keeps a bad caliper out of the fit instead of merely
-    /// down-weighted — the same gate rejects field-of-view cuts and bead
+    /// down-weighted — the same gate rejects field-of-view cuts and ribbon
     /// end-caps.
     pub max_obliquity_deg: f32,
     /// How the profile is sampled and smoothed.

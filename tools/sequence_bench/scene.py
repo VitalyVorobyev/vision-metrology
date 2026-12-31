@@ -1,7 +1,7 @@
 """Scene geometry for the sequence benchmark: the path, the ribbon, poses and views.
 
 Three frames, each with x right and y down:
-- **ribbon** coordinates, where the bead's centreline, walls and caps are defined;
+- **ribbon** coordinates, where the ribbon's centreline, walls and caps are defined;
 - **substrate** coordinates, fixed to the moving part; the ribbon is fixed to it, except
   in the slip variant, where a per-frame `slip` pose maps ribbon to substrate;
 - **plane** coordinates, fixed to the rig; a per-frame `pose` maps substrate to plane.
@@ -180,7 +180,7 @@ def half_width(spec, s, s_ref):
 
 
 class Ribbon:
-    """The bead: walls, caps, a gap and interior stripes, in ribbon coordinates."""
+    """The ribbon: walls, caps, a gap and interior stripes, in ribbon coordinates."""
 
     def __init__(self, curve, cfg, s_ref):
         self.curve, self.cfg, self.s_ref = curve, cfg, s_ref
@@ -229,7 +229,7 @@ class Ribbon:
         return m, d, s
 
     def level(self, d):
-        """Bead intensity at offset d, with its interior stripes."""
+        """Ribbon intensity at offset d, with its interior stripes."""
         value = np.full(d.shape, float(self.cfg['level']))
         for stripe in self.cfg.get('interior', []):
             value += stripe['contrast']*box(d, stripe['offset'][0], stripe['offset'][1],

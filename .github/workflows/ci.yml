@@ -412,7 +412,7 @@ jobs:
       - name: Run self-asserting examples
         run: |
           set -euo pipefail
-          for ex in bead_track contour_graph curve edge_1d edge_2d edge_tracker laser_profile \
+          for ex in ribbon_track contour_graph curve edge_1d edge_2d edge_tracker laser_profile \
                     line_segments mask_boundaries measure_circles morphology \
                     part_dimensions part_outline profile_dimensions pyramid segmentation \
                     shape_matching surface_inspection; do
@@ -515,8 +515,8 @@ jobs:
       - name: Test the repeatability tool
         run: pytest tools/repeatability -q
 
-      - name: Test the release gate and the choice of jobs
-        run: pytest tools/test_check_ci_green.py tools/test_changed_code.py -q
+      - name: Test the release gate, the choice of jobs and the documentation check
+        run: pytest tools/test_check_ci_green.py tools/test_changed_code.py tools/test_check_invariants.py -q
 
       # The contract fixtures keep the lab's two transports in step only if both replay
       # them; the desktop side runs in the `lab` job.

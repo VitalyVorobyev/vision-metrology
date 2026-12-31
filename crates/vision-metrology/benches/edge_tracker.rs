@@ -44,14 +44,14 @@
 
 #[path = "../examples/common/closed_shape.rs"]
 mod closed_shape;
-#[path = "../examples/common/ribbon.rs"]
-mod ribbon;
+#[path = "../examples/common/ribbon_scene.rs"]
+mod ribbon_scene;
 
 use std::hint::black_box;
 
 use closed_shape::{Part, Shape};
 use criterion::{Criterion, criterion_group, criterion_main};
-use ribbon::{Curve, P2, Ribbon, Scene, Width};
+use ribbon_scene::{Curve, P2, RibbonShape, Scene, Width};
 use vision_metrology::curve::Curve as Prior;
 use vision_metrology::measure::diagnostics::explain_edge;
 use vision_metrology::measure::{
@@ -62,8 +62,8 @@ use vision_metrology::{Image, Point2f};
 const SIZE: (usize, usize) = (1280, 1024);
 const WIDTH: f64 = 50.0;
 
-fn s_bend() -> Ribbon {
-    Ribbon::new(
+fn s_bend() -> RibbonShape {
+    RibbonShape::new(
         Curve::s_bend(P2::new(150.0, 740.0), 0.0, 600.0, -0.9),
         Width::Const(WIDTH),
     )
@@ -76,7 +76,7 @@ fn render(scene: Scene) -> Image<u8> {
 
 /// The prior: the `+n` wall from 10 px in from each end, a vertex every 4 px, 2 px off
 /// and bent by 1 px.
-fn prior(ribbon: &Ribbon) -> Prior {
+fn prior(ribbon: &RibbonShape) -> Prior {
     let len = ribbon.length();
     let n = ((len - 20.0) / 4.0).ceil() as usize;
     let pts: Vec<Point2f> = (0..=n)

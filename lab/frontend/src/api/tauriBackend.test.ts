@@ -75,7 +75,7 @@ describe("createTauriBackend", () => {
     ["featuresLsd", [req], "features_lsd", { req }],
     ["featuresSegment", [req], "features_segment", { req }],
     ["featuresLaser", [req], "features_laser", { req }],
-    ["featuresBead", [req], "features_bead", { req }],
+    ["featuresRibbon", [req], "features_ribbon", { req }],
     ["findScale", [req], "find_scale", { req }],
     ["listRecipes", [], "recipes_list"],
     ["createRecipe", [req], "recipes_create", { req }],

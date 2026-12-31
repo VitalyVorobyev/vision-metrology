@@ -139,8 +139,8 @@ def stripe(w=120, h=80):
     return (10 + 220 * np.exp(-0.5 * ((ys - centre) / 2.0) ** 2)).astype(np.uint8)
 
 
-def bead_image(w=240, h=200, width=40.0, sigma=1.2):
-    """A light bead through (120, 100) at 20 degrees, with a point and its tangent."""
+def ribbon_image(w=240, h=200, width=40.0, sigma=1.2):
+    """A light ribbon through (120, 100) at 20 degrees, with a point and its tangent."""
     t = np.array([math.cos(math.radians(20.0)), math.sin(math.radians(20.0))])
     n = np.array([-t[1], t[0]])
     a = np.array([120.0, 100.0])
@@ -478,26 +478,26 @@ case("MetrologyModel.explain", lambda image: metrology().explain(image, 0.0, 0.0
 
 # Trackers ---------------------------------------------------------------------
 
-def masked_bead_tracker():
+def masked_ribbon_tracker():
     stage = dict(derivative="continuous")
-    return vm.BeadTracker(vm.BeadConfig(
-        track=vm.BeadCaliper(**stage),
-        measure=vm.BeadCaliper(max_offset=3.0, **stage)))
+    return vm.RibbonTracker(vm.RibbonConfig(
+        track=vm.RibbonCaliper(**stage),
+        measure=vm.RibbonCaliper(max_offset=3.0, **stage)))
 
 
-_bead, _prior = bead_image()
-_bead_mask = keep_mask(_bead.shape, (slice(40, 110), slice(90, 130)))
+_ribbon, _prior = ribbon_image()
+_ribbon_mask = keep_mask(_ribbon.shape, (slice(40, 110), slice(90, 130)))
 for _suffix, _p in [("", _prior), ("[f64]", _prior.astype(np.float64))]:
-    case(f"BeadTracker.track{_suffix}",
-         lambda image, prior, mask: masked_bead_tracker().track(image, prior, mask=mask),
-         image=_bead, prior=_p, mask=_bead_mask)
-    case(f"BeadTracker.explain{_suffix}",
-         lambda image, prior, mask: masked_bead_tracker().explain(image, prior, mask=mask),
-         image=_bead, prior=_p, mask=_bead_mask)
+    case(f"RibbonTracker.track{_suffix}",
+         lambda image, prior, mask: masked_ribbon_tracker().track(image, prior, mask=mask),
+         image=_ribbon, prior=_p, mask=_ribbon_mask)
+    case(f"RibbonTracker.explain{_suffix}",
+         lambda image, prior, mask: masked_ribbon_tracker().explain(image, prior, mask=mask),
+         image=_ribbon, prior=_p, mask=_ribbon_mask)
 
 _capsule, _walls, _heading = capsule()
-case("BeadCapper.measure",
-     lambda image, mask: vm.BeadCapper().measure(image, _walls, _heading, mask=mask),
+case("RibbonCapper.measure",
+     lambda image, mask: vm.RibbonCapper().measure(image, _walls, _heading, mask=mask),
      image=_capsule, mask=keep_mask(_capsule.shape, (slice(118, 126), slice(176, 186))))
 
 _step_prior = np.array([[103.0, 20.0], [101.0, 90.0], [103.0, 140.0]], np.float32)

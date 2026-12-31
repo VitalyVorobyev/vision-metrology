@@ -35,7 +35,7 @@ Such shifts are still `Accepted`, with a large covariance.
 Evaluated on all adjacent pairs of six private 320×97 camera-strip sequences:
 development sequences A–D, and held-out sequences E and F. Each frame belongs to one camera group, and a group
 change is a handover, counted as an explicit failure. Caller masks exclude stationary
-foreground, unlit regions, the tracked bead's support and registered blank-difference
+foreground, unlit regions, the tracked ribbon's support and registered blank-difference
 support; foreground is dilated by 3 px. Caller preprocessing uses masked normalized DoG at
 sigma 1/4 px; registration uses the native estimator defaults. Source images and
 annotations are not distributed.

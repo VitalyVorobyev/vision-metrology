@@ -49,7 +49,7 @@ def evaluate(directory, inset=0.):
         raise ValueError('expected a straight cap preset')
     truth = json.loads((directory / doc['truth']['file']).read_text())
     polarity = {'bright': 'light', 'dark': 'dark'}[truth['ribbon']['polarity']]
-    capper = vm.BeadCapper()
+    capper = vm.RibbonCapper()
     total = capper.config.tuning.rays - 2
     rows = []
     for frame, labels in zip(doc['frames'], doc['truth']['caps'], strict=True):
@@ -65,7 +65,7 @@ def evaluate(directory, inset=0.):
                 try:
                     cap = capper.measure(np.asarray(image), walls, (1., 0.), polarity=polarity,
                                          mask=np.asarray(mask, dtype=np.uint8))
-                except vm.BeadCapRejected as exc:
+                except vm.RibbonCapRejected as exc:
                     row['reject'] = exc.args[0]
                     continue
             metric, err = errors(label, cap.rim, cap.rim_evidence, inset)

@@ -6,7 +6,7 @@ import type * as BackendModule from "../api/backend";
 import type { ImageOut, LabBackend } from "../api/backend";
 import { useLab } from "../state/LabContext";
 import { fakeBackend, renderInLab } from "../testing";
-import { BeadPage, BlobsPage, EdgesPage, LaserPage, LinesPage } from "./FeaturesPage";
+import { RibbonPage, BlobsPage, EdgesPage, LaserPage, LinesPage } from "./FeaturesPage";
 
 const IMAGE: ImageOut = { id: "img-1", filename: "shapes.png", width: 256, height: 256, sha256: "abc" };
 const MASK = "http://127.0.0.1:8000/api/features/mask/mask-1/image";
@@ -38,7 +38,7 @@ const operators = {
     ...{ elapsed_ms: 0.9, sample_count: 120, coverage: 0.75, mean_width: 4.2, mean_score: 48 },
     ...{ samples: [{ x: 10, y: 96, width: 4.2, score: 48 }], overlay: [mark] },
   })),
-  featuresBead: vi.fn(async () => ({
+  featuresRibbon: vi.fn(async () => ({
     ...{ elapsed_ms: 3.4, stop: "converged", station_count: 10, n_used: 10, support: 1, path_evidence: 0.62 },
     ...{ longest_gap: 0, width_mean: 18, width_std: 0.2, width_min: 17.6, width_max: 18.4 },
     ...{ center_rms: 0.04, center_max_dev: 0.08, overlay: [mark] },
@@ -72,7 +72,7 @@ it.each([
   ["Lines", LinesPage, /detect segments/i, "featuresLsd", null, null],
   ["Blobs", BlobsPage, /segment blobs/i, "featuresSegment", null, MASK],
   ["Laser", LaserPage, /extract stripe/i, "featuresLaser", null, null],
-  ["Bead", BeadPage, /track bead/i, "featuresBead", "0.62", null],
+  ["Ribbon", RibbonPage, /track ribbon/i, "featuresRibbon", "0.62", null],
 ] as const)("the %s step runs its operator on the frame and draws what it found", async (_name, Page, run, method, says, url) => {
   renderInLab(
     <>

@@ -17,7 +17,7 @@ predictable latency matter most:
   minimum-area bounding rectangles.
 - **Geometric fitting & metrology:** orthogonal-distance lines, Gauss–Newton circles, Fitzgibbon
   ellipses, IRLS and RANSAC estimators, rect/circle/annulus calipers, fixtured metrology models,
-  laser-stripe extraction, and bead tracking.
+  laser-stripe extraction, and ribbon tracking.
 - **Shape matching, registration & mosaicking:** gradient-orientation shape matching, scale
   estimation, masked translation registration, camera calibration bridges, and bird's-eye
   mosaicking.

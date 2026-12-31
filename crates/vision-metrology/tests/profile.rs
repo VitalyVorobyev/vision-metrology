@@ -99,7 +99,7 @@ fn all(points: Vec<Option<Point2f>>, scale: f32, mirrored: bool) -> Vec<Measured
     let line = |a, b| p.line(r(a, b), &cfg).unwrap().fit.unwrap();
     let (left, flank, sheet) = (line(-9.5, -6.5), line(-5.5, -3.5), line(-2.5, 0.8));
     let c = corner(&left, &flank).unwrap();
-    let bead = p.circle(r(1.5, 4.5), &cfg).unwrap().fit.unwrap();
+    let ribbon = p.circle(r(1.5, 4.5), &cfg).unwrap().fit.unwrap();
     let area = p.area(r(0.9, 5.1), &sheet, 0.3 * scale).unwrap();
     let top = p
         .extremum(r(0.9, 5.1), Extreme::Highest, Some(&sheet), scale)
@@ -108,7 +108,7 @@ fn all(points: Vec<Option<Point2f>>, scale: f32, mirrored: bool) -> Vec<Measured
     let right = line(6.5, 9.5);
     vec![
         c.angle,
-        vision_metrology::relate::diameter(&bead),
+        vision_metrology::relate::diameter(&ribbon),
         area.net,
         area.above,
         top.height,
@@ -116,7 +116,7 @@ fn all(points: Vec<Option<Point2f>>, scale: f32, mirrored: bool) -> Vec<Measured
     ]
 }
 
-/// A flat, a flank down to a sheet with a round bead on it, and a level 0.7 higher.
+/// A flat, a flank down to a sheet with a round ribbon on it, and a level 0.7 higher.
 fn part(x: f64) -> Option<f64> {
     Some(if x < -6.0 {
         2.0
@@ -136,7 +136,7 @@ fn part(x: f64) -> Option<f64> {
 fn features_do_not_depend_on_order_side_place_or_unit() {
     let points = sample(part, 0.004, 5);
     let base = all(points.clone(), 1.0, false);
-    // The bead: a circle of radius 2 that rises 1 over the sheet.
+    // The ribbon: a circle of radius 2 that rises 1 over the sheet.
     let half = 60f64.to_radians();
     for (m, want) in base.iter().zip([
         std::f64::consts::PI - (2.0f64 / 3.0).atan(),
@@ -608,8 +608,8 @@ fn a_drop_within_the_noise_does_not_end_a_face() {
     assert!((end.unwrap().unwrap().x - 4.025).abs() < 1e-3);
 }
 
-/// A bead 6 mm wide and 1 mm high, a segment of a circle.
-fn bead(x: f64) -> f64 {
+/// A ribbon 6 mm wide and 1 mm high, a segment of a circle.
+fn ribbon(x: f64) -> f64 {
     if x.abs() < 3.0 {
         (25.0 - x * x).sqrt() - 4.0
     } else {
@@ -637,10 +637,10 @@ fn the_top_of_a_parabola_is_between_the_samples() {
 fn a_crown_that_is_not_there_says_why() {
     type Shape = fn(f64) -> Option<f64>;
     let cases: [(&str, Shape, Option<ExtremumReject>); 8] = [
-        ("a bead", |x| Some(bead(x)), None),
+        ("a ribbon", |x| Some(ribbon(x)), None),
         (
             "without one sample, and a hole elsewhere",
-            |x| ((x - 0.1).abs() > 0.01 && (x - 2.4).abs() > 0.4).then(|| bead(x)),
+            |x| ((x - 0.1).abs() > 0.01 && (x - 2.4).abs() > 0.4).then(|| ribbon(x)),
             None,
         ),
         (
@@ -656,17 +656,17 @@ fn a_crown_that_is_not_there_says_why() {
         ("a ramp", |x| Some(0.02 * x), Some(ExtremumReject::AtEnd)),
         (
             "a small hole",
-            |x| (x.abs() > 0.3).then(|| bead(x)),
+            |x| (x.abs() > 0.3).then(|| ribbon(x)),
             Some(ExtremumReject::Hole),
         ),
         (
             "a hole",
-            |x| (x.abs() > 0.8).then(|| bead(x)),
+            |x| (x.abs() > 0.8).then(|| ribbon(x)),
             Some(ExtremumReject::Hole),
         ),
         (
             "a wide hole",
-            |x| (x.abs() > 2.0).then(|| bead(x)),
+            |x| (x.abs() > 2.0).then(|| ribbon(x)),
             Some(ExtremumReject::Hole),
         ),
     ];
@@ -688,7 +688,7 @@ fn a_crown_that_is_not_there_says_why() {
 /// Five samples on each side of the point: 0.5 mm hold 11 of 0.05 mm, wherever the range begins.
 #[test]
 fn a_crown_needs_five_samples_on_each_side() {
-    let p = Profile::new(sample(|x| Some(bead(x)), 0.0, 1));
+    let p = Profile::new(sample(|x| Some(ribbon(x)), 0.0, 1));
     let top = |from: f32, width| {
         p.extremum(from..4.0, Extreme::Highest, None, width)
             .unwrap()

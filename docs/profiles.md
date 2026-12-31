@@ -1,6 +1,6 @@
 # Measuring on laser profiles
 
-This guide goes from the images of a laser scan to a step, a gap, a bead section or a volume in
+This guide goes from the images of a laser scan to a step, a gap, a ribbon section or a volume in
 millimetres, each with its standard deviation and a verdict.
 
 ```text
@@ -133,7 +133,7 @@ profile by itself. When the part moves, find an edge or a corner of it first and
 | `corner` | point, angle | Where two lines cross, and the angle between the pieces: 180° for a flat sheet. A rounded bend has no surface there |
 | `Profile::circle` | radius | Of a bend, on the side that the laser sees |
 | `Profile::extremum` | point, height | The crown or the bottom of a **round** shape, smoothed over a width that you give. The highest single sample is the one with the largest error |
-| `Profile::area` | area | Between the profile and a line: the section of a bead. Above and below apart, and `net` |
+| `Profile::area` | area | Between the profile and a line: the section of a ribbon. Above and below apart, and `net` |
 
 The first piece is the datum. All of these give a reason instead of a number when there is none:
 pieces at more than your `max_angle`, sheets that touch, a crown that cannot be measured.

@@ -8,7 +8,7 @@ from scipy.special import erf
 
 import run
 from manifest import Sequence, bandpass
-from synthetic import BEAD_HALF, BEAD_Y, BLOCK, generate, pose
+from synthetic import RIBBON_HALF, RIBBON_Y, BLOCK, generate, pose
 
 
 def write(tmp_path, doc, images=2, shape=(9, 12)):
@@ -77,12 +77,12 @@ def test_generator_writes_masks_truth_and_a_handover(tmp_path):
     assert len(s) == 8 and s.shape == (97, 161) and s.split == 'development'
     assert [s.group(i) for i in range(8)] == [0]*4 + [1]*4
     assert not s.mask(0)[BLOCK].any() and not s.visible(5)[BLOCK].any() and s.visible(5)[60:].all()
-    assert not s.mask(0)[int(BEAD_Y)].any(), 'the bead must be excluded from registration'
+    assert not s.mask(0)[int(RIBBON_Y)].any(), 'the ribbon must be excluded from registration'
     truth = s.truth_map(2, 3)
     assert np.isclose(np.arctan2(truth[1, 0], truth[0, 0]), pose(3)[2] - pose(2)[2])
     assert np.isclose(np.hypot(truth[0, 0], truth[1, 0]), pose(3)[3] / pose(2)[3])
     left, right = s.truth['boundaries'][0]
-    assert np.allclose(np.asarray(right)[:, 1] - np.asarray(left)[:, 1], 2*BEAD_HALF)
+    assert np.allclose(np.asarray(right)[:, 1] - np.asarray(left)[:, 1], 2*RIBBON_HALF)
 
 
 def test_the_evaluator_recovers_known_motion_and_reports_the_handover(tmp_path):

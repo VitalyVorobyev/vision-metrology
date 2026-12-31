@@ -69,7 +69,7 @@ impl Part {
 
 impl Profile {
     /// The area between the profile and `datum` over the part of the profile with `x` in `range`:
-    /// the section of a weld or sealing bead, or of a groove.
+    /// the section of a weld, of a ribbon of sealant, or of a groove.
     ///
     /// Neighbouring points are joined by straight lines, and the first and the last of these are
     /// cut at the ends of the range, from there square to `datum`. Let the range begin and end
