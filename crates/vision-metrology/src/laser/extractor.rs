@@ -3,19 +3,23 @@
 use std::any::Any;
 use std::ops::Range;
 
-use vm_primitives::{AsImageView, Edge1DDetector, Error, ImageView, Pixel};
+use vm_primitives::{AsImageView, Error, ImageView, Pixel};
 
 use super::postprocess::smooth_valid_centers;
-use super::scan::{ColumnScratch, Columns, Rows, extract_samples};
+use super::scan::{Columns, Rows, Scratch, extract_samples};
 use super::types::{CenterSmoothing, ColAccess, LaserExtractConfig, LaserLine, ScanAxis};
 
 /// Reusable laser stripe extractor.
 ///
-/// Reuses detector scratch and a native-width column buffer per pixel type.
-/// Column buffers allocate only on first use or growth.
+/// It chooses the stripe over all scan lines of a call together: the pairs of edges that follow
+/// a smooth course for [`min_lines`](LaserExtractConfig::min_lines) lines or more. Other lines
+/// give no stripe.
+///
+/// Calls share buffers and nothing else, so the images of a sequence do not influence each other.
+/// The buffers grow to what the largest image needs, and are reused.
 #[derive(Debug, Clone)]
 pub struct LaserExtractor {
-    detector: Edge1DDetector,
+    scratch: Scratch,
     columns: ColumnBuffers,
 }
 
@@ -23,15 +27,15 @@ pub struct LaserExtractor {
 // Type selection occurs once per image, outside the column loop.
 #[derive(Debug, Clone, Default)]
 struct ColumnBuffers {
-    u8s: ColumnScratch<u8>,
-    u16s: ColumnScratch<u16>,
-    floats: ColumnScratch<f32>,
+    u8s: Vec<u8>,
+    u16s: Vec<u16>,
+    floats: Vec<f32>,
 }
 
 impl ColumnBuffers {
-    fn of<P: Pixel>(&mut self) -> &mut ColumnScratch<P> {
+    fn of<P: Pixel>(&mut self) -> &mut Vec<P> {
         (&mut self.u8s as &mut dyn Any)
-            .downcast_mut::<ColumnScratch<P>>()
+            .downcast_mut::<Vec<P>>()
             .or_else(|| (&mut self.u16s as &mut dyn Any).downcast_mut())
             .or_else(|| (&mut self.floats as &mut dyn Any).downcast_mut())
             .expect("one buffer for every sealed Pixel type")
@@ -68,7 +72,7 @@ impl LaserExtractor {
     /// Create a new extractor with reusable scratch buffers.
     pub fn new() -> Self {
         Self {
-            detector: Edge1DDetector::new(),
+            scratch: Scratch::default(),
             columns: ColumnBuffers::default(),
         }
     }
@@ -80,7 +84,8 @@ impl LaserExtractor {
     /// image must have dimensions swapped relative to `img`).
     ///
     /// The result has one sample per scan line of `scan_range`, and none when
-    /// the range is empty, which includes a reversed one.
+    /// the range is empty, which includes a reversed one. Pass all the lines that
+    /// belong together: a line is judged by the others of the same call.
     ///
     /// # Errors
     /// - [`Error::OutOfBounds`] when `scan_range` ends past the image's rows
@@ -91,9 +96,7 @@ impl LaserExtractor {
     /// - [`Error::InvalidConfig`] when `cfg.tuning.edge_cfg` fails
     ///   [`Edge1DConfig::validate`](vm_primitives::Edge1DConfig::validate): a
     ///   `sigma` of 0 or a NaN threshold, for example.
-    /// - [`Error::InvalidConfig`] when a width, `max_jump_px`, `prior_weight` or
-    ///   `min_lead` is negative or NaN, when `min_score` is NaN, and when
-    ///   `prior_weight` or `min_lead` is infinite.
+    /// - [`Error::InvalidConfig`] when a width is negative or NaN, and when `min_score` is NaN.
     pub fn extract_line<P: Pixel>(
         &mut self,
         img: impl AsImageView<Pixel = P>,
@@ -110,20 +113,20 @@ impl LaserExtractor {
             return Err(Error::OutOfBounds);
         }
         cfg.validate()?;
-        let det = &mut self.detector;
+        let scratch = &mut self.scratch;
         let mut samples = match cfg.axis {
-            ScanAxis::Rows => extract_samples(det, &mut Rows(&img), scan_range, cfg),
+            ScanAxis::Rows => extract_samples(scratch, &mut Rows(&img), scan_range, cfg),
             ScanAxis::Cols {
                 access: ColAccess::Gather,
             } => {
-                let mut columns = Columns::new(&img, &scan_range, self.columns.of());
-                extract_samples(det, &mut columns, scan_range, cfg)
+                let mut columns = Columns::new(&img, scan_range.end, self.columns.of());
+                extract_samples(scratch, &mut columns, scan_range, cfg)
             }
             ScanAxis::Cols {
                 access: ColAccess::Transposed,
             } => {
                 let img_t = transposed_view(&img, transposed)?;
-                extract_samples(det, &mut Rows(img_t), scan_range, cfg)
+                extract_samples(scratch, &mut Rows(img_t), scan_range, cfg)
             }
         };
 

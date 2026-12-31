@@ -243,12 +243,6 @@ fn stripe_with(cfg: LaserExtractConfig) -> Reading {
         None,
     ))
 }
-fn tuned(tuning: LaserExtractTuning) -> Reading {
-    stripe_with(LaserExtractConfig {
-        tuning,
-        ..Default::default()
-    })
-}
 fn segments_with(cfg: LsdConfig) -> Reading {
     LsdDetector::new()
         .detect(PART.render(&STILL, PART.w, PART.h), &cfg)
@@ -263,9 +257,6 @@ const SETTINGS: &[Setting] = &[
     Setting("LaserExtractConfig::min_score",      |v| stripe_with(LaserExtractConfig { min_score: v, ..Default::default() }), [Exact, Exact, FLOOR]),
     Setting("LaserExtractConfig::min_width",      |v| stripe_with(LaserExtractConfig { min_width: v, ..Default::default() }), [Exact, Exact, Exact]),
     Setting("LaserExtractConfig::max_width",      |v| stripe_with(LaserExtractConfig { max_width: v, ..Default::default() }), [Exact, FLOOR, Exact]),
-    Setting("LaserExtractTuning::max_jump_px",    |v| tuned(LaserExtractTuning { max_jump_px: v, ..Default::default() }),     [Exact, FLOOR, Exact]),
-    Setting("LaserExtractTuning::prior_weight",   |v| tuned(LaserExtractTuning { prior_weight: v, ..Default::default() }),    [Exact, Exact, Exact]),
-    Setting("LaserExtractTuning::min_lead",       |v| tuned(LaserExtractTuning { min_lead: v, ..Default::default() }),        [Exact, Exact, Exact]),
     Setting("LsdConfig::ang_th",                  |v| segments_with(LsdConfig { ang_th: v, ..Default::default() }),           [Exact, CLAMPED, CLAMPED]),
     Setting("LsdConfig::log_eps",                 |v| segments_with(LsdConfig { log_eps: v, ..Default::default() }),          [Exact, FLOOR, FLOOR]),
     Setting("LsdConfig::density_th",              |v| segments_with(LsdConfig { density_th: v, ..Default::default() }),       [Exact, Exact, FLOOR]),
