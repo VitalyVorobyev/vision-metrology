@@ -86,20 +86,13 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   centre, and reports a wrong centre instead of a gap ([laser guide](../laser.md#what-it-gets-wrong)).
   The edge is as strong as the stripe's, so no comparison of strengths can tell. The width of the
   pair jumps, which a check against the last lines' width could see.
-- **With its default settings the laser reports a stripe on most lines without one**, and on more of
-  them than 0.4.4 beside brightness steps. `min_lead` 3 prevents most of that. **Decided:** it stays off
-  by default, because it loses a strong stripe among a few reflections or on grooves, on every line. A
-  default needs a check that neither a reflection nor a groove can trip.
-- **By default the laser takes the edges of a lit target for a stripe** on lines without one, on half of the
-  columns of a real target. `CoarseMethod::NearBrightest` prevents most of that, and loses a stripe that is not
-  the brightest thing on its line ([laser guide](../laser.md#a-lit-target-in-view)). Nothing tried so far does both: asking
-  a pair to go on over the next lines still left 30% of the columns, and lost strong stripes of uneven width.
-- **The laser gives up a stripe at a step beyond `max_jump_px`** and searches again after 6 lines, where it
-  can find a reflection. A search on the same line, held to the strength and the width of the
-  stripe before the step, could avoid both.
-- **With a sparse or uneven noise the laser's `min_lead` lets up to half of the empty lines report a
-  stripe**, because a few noisy pairs have no rivals. Any estimate of the noise tried so far lost
-  strong stripes where something else than noise spoiled it.
+- **The laser takes bars of a lit target for a stripe** when they are as thin, smooth and long as pieces of one: the arcs of coded
+  rings, the white borders of a printed board. With `min_lines` at 12 that is 12% of the columns of one real target and 66% of
+  another ([evidence](../evidence/edges-and-calipers.md#laser-stripes-and-a-lit-target)). A longer minimum loses short dashes. Not tried: letting
+  dashes on one course support each other over longer gaps, and preferring one long course over many short ones.
+- **Grooves across the laser's lines count as a stripe** where there is none: 94% of the lines on ripples of 15 px.
+- **The laser's path keeps one slope per candidate**, that of its own best path, so its best path is not exact in the slope.
+  No scene was found where it matters.
 - **A caliper strip without `samples` can lose its last sample.** The end points of a strip 24 px
   long are rounded to `f32`, and where that makes it a hair shorter it gets 24 samples, 1.04 px
   apart, instead of 25. Edges are then up to 0.036 px from those of the rect that covers the same

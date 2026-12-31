@@ -65,7 +65,7 @@ with the light on and one with the laser.
   from the rings that `ringgrid` finds) and the light sheet (a robust plane through the stripe points of the other poses,
   lifted onto their target planes).
 - **Truth**: the target plane of the left-out pose, from its own rings and the intrinsics of the others.
-- **Measured**: `LaserExtractor` over the columns with `min_lead` 3 and otherwise its defaults, then
+- **Measured**: `LaserExtractor` of 0.5.0 over the columns with its setting `min_lead` at 3 and otherwise its defaults, then
   `laser_line_to_profile`. The error of a point is its distance from the truth, positive towards the camera.
 - **Lens model.** The sensors are tilted (Scheimpflug), and `CameraModel` has no such term. The main result uses
   the model that the library has, with `p1` and `p2` free. Beside it is the same with the tilt, worked out outside
@@ -184,7 +184,7 @@ more detail, and repeated in the [corrected unit](#laser-set). Errors are in **m
   0.3 mm of height at the 57 near trials and 0.9 mm at the 60 far ones. The scatter is 0.05 and 0.23 mm, 0.19 and 0.26 px.
   16.5 % of all points are over 0.3 mm off.
 - **A few false points ruin a mean.** 1012 of the points are over 3 px off, and 910 of them lie where the laser does not reach the
-  plate, at the dark ends of the stripe. `min_lead` 3 does not keep these columns empty, as the
+  plate, at the dark ends of the stripe. That setting did not keep these columns empty, as the
   [guide says for clipped black](../laser.md#what-it-gets-wrong). They can lie anywhere in the image: one is 252 mm off. Take the median
   or a robust fit, or limit the scan to the lit columns.
 - **Where the plate is lit the stripe is found**: 61 112 of 61 220 columns, and 102 of those points are over 3 px off.

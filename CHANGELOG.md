@@ -33,15 +33,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Figures that measure.** Each figure from a real photo states a number against labels, a print or a published mask, and the generator refuses
   results that are wrong on purpose. Outlines and widths of traces on a board photo are new labels. Figures that prove nothing
   say "Illustration".
-- **`CoarseMethod::NearBrightest`: laser stripes with a lit target in view**, in Python and the npm package
-  `search_half_width`. Since 0.4.4 the whole line is searched for a stripe, and the edges of a visible target are taken for one
-  where there is none: on 52% of the columns of a real target. Near the brightest spot it is 5%, less than in
-  0.4.2, with edge thresholds of 4 grey levels, which only Rust can set. Without them it is 24%, or 13% with `min_lead` 3.
-  A stripe beside something brighter is lost. The default stays as it is
-  ([which to choose](docs/laser.md#a-lit-target-in-view)).
 
 ### Changed
 
+- **`LaserExtractor` chooses the stripe over all scan lines together**, and a line without a stripe stays empty. On simulated
+  chessboards without a stripe 0% of the lines are false, where 0.5.0 had 21%, and on 512 px of even noise 0% where it had 69%. A step of any size
+  loses no line. On three real targets 12%, 0.02% and up to 66% of the columns are false: arcs and bars as thin and smooth as a stripe
+  still count, and [subtracting an image without the laser](docs/laser.md#subtract-an-image-without-the-laser) removes them. **Pieces shorter than
+  `min_lines`, 12 by default, are no longer found**: about 2% of the columns of real stripes, and up to 11% with edge thresholds of 4 grey levels
+  ([how it works](docs/laser.md#how-the-stripe-is-chosen), [evidence](docs/evidence/edges-and-calipers.md#laser-stripes-and-a-lit-target)). **A clean stripe takes much longer than before**, as long
+  as an image without one did.
+  Also in Python and the npm package.
 - **The tracker of long, narrow shapes says "ribbon" everywhere**: `measure::RibbonTracker` and all types beside
   it, in Rust, Python, the lab and the tools. A ribbon is any shape with a centreline and a width. Results are the same
   to the bit. The old names are gone: see [Migration](#migration).
@@ -118,6 +120,10 @@ Rows in bold run without an error and give other results.
 | Lab: `POST /api/features/bead`, the command `features_bead` and the page `/features/bead` | `/api/features/ribbon`, `features_ribbon`, `/features/ribbon`. The fields stay | the answer: 404, or an error in the desktop app |
 | Lab: the sample image `sample_bead_ribbon.png` | `sample_ribbon.png`. Loading the samples again adds it beside the old one | the list of images |
 | **`InspectConfig::min_images` was 3 by default** | **10. Pixels learned from 3 to 9 images are no longer judged, and `judged` is smaller. Add good images, or set `min_images: 3`** | **nothing** |
+| `LaserExtractTuning::{coarse, roi_half_width, max_jump_px, prior_weight, min_lead}`, `CoarseMethod`; in Python the settings of the same names; in the npm tool `min_lead` and `max_jump_px` | Delete them. For `min_lead` nothing is needed, since lines without a stripe stay empty | the compiler; an exception in Python; an error of the npm tool |
+| `LaserExtractTuning::max_gap_scans`, in Python `max_gap_scans` | `max_gap_lines` | the compiler; an exception in Python |
+| **`LaserExtractor` reported a stripe of any length** | **Only pieces of `min_lines` lines, 12 by default. Lower it for shorter ones** | **nothing** |
+| **`LaserStripe::score` fell with the distance from the expected centre** | **Twice the strength of the weaker edge. Check a `min_score` that was only just enough** | **nothing** |
 | `SurfaceInspector::new` accepted a reference of 3 to 9 images with the default settings | `InsufficientData`, in Python `ValueError`. Add good images, or set `min_images` | the error, at run time |
 | **`Histogram::percentile` and `stretch_contrast` could take a neighbouring value for a percentage such as 99.9, too high or too low** | **The value at the exact rank. Percentages that `f32` holds exactly, such as 1, 50 and 99, give the same as before** | **nothing** |
 | **`Edge2DDetector` left gaps in edges near 45°, so `min_component_size`, `min_length` or a score cutoff may be set for the pieces** | **Longer edges, up to 5% more edgels and more junctions in texture. Check cutoffs that were only just enough** | **nothing** |
