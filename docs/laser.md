@@ -71,7 +71,9 @@ Some pair of edges is found on nearly every scan line, if only one made of noise
 The stripe is the best path over all lines together, and a line can also have none:
 
 - each line that a piece of stripe covers counts for it, and it must cover `min_lines` or more;
-- a jump away from its course, a change of width and, a little, a change of strength count against it;
+- a deviation from its course, a change of width and, a little, a change of strength count against it. A step or a kink costs more
+  the larger it is, up to what a new piece costs. A wide stripe may move further than a narrow one;
+- it counts less on a line where a brighter pair of edges was there before it;
 - a line passed over within a piece counts against it too, and more than `max_gap_lines` in a row end it;
 - on a line with many edges as strong as the stripe's own, as in strong noise, a piece earns less, so there it must be longer, up to 4 times.
 
@@ -79,7 +81,7 @@ No noise is estimated, so the same settings serve every pixel type, contrast and
 laser**: switch other light off.
 
 **A piece shorter than `min_lines` is left out.** That is the price for empty lines that stay empty. If your stripe has shorter pieces, lower
-`min_lines`: at 8 more dashes are found, but a brighter reflection takes the stripe's place sooner. A piece that the first or the last line of the image cuts off
+`min_lines`: at 8 more dashes are found, and more false pieces. A piece that the first or the last line of the image cuts off
 needs only about half, and in a scan of fewer than 2 × `min_lines` lines, half of its lines are enough. The shortest piece that is found on at least 90% of the
 trials, with the default of 12 and a Gaussian stripe of σ 1.5 px:
 
@@ -87,22 +89,26 @@ trials, with the default of 12 and a Gaussian stripe of σ 1.5 px:
 |---|---:|
 | Dark, contrast 10 times the noise or more | 12 |
 | Dark, 6 times the noise | 14 |
-| Dark, 4 times the noise | 30 |
+| Dark, 4 times the noise | 29 |
 
 **Noise.** On 512 px, with a stripe 4 px wide. The lines that are neither right nor wrong are gaps.
 
 | Contrast over the noise | Right | Wrong |
 |---|---:|---:|
 | no stripe | | 0% |
-| 4 | 98.0% | 1.2% |
-| 5 | 99.6% | 0.3% |
-| 6 and more | 100% | 0% |
+| 4 | 98.0% | 1.6% |
+| 5 | 99.4% | 0.5% |
+| 6 and more | 99.9% | 0.1% |
 
-**Reflections and second stripes.** Of two stripes the longer one wins, and of two equally long ones the brighter. A
-brighter reflection on fewer lines does no harm. One on most of the lines takes the place of the stripe: mask it.
+**Reflections and second stripes.** Of two stripes that are there from the first line on, the brighter one wins. One that comes later
+does not take over while the first goes on, however bright it is, on scans of up to about 5000 lines. So:
 
-**Steps.** After a step of any size a new piece begins on the next line, and no line is lost if both sides are long
-enough.
+- a reflection *fainter* than the stripe does no harm, up to 90% of its brightness on 200 lines, though the stripe has dark lines, a kink or a
+  step. Only where the stripe is dark for more than about 10 lines in a row may it be reported in its place;
+- a reflection *brighter* than the stripe and there from the first line on takes its place as far as it reaches: mask it.
+
+**Steps.** The stripe is found again on the next line after a step, whatever its size, if both sides are long
+enough. Sides of 5 lines are enough when the step is small, as in grooves and ribs. Where a line shows both sides at once, it may stay empty.
 
 **A sequence of images.** Each call looks at its own image only, so the result does not depend on the
 images before. Give it all lines of an image at once: pieces do not go on from one call to the next.
@@ -114,21 +120,23 @@ images before. Give it all lines of an image at once: pieces do not go on from o
   print breaks it: [on real images](evidence/edges-and-calipers.md#choosing-the-stripe) 2% of the columns that 0.5.0 found, and 1 to 11%
   with edge thresholds of 4 grey levels. Lower the thresholds first, then `min_lines`.
 - **Bars and grooves as smooth as a stripe**, where there is no stripe. Ripples of 15 px across the lines, 10 grey levels high, give
-  false lines on 94%. So does a brightness step on crops of 20 to 30 px, on 74 to 80%.
+  false lines on up to 98%. So does a brightness step on crops of 20 to 30 px, on 58 to 77%.
 - **Noise in a gap.** A noisy pair of edges that happens to lie on the course is reported in a gap of a few lines.
 - **A brightness step beside the stripe, 5 to 7 px from its centre and stronger than it.** Where
   the background gets darker there, the step's edge is taken for the stripe's. With a stripe of
   40 grey levels and a step of 60, the centre is then wrong by 1 to 2.5 px on more than 96% of
-  the lines, *without a gap*; at 8 px on 4%. Where the background gets brighter 3 px from the
+  the lines, *without a gap*; from 8 px on it is right. Where the background gets brighter 3 px from the
   centre, the stripe is not found.
 - **A stripe that crosses such a step or a bright band** has wrong centres, off by more than 1 px, on
   1 to 7% of the lines at 10 times the noise, in a test where it goes back and forth over it.
+- **A wide stripe on a steep slope.** Where the stripe moves by 8 to 16 px from line to line and is as much wider, 7 to 26% of the lines
+  have wrong centres, up to 3 points more than with 0.5.0. Scan along the other axis.
 - **Uneven or soft flanks.** With one flank 3.5 times as wide as the other the centre scatters by
-  more than 1 px on 3 to 13% of the lines at 12 times the noise. Raise the exposure, or `sigma`.
+  more than 1 px on 2 to 12% of the lines at 12 times the noise. Raise the exposure, or `sigma`.
 - **Speckle.** Where the brightness varies by 30% from grain to grain of 3 px, a stripe 8 px wide
-  has wrong centres on 1.6% of the lines, and one 5 px wide on 1.0%. A narrower light sheet helps.
+  has wrong centres on 1.4% of the lines, and one 5 px wide on 1.1%. A narrower light sheet helps.
 - **A faint stripe below the edge thresholds.** With thresholds of 4 grey levels, a stripe of 15 is above them on
-  single lines only, and these are too scattered to count. With the default of 0 it is found on 96% and more at up to 4 grey levels of noise.
+  single lines only, and these are too scattered to count. With the default of 0 it is found on 95% and more at up to 4 grey levels of noise.
 
 ### Images that are not 8-bit
 

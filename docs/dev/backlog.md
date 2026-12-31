@@ -76,11 +76,10 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   centre, and reports a wrong centre instead of a gap ([laser guide](../laser.md#what-it-gets-wrong)).
   The edge is as strong as the stripe's, so no comparison of strengths can tell. The width of the
   pair jumps, which a check against the last lines' width could see.
-- **Grooves across the laser's lines count as a stripe** where there is none: 94% of the lines on ripples of 15 px.
+- **Grooves across the laser's lines count as a stripe** where there is none: up to 98% of the lines on ripples of 15 px.
 - **Dashes on one course do not support each other** over gaps longer than `max_gap_lines`, so a stripe of dashes shorter than `min_lines` is lost.
-- **The laser leaves a few cells of a dome empty in strong speckle**: at a speckle contrast of 0.3, 4 of 400 height maps miss 0.10 to
-  0.16 mm² of 16.6 mm². The ignored test `laser_features::tables::maps` asks for less than 0.1 mm² and fails. Easier ways back to the
-  course fill most of the cells and make 6 to 21 scenes of `laser_scenes` worse.
+- **A brighter reflection that is there from the first line on takes the place of the stripe** until it ends, though it is on fewer lines. From the last line on it would not.
+  Both directions together would settle it, at twice the cost.
 - **The laser's path keeps one slope per candidate**, that of its own best path, so its best path is not exact in the slope.
   No scene was found where it matters.
 - **A caliper strip without `samples` can lose its last sample.** The end points of a strip 24 px

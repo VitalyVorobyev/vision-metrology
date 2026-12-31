@@ -28,7 +28,7 @@ $$c_i = \frac{x_{\text{rise}} + x_{\text{fall}}}{2}, \qquad w_i = x_{\text{fall}
 3. **One path over all lines:** chooses at most one pair per line by dynamic programming. A piece of stripe
    earns 1 for each line that it covers and pays `min_lines` (`12`) once, so a shorter piece is worth nothing and a line without a stripe
    stays empty. One that the first or the last line cuts off needs about half. A deviation from the straight course through its last 6 points, a change of width and a change of strength cost
-   something. On a line with many edges as strong as the pair's own, the line earns less, down to a quarter.
+   something. On a line with many edges as strong as the pair's own, the line earns less, down to a quarter, and so it does beside a brighter pair that was there first. At a step or a kink the course begins again at a cost.
 4. **Gaps & post-filter (`CenterSmoothing`):** a piece may pass over up to `max_gap_lines` (`5`) lines in a row, each at a cost, and optionally a
    running median (`CenterSmoothing::Median { half_window }`) suppresses single-line outliers while preserving corners and slopes.
 

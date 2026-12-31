@@ -242,7 +242,8 @@ impl Profile {
     /// The search goes outwards from `face`. It passes a grain of speckle or a stain that is dimmer
     /// than half, and ends at two samples that are missing, off the line or below a quarter of the
     /// brightness. So a gap has to be 3 samples wide or more, and a stain as dark as that ends the
-    /// face. At a rounded edge the end is not the one that a drawing means: use
+    /// face. A face that fades to below half within two samples ends half a sample short beside a
+    /// floor. At a rounded edge the end is not the one that a drawing means: use
     /// [`SheetEdge::Round`]. A stripe that is overexposed there puts the end too far out.
     ///
     /// The standard deviation along the face holds the uneven brightness of the stripe, or without
