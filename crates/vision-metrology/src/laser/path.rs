@@ -82,9 +82,11 @@ const RIVAL_COST: f32 = 0.125;
 const LEAST_EARNED: f32 = 0.25;
 
 /// A line that a piece passes over takes a pair this close to the course, in pixels, and at least this
-/// many times as strong as the piece there.
+/// many times as strong as the piece there. At a jump it also has to have the width of one side, to
+/// this many pixels: a pair of both sides lies between them.
 const FILL_REACH: f32 = 1.5;
 const FILL_STRENGTH: f32 = 0.3;
+const FILL_WIDTH: f32 = 1.0;
 
 const NONE: u32 = u32::MAX;
 
@@ -441,34 +443,39 @@ impl Path {
         }
     }
 
-    /// The pair on `line`, which a piece passes over between two of its nodes, that fits its course
-    /// best, or is the same as on one of the two: where the course jumps, it lies on neither side.
+    /// The pair on `line`, which a piece passes over between two of its nodes, that fits the piece
+    /// there: on a course the place between the two, and where it jumps one side or the other.
     fn between(&self, first: &Node, last: &Node, line: u32) -> Option<&Pair> {
         let t = (line - first.line) as f32 / (last.line - first.line) as f32;
         let mix = |a: f32, b: f32| a + t * (b - a);
         let (a, b) = (&first.pair, &last.pair);
-        let (center, width) = (mix(a.center, b.center), mix(a.width(), b.width()));
-        let least = FILL_STRENGTH * mix(a.strength, b.strength);
-        let misfit = |p: &Pair| (p.center - center).powi(2) + (p.width() - width).powi(2);
+        let side = |p: &Pair| (p.center, p.width(), p.strength);
+        let middle = (
+            mix(a.center, b.center),
+            mix(a.width(), b.width()),
+            mix(a.strength, b.strength),
+        );
+        let jumps = first.course.again || last.course.again;
+        let places = if jumps {
+            [side(a), side(b)]
+        } else {
+            [middle; 2]
+        };
+        // The square of the distance from the nearer place, in pixels of position and width.
+        let misfit = |p: &Pair| {
+            let off = places.iter().filter_map(|&(center, width, strength)| {
+                let (d, w) = (p.center - center, p.width() - width);
+                let fits = d.abs() <= FILL_REACH && p.strength >= FILL_STRENGTH * strength;
+                (fits && (!jumps || w.abs() <= FILL_WIDTH)).then_some(d * d + w * w)
+            });
+            off.min_by(f32::total_cmp)
+        };
         self.nodes[self.nodes_of(line as usize)]
             .iter()
-            .map(|n| &n.pair)
-            .filter(|p| {
-                (p.center - center).abs() <= FILL_REACH && p.strength >= least
-                    || [a, b].into_iter().any(|end| is_like(end, p))
-            })
-            .min_by(|a, b| misfit(a).total_cmp(&misfit(b)))
+            .filter_map(|n| Some((misfit(&n.pair)?, &n.pair)))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, pair)| pair)
     }
-}
-
-/// Whether `pair` differs from `end` by no more than noise does.
-fn is_like(end: &Pair, pair: &Pair) -> bool {
-    let course = Course {
-        points: SLOPE_POINTS,
-        ..Course::start(end, false)
-    };
-    // The most that a deviation below `FREE_COST` costs.
-    course.cost(pair, pair.center - end.center, 1.0) <= NOISE_COST * FREE_COST
 }
 
 /// The `candidates` within `reach` of `center`, with their indices and the distances from it.

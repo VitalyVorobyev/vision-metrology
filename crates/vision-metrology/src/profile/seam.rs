@@ -162,7 +162,7 @@ const LIT: usize = 40;
 /// Samples after the last one on the face within which the profile has to come to the floor of a
 /// gap. Between two stripes that the blur joins, one or two samples lie at a height that no surface
 /// has.
-const FALL: usize = 3;
+const FALL: isize = 3;
 /// The profile has come to a floor when its last step is less than this share of the mean one since
 /// the face. Down a slope they are the same.
 const LEVEL: f64 = 1.0 / 3.0;
@@ -173,43 +173,47 @@ const LEVEL: f64 = 1.0 / 3.0;
 ///
 /// A sample less than half as bright as the last two on the face, or as the floor behind it, lies on
 /// the edge. Its light comes from both levels, and which height it has is chance, so it does not
-/// count. A face that fades has no such step.
+/// count. A face that fades has no such step. Nor does one sample missing there matter.
 fn halfway(
     at: impl Fn(usize) -> Option<(f64, f64, f64)>,
     from: usize,
     step: isize,
     drop: f64,
 ) -> Option<f64> {
-    let next = |i: &usize| i.checked_add_signed(step);
-    let run: Vec<_> = std::iter::successors(Some(from), next)
-        .map_while(&at)
-        .take(FALL + 3)
-        .collect();
-    let mut kept = vec![0];
-    // The last two on the face.
-    let inside = from.checked_add_signed(-step).and_then(&at);
-    let mut face = (inside.map_or(0.0, |r| r.2), run.first()?.2);
-    for (k, &(_, height, light)) in run.iter().enumerate().skip(1) {
+    // How many samples further out, the station, the height and the brightness.
+    let sample = |k: isize| {
+        let (s, height, light) = at(from.checked_add_signed(k * step)?)?;
+        Some((k, s, height, light))
+    };
+    let first = sample(0)?;
+    // The brightness of the last two on the face.
+    let mut face = (sample(-1).map_or(0.0, |r| r.3), first.3);
+    let further: Vec<_> = (1..FALL + 3).filter_map(sample).collect();
+    let mut run = vec![(first.1, first.2)];
+    let mut left = None;
+    for (n, &(k, s, height, light)) in further.iter().enumerate() {
         let is_off = height.abs() > drop;
-        let behind = run[k + 1..].iter().take(2).map(|r| r.2);
         let level = if is_off {
-            behind.fold(0.0, f64::max)
+            let behind = further[n + 1..].iter().take(2);
+            behind.fold(0.0, |m: f64, r| m.max(r.3))
         } else {
             face.0.max(face.1).min(1.0)
         };
-        if light >= DARK && light >= 0.5 * level {
-            kept.push(k);
-            if !is_off {
-                face = (face.1, light);
-            }
+        if light < DARK || light < 0.5 * level {
+            continue;
         }
+        if !is_off {
+            face = (face.1, light);
+        } else if left.is_none() {
+            if k > FALL {
+                return None;
+            }
+            left = Some(run.len());
+        }
+        run.push((s, height));
     }
-    let left = kept.iter().position(|&k| run[k].1.abs() > drop)?;
-    if kept[left] > FALL {
-        return None;
-    }
+    let left = left?;
     // Two samples further on it is level.
-    let run: Vec<_> = kept.into_iter().map(|k| (run[k].0, run[k].1)).collect();
     let last = (left + 2).min(run.len() - 1);
     let fall = run[last].1 - run[0].1;
     let slope = (run[last].1 - run[last - 1].1).abs();
@@ -366,20 +370,25 @@ impl Profile {
 
 #[cfg(test)]
 mod tests {
-    /// A dim sample beside a brighter one lies on the edge and has no say in where the face ends. A
-    /// face that fades to a quarter of its brightness keeps its last samples.
+    /// A dim sample beside a brighter one lies on the edge and has no say in where the face ends, no
+    /// more than a missing one. A face that fades to a quarter of its brightness keeps its last samples.
     #[test]
     fn a_dim_sample_counts_only_where_the_face_fades() {
         for (light, floor, want) in [
             ([1.0, 1.0, 1.0, 1.0, 1.0], 3, 2.5),
             ([1.0, 1.0, 1.0, 0.4, 1.0], 3, 3.0),
+            // Below 0: no sample.
+            ([1.0, 1.0, 1.0, -1.0, 1.0], 3, 3.0),
             ([1.0, 1.0, 0.4, 1.0, 1.0], 3, 2.0),
             ([0.9, 0.6, 0.35, 1.0, 1.0], 3, 2.0),
             ([0.6, 0.5, 0.35, 1.0, 1.0], 3, 2.5),
             ([0.6, 0.5, 0.35, 0.3, 0.3], 3, 2.5),
         ] {
             let height = |i: usize| if i < floor { 0.0 } else { -1.0 };
-            let at = |i: usize| Some((i as f64, height(i), *light.get(i)?));
+            let at = |i: usize| {
+                let light = light.get(i).filter(|&&light| light > 0.0)?;
+                Some((i as f64, height(i), *light))
+            };
             let end = super::halfway(at, 1, 1, 0.1).expect("a floor beside the face");
             assert!((end - want).abs() < 1e-9, "{light:?}: {end} for {want}");
         }
