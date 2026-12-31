@@ -309,7 +309,7 @@ result would fail.
 | Length | 2.70 mm in the [print](physical.md#in-ci) | 2.6973 to 2.7012 mm; the taught square 0.5 px off its corners at most | The plane of the other image, 10 mm off; the place in the taught image |
 | Contours, segments, blobs | [Labels](#outlines-and-widths-of-traces) read from the photos | Above | Above |
 | Crack | The [hand-drawn mask](ribbon.md#real-data-ribbon-tracking-on-damsegment-cracks) of DamSegment | All of the centreline on the mask, 1.1 px from its middle in the median and 3.5 px at 90% | The prior, 69% on the mask; half of the track; the track moved by 4 px |
-| Registration, simulated | A shift of (3.40, −1.80) px | (3.35, −1.90) px, 0.11 px off; 18% of the difference is left | No shift |
+| Registration, simulated | A shift of (3.40, −1.80) px | (3.39, −1.81) px, 0.02 px off; 19% of the difference is left | No shift |
 | Laser stripe, simulated | The drawn stripe | rms 0.12 px, worst 0.58 px, 726 of 760 columns | A stripe 0.2 px beside |
 | Dimensions, drawn | 70.02 × 43.98 mm, a hole of 12.10 mm | 70.019, 43.975 and 12.092 mm | A hole of 12.0 or 12.2 mm |
 | Regions, drawn | Four washers, two of them whole and clean | 4 and 2 | The light left uneven: 5 regions |

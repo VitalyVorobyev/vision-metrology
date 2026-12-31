@@ -48,7 +48,7 @@ it would remove a known defect.
 | Scale | [`scale`](../../crates/vision-metrology/src/scale): estimate, then verify | Dated | First the known defect of `resample_at` ([backlog](backlog.md)). Then masked Fourier–Mellin [M4] |
 | Correlation search | [`corr/template.rs`](../../crates/vision-metrology/src/corr/template.rs): pyramid and beam | Dated | Bounded correlation [M5], which returns the result of the full search |
 | Displacement | [`corr/subpixel.rs`](../../crates/vision-metrology/src/corr/subpixel.rs): inverse-compositional, 4-point weights | Current | A better interpolant, [below](#registration-without-phase-bias) |
-| Translation, similarity | [`corr/translation`](../../crates/vision-metrology/src/corr/translation), [`corr/similarity`](../../crates/vision-metrology/src/corr/similarity): forward, bilinear | **Behind** | [Below](#registration-without-phase-bias) |
+| Translation | [`corr/translation`](../../crates/vision-metrology/src/corr/translation): slopes of the previous image, 4-point weights | Current | A better interpolant, [below](#registration-without-phase-bias) |
 | Rig pose | [`metric/rig`](../../crates/vision-metrology/src/metric/rig): Huber, then Tukey, smoother | Current for open chains | Pose graph with loops [M6], and covariance of correlated poses [M7]. Neither has a consumer |
 | Mosaic | [`metric/mosaic.rs`](../../crates/vision-metrology/src/metric/mosaic.rs): nearest camera | Current for measuring | Gain compensation [M8], for looking |
 
@@ -212,9 +212,9 @@ No paper was found that finds a laser stripe by a path with an absent state.
 
 ## Registration without phase bias
 
-For [`corr/translation/refine.rs`](../../crates/vision-metrology/src/corr/translation/refine.rs) and
-`corr/similarity/refine.rs`. Both step forward: value and slope come from the *current* image, by bilinear
-interpolation.
+For [`corr/translation/refine.rs`](../../crates/vision-metrology/src/corr/translation/refine.rs). Its equations hold the slopes
+of the *previous* image, and it reads the current one with 4-point Lagrange weights. A *forward* step takes value and slope from
+the current image.
 
 **Two errors depend on the subpixel phase `f`, and each needs its own repair.**
 
@@ -226,49 +226,32 @@ interpolation.
 | Repair | A better interpolant | Slopes from the *previous* image, which do not share the noise: the inverse-compositional step |
 | Source | Schreier 2000 [abstract], Turner 2015 [full]. Turner finds it with a search that uses no slopes at all | Shao 2015 [abstract], confirmed by experiment in Baldi 2022 [abstract]. Su 2016 [abstract] has a formula for other interpolants. The covariance is our derivation |
 
-The bias in the [backlog](backlog.md) grows with blur and nearly vanishes without noise, so it is the second
-kind. A throwaway simulation agrees. It fits the shift, gain and offset by plain least squares, in a 96 px window with a
-contrast of 20 grey levels. Each number is the largest mean error along the rows, over 12 images per phase, at the phases
-0.05, 0.1, ¼, 0.4 and ½ along the rows and 0, 0.05, ¼ and ½ across them:
-
-| Texture blur, noise | Forward, bilinear | Inverse, bilinear | Inverse, 4-point |
-|---|---|---|---|
-| 1 px, none | 0.001 px | 0.020 | 0.007 |
-| 1 px, 3 grey levels | 0.034 | 0.021 | 0.008 |
-| 1.5 px, 3 grey levels | 0.066 | 0.012 | 0.004 |
-| 3 px, 3 grey levels | 0.162 | 0.007 | 0.006 |
-
-With noise, the forward scheme is worst at 0.05, the phase nearest to a whole pixel, and still grows from there: 0.037,
-0.072 and 0.178 px at 0.01. The bias of the inverse schemes at a blur of 1 px is worst at ¼.
+Both show in the [sweep of the whole fit](../evidence/registration.md#bias-over-the-subpixel-phase), with gain, offset and robust
+weights. With noise the forward scheme is worst beside whole pixels and grows with blur. The slopes of the previous image remove
+that, but with bilinear values they leave more of the interpolation bias than the forward fit has. 4-point weights bring it
+down to 0.01 px on fine texture.
 
 **Take**
 
-1. **Change both, and expect a price.** The inverse step alone removes the noise bias, but brings an interpolation bias
-   that today's fit does not have. With 4-point weights 0.007 px of it remains on fine texture without noise, where
-   today has 0.001. Measure each change on its own, and the case without noise too.
-2. **Slope by a central difference or another odd operator**, which has no weight on its own pixel. This is our
-   reading of Shao's condition that the operator be "chosen properly".
-3. **Start with the 4-point weights of `displacement`.** If 0.007 px on fine texture is too much, take the
-   fourth-order Keys kernel (6 taps) or a cubic B-spline. At features of 2–4 px Turner has at most 0.03 px for
-   bilinear, 0.007 for that kernel and 0.003 for the spline, at 2.9 and 31.5 times the bilinear time.
-4. **"Cubic" is not enough of a name.** Turner's bicubic and third-order Keys kernels have the *same* 0.03 px as
-   bilinear. The 4-point weights did better in the simulation above; the phase sweep decides.
-5. **Leave out every pixel whose taps or slope leave the image or the mask.** This is where Briand's gain
+1. **A better kernel, if 0.01 px on fine texture is too much:** the fourth-order Keys kernel (6 taps) or a cubic
+   B-spline. At features of 2–4 px Turner has at most 0.03 px for bilinear, 0.007 for that kernel and 0.003 for the
+   spline, at 2.9 and 31.5 times the bilinear time.
+2. **"Cubic" is not enough of a name.** Turner's bicubic and third-order Keys kernels have the *same* 0.03 px as
+   bilinear.
+3. **Leave out every pixel whose taps or slope leave the image or the mask.** This is where Briand's gain
    comes from: 3.7 to 780 times less error with least squares, 1.4 to 22 with a robust cost. The support
-   shrinks as the kernel widens.
-6. **If the slope is smoothed, smooth both images alike.** In Briand, six slope operators differ little, except one that
+   shrinks as the kernel widens. Ours leaves them out, except beside masks, where it reads two points instead of four.
+4. **If the slope is smoothed, smooth both images alike.** In Briand, six slope operators differ little, except one that
    is worse. Central differences are slightly ahead up to 5 grey levels of noise, and behind from 20. The 3-tap
    Farid kernel beats the 5-tap at 20, and the 5-tap leads clearly only at 50.
 
 **Watch**
 
-- **Simulate the whole fit.** Without gain and offset, the forward scheme shows an error in the first row of the table that
-  the library does not have: 0.01 px at whole rows, 0.03 at half rows.
+- **Simulate the whole fit.** Without gain and offset, the forward scheme shows an error that the library did not have.
 - **No gain in speed.** Robust weights change with each step, so the normal matrix is rebuilt, in Briand too.
 - **Gain and offset** are not in Briand's model. `corr/subpixel.rs` has the version with both.
 
-**Not read:** Shao, Baldi and Schreier are closed or refuse automated access. Read Shao before the ADR relies on more than
-the abstract.
+**Not read:** Shao, Baldi and Schreier are closed or refuse automated access.
 
 **Licence:** Briand's code is BSD-2-Clause.
 

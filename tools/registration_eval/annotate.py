@@ -17,18 +17,26 @@ the manifest, so that annotations of private data stay with the data. Logic live
 from __future__ import annotations
 
 import argparse
+import base64
+import io
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import numpy as np
+from PIL import Image
 
 import annotation
 from manifest import Sequence
-from viewer import png
 
 CROP_RADIUS = 24
+
+
+def png(array):
+    stream = io.BytesIO()
+    Image.fromarray(array).save(stream, format='PNG')
+    return 'data:image/png;base64,' + base64.b64encode(stream.getvalue()).decode('ascii')
 
 
 class App:

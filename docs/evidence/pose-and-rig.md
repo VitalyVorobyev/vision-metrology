@@ -231,12 +231,11 @@ the 39 steps against `truth.poses`.
 
 | Preset | tx bias / σ (su) | ty bias / σ (su) | θ bias / σ (°) | Provenance | Path ratio |
 |---|---|---|---|---|---:|
-| rig-bridged | 0.033 / 0.018 | −0.008 / 0.003 | −0.0007 / 0.0083 | bridged at frames 20, 21; all others measured | 0.987 |
-| rig-gross | 0.035 / 0.021 | 0.018 / 0.016 | 0.0016 / 0.0082 | the moving camera rejected on all ten steps it moves (times 14→15 to 23→24), the other two weighted ≥ 0.96 | 0.988 |
-| rig-single-view | 0.034 / 0.018 | −0.003 / 0.020 | −0.0007 / 0.0083 | single-view at frames 20, 21, with view 0 | 0.988 |
+| rig-bridged | 0.009 / 0.009 | −0.013 / 0.007 | −0.0038 / 0.0053 | bridged at frames 20, 21; all others measured | 0.996 |
+| rig-gross | −0.001 / 0.013 | −0.017 / 0.010 | −0.0125 / 0.0113 | the moving camera rejected on all ten steps it moves (times 14→15 to 23→24), the other two weighted ≥ 0.99 | 1.000 |
+| rig-single-view | 0.008 / 0.010 | −0.012 / 0.009 | −0.0038 / 0.0053 | single-view at frames 20, 21, with view 0 | 0.996 |
 
-The translation bias is the registration's, not the lift's: against the exact image motion
-of each lift point, the accepted shifts err by 0.002 ± 0.037 px in x and 0.052 ± 0.034 px
-in y (111 shifts, rig-bridged), and the 1.2% path shortfall follows from it. Under that
-error, the steps' residual scale has median 1.00 at the default 0.05 px shift floor; the
+Against the exact image motion of each lift point, the accepted shifts err by −0.004 ± 0.018 px in x and
+0.016 ± 0.026 px in y (111 shifts, rig-bridged). The rotation bias adds up: after 39 steps the substrate is 0.15° off, and 0.49° for
+rig-gross. Under that error, the steps' residual scale has median 1.00 at the default 0.05 px shift floor; the
 registration's own covariances (σ 0.003–0.005 px) would put every view 10–50σ off.

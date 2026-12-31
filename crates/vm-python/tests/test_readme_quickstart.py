@@ -109,12 +109,10 @@ def test_book_python_api_map() -> None:
 
 def test_installed_package() -> None:
     import vision_metrology as vm
-    from vision_metrology import experimental
 
     pkg = Path(vm.__file__).resolve().parent
     assert (pkg / "py.typed").is_file(), "the wheel must ship py.typed"
     assert (pkg / "__init__.pyi").is_file(), "the wheel must ship the stubs"
-    assert hasattr(experimental, "SimilarityEstimator")
 
     # The wheel's version comes from Cargo.toml (`dynamic = ["version"]`).
     cargo = (REPO / "Cargo.toml").read_text(encoding="utf-8")

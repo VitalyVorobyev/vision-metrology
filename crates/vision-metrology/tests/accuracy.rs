@@ -125,9 +125,6 @@ mod closed_shape;
 #[path = "accuracy/edge_track_closed.rs"]
 mod edge_track_closed;
 
-#[cfg(feature = "corr-experimental")]
-#[path = "accuracy/similarity.rs"]
-mod similarity;
 #[path = "accuracy/translation.rs"]
 mod translation;
 
@@ -1509,8 +1506,26 @@ const ROWS: &[Row] = &[
     Row {
         name: "translation_masked",
         measure: translation::sweep,
-        bias_envelope: 0.14,
+        bias_envelope: 0.0035,
         sigma_envelope: 0.016,
+    },
+    Row {
+        name: "translation_phase_sharp",
+        measure: translation::phase_sharp,
+        bias_envelope: 0.016,
+        sigma_envelope: 0.0065,
+    },
+    Row {
+        name: "translation_phase_medium",
+        measure: translation::phase_medium,
+        bias_envelope: 0.007,
+        sigma_envelope: 0.008,
+    },
+    Row {
+        name: "translation_phase_soft",
+        measure: translation::phase_soft,
+        bias_envelope: 0.0065,
+        sigma_envelope: 0.017,
     },
     Row {
         // mm per step, the worse of tx and ty.
@@ -2243,40 +2258,9 @@ const ROWS: &[Row] = &[
     },
 ];
 
-/// The experimental `corr::SimilarityEstimator` (feature `corr-experimental`).
-#[cfg(feature = "corr-experimental")]
-const EXPERIMENTAL_ROWS: &[Row] = &[
-    Row {
-        name: "masked_similarity_clean_corner",
-        measure: similarity::clean,
-        bias_envelope: 0.005,
-        sigma_envelope: 0.000001,
-    },
-    Row {
-        name: "masked_similarity_noisy_corner",
-        measure: similarity::point,
-        bias_envelope: 0.035,
-        sigma_envelope: 0.035,
-    },
-    Row {
-        name: "masked_similarity_angle_radians",
-        measure: similarity::angle,
-        bias_envelope: 0.00018,
-        sigma_envelope: 0.00022,
-    },
-    Row {
-        name: "masked_similarity_log_scale",
-        measure: similarity::log_scale,
-        bias_envelope: 0.00032,
-        sigma_envelope: 0.00026,
-    },
-];
-#[cfg(not(feature = "corr-experimental"))]
-const EXPERIMENTAL_ROWS: &[Row] = &[];
-
 #[test]
 fn accuracy_envelopes_hold() {
-    for row in ROWS.iter().chain(EXPERIMENTAL_ROWS) {
+    for row in ROWS {
         let m = (row.measure)();
         eprintln!(
             "{}: bias={:.4} sigma={:.4} (envelope {:.4}/{:.4})",

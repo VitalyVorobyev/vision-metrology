@@ -50,16 +50,32 @@ input units:
 
 `previous(x) ≈ gain * current(x + shift) + offset`.
 
-Huber weights limit isolated photometric outliers. All bilinear value and derivative
-taps must be valid and in bounds, including zero-weight taps at integer coordinates.
-There is no border fill in the evidence. Each refinement freezes its observations at the
-start: the valid previous pixels whose current-image taps stay valid for every shift
-within ±½ px of the seed. The set is re-frozen only if the shift leaves that window, so
-taps entering or leaving validity cannot make the solve chatter. The Huber scale is
-estimated at the seed and once after the first step, then fixed. Convergence tests the
-translation step alone, against a tolerance of 0.005 px; the default budget is 30
-iterations, which slow pairs need (on a dark, mostly flat substrate the robust scale is
-small and the solve creeps) and converging pairs do not spend.
+Huber weights limit isolated photometric outliers. The current image is read with four-point
+Lagrange weights along each axis, and the slopes that weight the equations are Scharr slopes of
+the *previous* image. Slopes of the resampled image would share its noise, which interpolation
+smooths least at whole pixels, and that pulls the shift towards half pixels.
+
+Every pixel that a slope or a sample reads must be valid and in the image; there is no border
+fill in the evidence. So the outer pixel ring of the previous image and the outer two of the
+current one hold no evidence, and a mask excludes the pixels next to it too. Where a mask leaves
+no room for four points, but does for two, the pixel is read with linear interpolation: without
+these pixels, scattered dead pixels would leave little evidence. With 1% of dead pixels the
+[error](evidence/reduced-photographs.md#masked-registration-before-and-after) hardly grows, with 10%
+it doubles.
+
+**With 15% or more dead pixels small images can return `InsufficientSupport`**, because hardly any pixel has a whole valid
+neighbourhood: at 20% nearly all images of 96 px do. The better remedy is to fill each dead pixel with
+the mean of its valid neighbours in the 3×3 block, and to leave it out of the mask. On drawn textures that registered every image with
+up to 30% of dead pixels, to 0.01 px in the median. Where they have to stay excluded, `min_support` of 100 in place of 400 accepts all
+at 20%, to 0.02 to 0.05 px. At 30% it does not help
+([numbers](evidence/registration.md#many-dead-pixels)). Neither is for large areas that are not valid.
+
+Each refinement freezes its observations at the start: the valid previous pixels whose
+current-image taps stay valid for every shift within ±½ px of the seed, and how each is read. The
+set is re-frozen only if the shift leaves that window, so taps entering or leaving validity cannot
+make the solve chatter. The Huber scale is estimated at the seed and once after the first step,
+then fixed. Convergence tests the translation step alone, against a tolerance of 0.005 px, within
+30 iterations by default.
 
 Illumination filtering and mask construction are caller choices. In a moving-camera
 application, exclude stationary foreground structures and their shadows. Smooth
@@ -84,9 +100,21 @@ input shapes are errors; inability to register an image is a typed result:
 
 Failed results can retain a diagnostic shift. That value is not an accepted measurement.
 RMS and maximum photometric residuals are in previous-image pixel units. The covariance
-`[xx, xy, yy]` is in px², from the local normal equations with gain/offset eliminated and
-scaled by the residual variance. It does not include model bias, mask errors, repeated
+`[xx, xy, yy]` is in px², from the equations of the fit with gain and offset eliminated, the slopes
+of both images and the residual variance. It is large in a direction in which the images show
+nothing but noise, so compare it with a limit of your own: `Accepted` does not. It does not include model bias, mask errors, repeated
 patterns or accumulated sequence drift, and is not a manufacturing tolerance.
+
+The covariance is that of the noise alone. Two cases make it too small:
+- **Images with hardly any noise:** only the bias of interpolation is left, and the covariance is near zero.
+- **Scattered dead pixels:** with 5% of them the errors are 1.1 to 1.7 times the stated deviation, and 3 times on fine texture, because
+  the pixels beside them are read with linear interpolation.
+
+**Without noise, a small shift can be reported as no shift**, or as the next whole pixel, with the status `Accepted` and a stated deviation of a few
+thousandths of a pixel. Rounding to whole grey levels makes most pixels of the two images equal. The fainter and smoother the texture, the larger the
+shifts that are lost: up to 0.1 px at a contrast with a standard deviation of 20 grey levels, 0.25 px at 10 and 0.4 px at 5. The pixel type does not
+matter, only the number of grey levels that the texture covers. Noise of half a grey level or more in both images prevents it, and a camera has that;
+a drawn, averaged or strongly smoothed image may not.
 
 The regional check refines four image quadrants where sufficient two-dimensional
 texture exists; `regions` reports how many succeeded. With at least two, every pair of
@@ -112,7 +140,12 @@ noise and on HPatches development self-pairs, and real strips' quadrants disagre
 more than noise, so the default tolerates more (0.1 px). A smaller floor rejects more model error at the
 cost of coverage; an observable
 rotation of a 320×97 strip is rejected at either. [performance.md](performance.md) has
-the numbers for both. Acceptance with an unavailable regional check does not certify a
+the numbers for both.
+
+**The regional check may refuse pairs that version 0.5.0 accepted, and the order of the two images matters.** On four private sequences 470 of 1428
+pairs are accepted, and were 553. In the worst of them one quadrant really moves differently, and the
+pull towards half pixels hid it. With the two images exchanged 593 are accepted, because the slopes come from the other image
+([evidence](evidence/registration.md#real-data-masked-translation)). Acceptance with an unavailable regional check does not certify a
 translation-only scene, and there is no estimate of rotation or deformation in this
 operator.
 
@@ -143,51 +176,3 @@ Python accepts matching `uint8`, `uint16` or `float32` images and `uint8` masks,
 memory layout and byte order. Configuration is captured as a copy at construction. The usual
 numpy-to-image conversion copies inputs; only the native numerical scratch has the
 allocation-free guarantee. Python status names are the Rust names in snake case.
-
-## Local masked similarity (experimental)
-
-> **Experimental.** `SimilarityEstimator`, `SimilarityConfig` and `Similarity` are behind the
-> non-default feature `corr-experimental`, and in Python under `vision_metrology.experimental`.
-> They are outside the semver promise until the evidence supports promotion. Translation's
-> contract is unaffected.
-
-`corr::SimilarityEstimator` adds uniform scale and rotation near a supplied prediction
-(identity by default). The map is previous to current: `q = scale * R(angle) * p + translation`.
-It uses the same mask-safe planes and typed outcomes as translation.
-
-```rust
-use vision_metrology::corr::{SimilarityEstimator, SimilarityConfig, TranslationStatus};
-use vision_metrology::Image;
-let a = Image::new_fill(64, 48, 0f32);
-let mut estimator = SimilarityEstimator::new();
-let result = estimator.estimate(&a.as_view(), &a.as_view(), None, None, None,
-                                &SimilarityConfig::default())?;
-if result.status == TranslationStatus::Accepted {
-    let previous_to_current = result.transform.expect("accepted maps are present");
-    println!("{previous_to_current:?}");
-}
-# Ok::<(), vision_metrology::Error>(())
-```
-
-- **Bounds, not a search.** `max_angle` and `max_log_scale` (0.05 each) limit departure from
-  the prediction. A large search window can lose the initial capture under a small rotation,
-  so give a nearby prediction. A bound is not a convergence guarantee.
-- **Outcomes.** Rank loss is `LowTexture`. `region_error` is absent when fewer than two regions
-  are supported, and missing regions cannot certify a similarity model. Rejected results may
-  keep diagnostic maps.
-- **Covariance.** The 4×4 covariance covers centre x/y, angle and log-scale, from a local
-  normal-equation approximation. It does not quantify sequence drift or statistical coverage.
-- **Composition.** For differing crop origins the full map is
-  `T(current_origin) * local_map * T(-previous_origin)`. To compose accepted maps, multiply
-  `current_map * previous_seed_to_previous_map`, and transport a normal with the rotation
-  before normalizing it: uniform scale changes lengths.
-- Do not treat failed maps, transformed predictions or covariance as new boundary evidence.
-
-The measured behaviour, the known-transform accuracy and the private-sequence results are in
-[`tools/registration_eval/README.md`](../tools/registration_eval/README.md#results) and
-[performance.md](performance.md).
-
-## Anchored-sequence development experiment
-
-The anchored-sequence experiment is an evaluation, not an API. Its method and results are in
-[`tools/registration_eval/README.md`](../tools/registration_eval/README.md#similarity-reciprocal-sequences-and-review-similarity_runpy).
