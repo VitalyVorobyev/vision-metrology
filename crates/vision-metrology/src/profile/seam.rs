@@ -171,7 +171,7 @@ const LEVEL: f64 = 1.0 / 3.0;
 /// `from` on the face outwards by `step`. `None` when it leaves the face down a slope, or when no
 /// lit sample is there. `at` gives the station, the height and the brightness of a sample.
 ///
-/// A sample less than half as bright as the last one on the face, or as the floor behind it, lies on
+/// A sample less than half as bright as the last two on the face, or as the floor behind it, lies on
 /// the edge. Its light comes from both levels, and which height it has is chance, so it does not
 /// count. A face that fades has no such step.
 fn halfway(
@@ -186,19 +186,21 @@ fn halfway(
         .take(FALL + 3)
         .collect();
     let mut kept = vec![0];
-    let mut face = run.first()?.2;
+    // The last two on the face.
+    let inside = from.checked_add_signed(-step).and_then(&at);
+    let mut face = (inside.map_or(0.0, |r| r.2), run.first()?.2);
     for (k, &(_, height, light)) in run.iter().enumerate().skip(1) {
         let is_off = height.abs() > drop;
         let behind = run[k + 1..].iter().take(2).map(|r| r.2);
         let level = if is_off {
             behind.fold(0.0, f64::max)
         } else {
-            face.min(1.0)
+            face.0.max(face.1).min(1.0)
         };
         if light >= DARK && light >= 0.5 * level {
             kept.push(k);
             if !is_off {
-                face = light;
+                face = (face.1, light);
             }
         }
     }
@@ -368,15 +370,17 @@ mod tests {
     /// face that fades to a quarter of its brightness keeps its last samples.
     #[test]
     fn a_dim_sample_counts_only_where_the_face_fades() {
-        for (light, heights, want) in [
-            ([1.0, 1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0, -1.0, -1.0], 2.5),
-            ([1.0, 1.0, 1.0, 0.4, 1.0], [0.0, 0.0, 0.0, -0.9, -1.0], 3.0),
-            ([1.0, 1.0, 0.4, 1.0, 1.0], [0.0, 0.0, 0.0, -1.0, -1.0], 2.0),
-            ([0.9, 0.6, 0.35, 1.0, 1.0], [0.0, 0.0, 0.0, -1.0, -1.0], 2.5),
-            ([0.9, 0.6, 0.35, 0.3, 0.3], [0.0, 0.0, 0.0, -1.0, -1.0], 2.5),
+        for (light, floor, want) in [
+            ([1.0, 1.0, 1.0, 1.0, 1.0], 3, 2.5),
+            ([1.0, 1.0, 1.0, 0.4, 1.0], 3, 3.0),
+            ([1.0, 1.0, 0.4, 1.0, 1.0], 3, 2.0),
+            ([0.9, 0.6, 0.35, 1.0, 1.0], 3, 2.0),
+            ([0.6, 0.5, 0.35, 1.0, 1.0], 3, 2.5),
+            ([0.6, 0.5, 0.35, 0.3, 0.3], 3, 2.5),
         ] {
-            let at = |i: usize| Some((i as f64, *heights.get(i)?, light[i]));
-            let end = super::halfway(at, 0, 1, 0.1).expect("a floor beside the face");
+            let height = |i: usize| if i < floor { 0.0 } else { -1.0 };
+            let at = |i: usize| Some((i as f64, height(i), *light.get(i)?));
+            let end = super::halfway(at, 1, 1, 0.1).expect("a floor beside the face");
             assert!((end - want).abs() < 1e-9, "{light:?}: {end} for {want}");
         }
     }
