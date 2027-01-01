@@ -56,7 +56,8 @@ trial is *refused* when a piece has no fit. *Robust* is a Tukey radius of 0.1 mm
 A range over an edge or a ripple makes the residuals large and correlated, and the standard
 deviation grows with them. Points that are wrong together over the whole piece leave no trace:
 nothing in one profile tells a reflection from a surface. A reflection brighter than the stripe is taken for it
-([laser guide](../laser.md#how-the-stripe-is-chosen)). 0.5.0 kept the stripe here, since the scan began beside the reflection. Use
+([laser guide](../laser.md#how-the-stripe-is-chosen)). 0.5.0 kept the stripe here with its default
+settings only. With the settings tuned for this table it took the reflection too (+0.769 mm over 3 mm). Use
 `robust` and mask such light.
 
 For a gap of 1 mm between sharp edges:

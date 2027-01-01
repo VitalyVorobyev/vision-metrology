@@ -83,6 +83,9 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **Dashes on one course do not support each other** over gaps longer than `max_gap_lines`, so a stripe of dashes shorter than `min_lines` is lost.
 - **A reflection brighter than the stripe takes its place**, and so does a fainter one where the stripe is dimmer than it for 12 lines or more
   ([laser guide](../laser.md#how-the-stripe-is-chosen)). One image cannot tell them apart. A region of interest per line, from a nominal position, could.
+- **A faint stripe is lost beside a noisier part of the line** when it is no stronger than the strongest noise there: at 10 times its own noise, with 8 times that noise beside it, 73% of the lines were found while noise did not
+  count as light, and 6% now.
+- **A fainter reflection takes the place of a stripe with high ribs or tight waves** ([limits](../laser.md#how-the-stripe-is-chosen)), since each jump and kink costs.
 - **The laser's path is slow with extreme settings**: `min_lines` of 1000 with `max_gap_lines` of a million takes 12 s on 2048 lines, since each line looks back over
   up to 2000 lines.
 - **Python cannot set the edge thresholds of the laser.** With thresholds above the noise a clean stripe costs an eighth
@@ -220,6 +223,7 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 
 ## Testing
 
+- **`the_stated_sigma_is_the_spread` depends on its seed**: with `PROFILE_SEED=920001` one ratio is 1.46, above the limit of 1.4. It did so before the laser's path too.
 - **No measurement has been compared with a part of certified size**, and no laser scan with known
   heights exists. The next evidence should come from there, not from more drawn scenes.
 - **`import_laser_plane` is not fuzzed**, unlike the other importers.

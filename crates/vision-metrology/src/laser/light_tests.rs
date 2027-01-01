@@ -146,6 +146,19 @@ fn a_stripe_that_begins_late_is_followed() {
     }
 }
 
+/// With a dark line after every two, the stripe is never there three times in a row. It still counts.
+#[test]
+fn a_stripe_with_every_third_line_dark_is_followed() {
+    for seed in 1..4 {
+        let img = scene(seed, |x, y| {
+            let peak = if y % 3 == 2 { 0.0 } else { 100.0 };
+            stripe(x, 60.0, peak) + stripe(x, 140.0, 30.0)
+        });
+        let (right, _) = right_and_wrong(&extract_default(&img), |_| 60.0);
+        assert!(right >= H * 2 / 3 - 2, "image {seed}: {right}");
+    }
+}
+
 /// A hot pixel on every line, twelve times as bright as the stripe, does not hide it.
 #[test]
 fn a_hot_pixel_on_every_line_does_not_hide_the_stripe() {

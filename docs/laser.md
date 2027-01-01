@@ -101,19 +101,36 @@ trials, with the default of 12 and a Gaussian stripe of σ 1.5 px:
 | 6 and more | 99.9% | 0.1% |
 
 **Reflections and second stripes.** The brighter light wins, unless it is there on a few lines only. It does not matter which
-comes first, and an image read from its last line gives the same stripe.
+comes first. An image read from its last line gives the same stripe, but where the path changes from one light to another, or passes a dark stretch, a few lines differ.
 
-- **A reflection fainter than the stripe** does no harm up to 90% of its brightness, though the stripe has dark lines or a step.
-  Beside a stripe that is all grooves or ribs, up to 60%.
-- **A reflection brighter than the stripe takes its place** for as long as it is there. Mask it, or pass only the lines without it as `scan`.
-  0.5.0 kept the stripe there, if the scan began before the reflection did.
+- **A reflection fainter than the stripe** takes the place of the stripe only where that is dark. Up to 90% of its brightness it does no harm to a straight stripe
+  with a few dark lines or a step, and up to 85% to one that begins late, ends early or is dark for 15 to 60 lines.
+- **Beside a stripe that turns, jumps or is broken all the time, an unbroken, straight reflection has to be fainter.** If not, the whole scan goes to the reflection:
+
+  | Shape of the stripe | Lost beside a reflection of |
+  |---|---:|
+  | Waves whose slope changes by up to 0.2 px per line from one line to the next | 90% |
+  | 0.4 to 0.8 px | 70 to 80% |
+  | 1 px | 70% |
+  | 1.25 to 1.5 px | 50 to 60% |
+  | Ribs of 5 or 6 lines, 3 to 6 px high | 70 to 75% |
+  | The same, 10 to 20 px high | 55 to 70% |
+  | Ribs of 6 lines, 30 px high | 50% |
+  | The same, 45 px high | 40% |
+  | Ribs of 10 lines, 20 px high | 75% |
+  | Every third line dark | 60% |
+  | Every second line dark | 20% |
+
+- **A reflection brighter than the stripe takes its place** for as long as it is there. Heights measured from these lines are wrong by the distance between
+  the two lights, and **nothing in the result marks them**. Mask it, or pass only the lines without it as `scan`.
+  0.5.0 kept the stripe there with its default settings, if the scan began before the reflection did.
 - **A short glare does no harm**: up to about 25 lines at twice the brightness of the stripe, and 20 at 4 times. At the first or the last
   line of the scan it is 12 and 4.
 - **Where the stripe is dim beside a brighter reflection, the reflection takes its place.** Beside one of 80% of the
   stripe's usual brightness, a patch that dims the stripe to 20% may be 11 lines long, and one that dims it to 40% 19 lines. Beside
   one of 30%, a patch of 20% may have 40 lines. If a part has longer dark patches, mask the reflection or leave it out of the image you pass.
 
-These lengths are for light 50 px away. At 140 px they are up to 1.8 times as long, and nearer light takes over sooner. Each is where the
+These lengths are for light 50 px away. At 140 px they are up to 1.6 times as long, and nearer light takes over sooner. Each is where the
 price of two jumps, there and back, is paid off.
 
 **Steps.** The stripe is found again on the next line after a step, whatever its size, if both sides are long

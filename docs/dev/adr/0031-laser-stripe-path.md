@@ -22,10 +22,13 @@ The scene is dark apart from the laser. Images with other light in view are out 
 - **A step or a kink does not end a piece.** The course may begin again at any candidate, for a cost that grows with the jump and with the change of
   brightness, so in effect a truncated linear cost with the new piece as its cap. It costs more than one line earns, so noise does not
   chain itself together. Each candidate keeps two states, going on and beginning again. With the better one alone kinks were lost.
-- **Brightness counts on each line by itself.** A line earns 1.5 · (1 − *p*/*b*) less, where *p* is the strength of its pair and *b* that of the strongest pair on the line that goes on from
-  a line before. So a fainter reflection of the whole stripe loses, whatever steps and kinks the stripe has, and a short glare is not worth two jumps. The factor of 1.5 is what a line
-  without a pair costs, so the faintest light is never worse than none. Nothing depends on which light came first, and the path is the same from either end
+- **Brightness counts on each line by itself.** A line earns 1.5 · (1 − *p*/*b*) less, where *p* is the strength of its pair and *b* that of the strongest light on the line.
+  So a fainter reflection of the whole stripe loses, unless the steps and kinks of the stripe cost more: about 1.5 · (1 − *p*/*b*) for each line it is on. A short glare is not worth two jumps. The factor of 1.5 is what a line
+  without a pair costs, so the faintest light is never worse than none. Nothing depends on which light came first. From either end the path takes the same light, but for a few lines at a change
   ([how the factor was chosen](../../evidence/edges-and-calipers.md#choosing-the-stripe)).
+- **Light is a pair that a path leads to, or that is there on three lines in a row**, each time at most twice as strong as before. The second part is for a stripe that begins beside its
+  reflection: while the reflection earns its lines, no path to the stripe is worth more than a new piece, and the stripe would never be compared. Three lines leave out a spot of two, and the limit
+  on strength a hot pixel in noise.
 - **The way to other light costs the same in one step and in two.** When a course that has just begun again could go on to light of another strength for less than a jump, each line took that
   way anew, and neither light was followed.
 - **A piece that the scan cuts off pays about half.** It may be longer than what is seen of it. It only fills an end that would be empty.
@@ -62,7 +65,7 @@ The scene is dark apart from the laser. Images with other light in view are out 
 
 ## Consequences
 
-- **A reflection brighter than the stripe takes its place**, and so does a fainter one beside a dim stretch of 12 lines or more. 0.5.0 kept the stripe when the scan began before the reflection,
+- **A reflection brighter than the stripe takes its place**, and so does a fainter one beside a dim stretch of 12 lines or more. 0.5.0 with its defaults kept the stripe when the scan began before the reflection,
   and lost it when the same image was read from the other end.
 - **Pieces shorter than `min_lines` are lost**, by design, and a faint stripe whose edges pass the thresholds only here and there.
 - The settings `coarse`, `roi_half_width`, `max_jump_px`, `prior_weight` and `min_lead` are gone, and `max_gap_scans` is `max_gap_lines`.

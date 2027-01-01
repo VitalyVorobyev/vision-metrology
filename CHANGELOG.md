@@ -53,8 +53,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **`LaserExtractor` chooses the stripe over all scan lines together**, and a line without a stripe stays empty. Over 701 simulated scenes
-  1.0% of the lines are wrong or false, where 0.5.0 had 19%; on even noise it is 0%, where it was 69%. A reflection fainter than the stripe does no harm. **A brighter one takes the place of the stripe**, also where the stripe is dim beside it
-  for 12 lines or more. 0.5.0 kept the stripe if the scan began before the reflection did. The scene must be dark apart from the laser. **Pieces shorter than `min_lines`, 12 by default, are no longer found**: 2% of the columns of real stripes, and 1 to 11% with edge thresholds of 4
+  1.0% of the lines are wrong or false, where 0.5.0 had 19%; on even noise it is 0%, where it was 69%. A fainter reflection is passed over
+  ([limits](docs/laser.md#how-the-stripe-is-chosen)): up to 90% of the brightness of a straight stripe, and 40 to 60% beside high ribs and tight waves. **A brighter one takes the place of the stripe**, also where the stripe is dim beside it
+  for 12 lines or more. 0.5.0 kept the stripe with its defaults if the scan began before the reflection did. The scene must be dark apart from the laser. **Pieces shorter than `min_lines`, 12 by default, are no longer found**: 2% of the columns of real stripes, and 1 to 11% with edge thresholds of 4
   grey levels ([how it works](docs/laser.md#how-the-stripe-is-chosen), [evidence](docs/evidence/edges-and-calipers.md#choosing-the-stripe)).
   **A clean stripe takes longer than before**: 3.8 times the instructions with edge thresholds of 4, and 22 times with the default of 0. An image of
   noise alone takes fewer. Also in Python and the npm package.

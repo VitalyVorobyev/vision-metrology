@@ -58,8 +58,8 @@ wrong ones. The reflection is 60 px away and unbroken.
 | Scene | 0.5.0: right / wrong | Path: right / wrong |
 |---|---:|---:|
 | 1 to 3 dark lines, or a step of 6 or 20 px; a reflection of 10 to 95% | 97 to 100 / 0% | 100 / 0.1% or less |
-| 12 dark lines in a row, a reflection of 30 or 60% | 43.5 / 56.1% | 98.5 / 6.4% |
-| 6 dark lines in a row, a reflection of 95% | 100 / 0% | 96.7 / 3.9% |
+| 12 dark lines in a row, a reflection of 30 or 60% | 45.5 / 54.2% | 99.8 / 5.0% |
+| 6 dark lines in a row, a reflection of 95% | 100 / 0% | 87.6 / 13.2% |
 | Any of these, a reflection of 110% | 0 / 100% | 0 / 100% |
 | V grooves with flanks of 5 to 8 lines | 100 / 0% | 99.5 to 100 / 0% |
 | Ribs 5 px high, 10 lines wide | 100 / 0% | 100 / 0% |
@@ -81,10 +81,14 @@ a straight reflection of 60%. And from how many lines on a reflection takes the 
 | 1 | 0, 0, 0 | 28, 22% | 18 to 29 | 29 to 48 | 54 to 66 |
 | 1.25 | 0, 0, 0 | 6, 6% | 15 to 24 | 24 to 42 | 48 to 54 |
 | 1.35 | 0, 0, 0 | 0, 0% | 14 to 22 | 22 to 36 | 42 to 54 |
-| **1.5** | 0, 0, 0 | 0, 0% | 12 to 20 | 20 to 36 | 42 to 48 |
+| **1.5** | 0, 0, 0 | 0, 0% | 12 to 19 | 20 to 30 | 42 to 48 |
 
 From 1.35 on every stripe is kept. The smallest value would gain a dim stretch of a few lines, so the factor is the cost of a missing line. The ribs count as 0.5.0 finds them, which leaves
 up to 71% of the lines of some of them empty. On images that took no part in the choice, 1.5 gives the same, and at a reflection of 80% loses 43% of the grooves and 39% of the ribs.
+
+**A stripe that is not on all lines.** 2,400 random scans of 200 to 1000 lines: the stripe begins late, ends early or is dark for 15 to 60 lines, beside a slanted reflection of 15 to 85%, 40 to 150 px away, that runs along with it.
+Read by rows, by columns, bottom-up and mirrored, none has more than 30% of the stripe's lines on the reflection. Read from its last line, the result differs on up to 4 lines where the path changes from one light to the other.
+A stripe that begins at a slope of 8 px a line is lost in 2 of 10 scans beside a reflection of 80%.
 
 **A reflection brighter than the stripe wins, where 0.5.0 kept the stripe.** That is the one large loss among the scenes: in 25 of the 726 a reflection 2 to 12 times as bright begins 10 lines after the stripe.
 There 4.9% of the lines are right, the first ten of each scan, and 89.6% with 0.5.0. In the other 521 scenes with a stripe the path finds 93.9% of the lines, and 0.5.0 92.5%. 0.5.0 kept it only when the scan began before the reflection did. Of a stripe of 200 lines beside a reflection 2.5 times as
@@ -94,11 +98,11 @@ bright from line 10 on, it finds 100% of the lines from the top and 2% from the 
 
 | | Thresholds | Columns | 0.5.0 | Path |
 |---|---:|---:|---:|---:|
-| [Laser set](physical.md#laser-set) | 0 | 95,040 | 87,314 | 85,400 |
+| [Laser set](physical.md#laser-set) | 0 | 95,040 | 87,314 | 85,399 |
 | | 4 | 95,040 | 71,696 | 70,776 |
-| Second head | 0 | 86,400 | 79,742 | 78,314 |
+| Second head | 0 | 86,400 | 79,742 | 78,312 |
 | | 4 | 86,400 | 53,827 | 51,780 |
-| Third head, 9 sets | 0 | 777,600 | 734,820 | 719,722 |
+| Third head, 9 sets | 0 | 777,600 | 734,820 | 719,435 |
 | | 4 | 777,600 | 445,851 | 417,488 |
 
 The columns that go are dashes shorter than 12 lines, dim ends of the stripe, and stray centres off the stripe, which 0.5.0 counted.
