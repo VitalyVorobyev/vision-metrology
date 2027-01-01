@@ -32,6 +32,7 @@ No task is fully proven.
 | Trace outlines as lines and arcs | **Partly** | A part of one photo; an AI model, not a person, read the outlines and widths from it | [99% within 2 px](evidence/pcb.md#outlines-and-widths-of-traces), 68 right pieces and 3 false; widths 0.38 px rms, where two readings differ by 0.37 px | Labels by a person, other photos, solder joints, whether the pieces connect |
 | Find straight edges as segments | **Partly** | Seven edges of one photo | [81% covered](evidence/pcb.md#straight-edges), 0.21 px off | Ends, false segments, other photos |
 | Follow a ribbon or a crack | **Partly** | 8680 public cracks with hand-drawn masks | [85% of the calls](evidence/ribbon.md#real-data-ribbon-tracking-on-damsegment-cracks) lock. Of the others 91% still report good support, 0.5 or more | The width, and a real ribbon of adhesive |
+| Compare an outline with its drawing | **Not proven** | Drawn parts | [3 px read as 2.89 to 2.98](evidence/edge-tracker.md#an-outline-against-its-nominal-contour); a perfect sharp corner as up to 0.67 | Parts of certified shape |
 | Follow one edge | **Partly** | Straight and round edges on reduced photographs | [0.012 and 0.003 px](evidence/reduced-photographs.md#reduced-4-times-lens-noise-of-1-grey-level) with the phase | Wrong locks on real images |
 | Pick parts by blob analysis | **Not proven** | One photo, which chose the threshold and the area | [41 of 43 pad holes, 6 extra](evidence/pcb.md#pad-holes-as-blobs) | Labelled regions in uneven light, and parts that touch |
 | Find defective parts | **Partly** | 107 private parts | [Missed](evidence/surface.md#good-and-defective-parts) 1 to 15 of 28 defective parts of one product, by light, and 12 of 33 of the other; false alarms on 0 to 3 of 22 or 24 good ones. AUC 0.099 higher than with one good part | Where the defect is |
@@ -163,6 +164,7 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 | Ellipse object of a `MetrologyModel`, part of it covered | px | 0.0261 | 0.0498 | 0.04 / 0.075 |
 | Rectangle object, half a side covered | px | 0.0198 | 0.0316 | 0.03 / 0.048 |
 | Slot object, half a side covered | px | 0.0119 | 0.0487 | 0.018 / 0.073 |
+| `contour_deviation`, peak of a bump, a dent and a rounded corner | px | 0.0783 | 0.0168 | 0.12 / 0.026 |
 | `LsdDetector` position across the segment | px | 0.0450 | 0.0302 | 0.07 / 0.046 |
 | `LsdDetector` angle | deg | 0.0515 | 0.0327 | 0.08 / 0.05 |
 | `LsdDetector` ends, half resolution | px | 2.7319 | 4.1180 | 4.1 / 6.2 |
@@ -283,7 +285,7 @@ not distributed.
 | [repeatability](evidence/repeatability.md) | Dimensions on real parts: error between lights, variation of the parts, stated `sigma`, what fails |
 | [physical](evidence/physical.md) | Millimetres on real images: lengths, heights, a mosaic, a laser stripe |
 | [ribbon](evidence/ribbon.md) | Ribbon tracking: accuracy, ends, convergence, concrete cracks |
-| [edge-tracker](evidence/edge-tracker.md) | Single-edge tracking on open and closed curves |
+| [edge-tracker](evidence/edge-tracker.md) | Single-edge tracking on open and closed curves, and an outline against its nominal contour |
 | [curve](evidence/curve.md) | Curve length, frames, projection, offsets |
 | [pose-and-rig](evidence/pose-and-rig.md) | Mosaics, pose from point pairs, planar rigs |
 | [registration](evidence/registration.md) | Masked translation: phase bias, private strips, the regional check |

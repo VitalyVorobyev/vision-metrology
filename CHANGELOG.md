@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **An outline compared with its drawing:** `relate::contour_deviation` gives the signed deviation of edge points from a nominal
+  contour, the stretches outside limits that may differ on the two sides, and a verdict. A stretch that was not seen, longer than
+  the `max_unseen` that you state, never passes. The points are compared as placed, or after a best fit that reports the motion it
+  took out. Also in Python. The [guide](docs/contour-deviation.md) says what it cannot show. The feature `relate` now
+  includes `curve`.
 - **Millimetres from one number:** `metric::ImageToPlane::scale(mm_per_px)` stands in for a camera, a pose and a plane, for a
   telecentric lens or a square view. `fit_circle_on_plane`, `fit_line_on_plane` and `Curve::to_plane` take it, or
   `ImageToPlane::calibrated(camera, pose, plane)`. The [guide](docs/metric.md#a-hole-diameter-from-millimetres-per-pixel) starts

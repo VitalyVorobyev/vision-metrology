@@ -14,6 +14,7 @@
 //! | Corner and angle of two lines | [`line_line_intersection`], [`line_line_angle`] |
 //! | Orientation of an edge | [`parallelism`], [`perpendicularity`] |
 //! | Diameter | [`diameter`] |
+//! | Of an outline from a nominal one | [`contour_deviation`], of points instead of fits |
 //! | Pass or fail | [`Tolerance::check`], after [`Measured::with_allowance`] |
 //!
 //! # What the standard deviation says
@@ -58,12 +59,18 @@
 //! # Ok::<(), vision_metrology::Error>(())
 //! ```
 
+mod contour;
+mod contour_fit;
 mod distance;
 pub(crate) mod edge;
 mod gap;
 mod orientation;
 mod tolerance;
 
+pub use contour::{
+    ContourAlignment, ContourDeviation, ContourDeviationConfig, ContourMotion, ContourRange,
+    ContourStation, contour_deviation,
+};
 pub use distance::{
     Concentricity, circle_circle_distance, concentricity, diameter, line_circle_distance,
     line_line_angle, line_line_intersection, point_line_distance, point_point_distance,

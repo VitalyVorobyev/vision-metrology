@@ -94,6 +94,9 @@ mod uncertainty;
 // The dimensions between fitted features against their spread.
 #[path = "accuracy/relate.rs"]
 mod relate;
+// A tracked outline against the nominal one, on drawn parts with known deviations.
+#[path = "accuracy/contour_deviation.rs"]
+mod contour_deviation;
 // Ellipse, rectangle and slot objects of a metrology model.
 #[path = "accuracy/objects.rs"]
 mod objects;
@@ -2235,6 +2238,13 @@ const ROWS: &[Row] = &[
         measure: laser_features::pad_height,
         bias_envelope: 0.0005,
         sigma_envelope: 0.001,
+    },
+    Row {
+        // Measured: |bias| 0.0783, sigma 0.0168. ~1.5x, rounded.
+        name: "contour_deviation",
+        measure: contour_deviation::peak,
+        bias_envelope: 0.12,
+        sigma_envelope: 0.026,
     },
 ];
 

@@ -17,6 +17,7 @@ mod convert;
 mod corr_py;
 mod curve_py;
 mod detector;
+mod deviation_py;
 mod edge1d_py;
 mod error;
 mod features_py;

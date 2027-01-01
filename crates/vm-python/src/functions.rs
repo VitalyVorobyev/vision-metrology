@@ -153,5 +153,6 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     crate::pose_py::register(m)?;
     crate::fit_py::register(m)?;
     crate::relate_py::register(m)?;
+    crate::deviation_py::register(m)?;
     Ok(())
 }
