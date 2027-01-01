@@ -39,7 +39,7 @@ use vision_metrology::measure::{
     EdgeTrackConfig, EdgeTrackTuning, EdgeTracker, PolaritySelect, TrackedEdge,
 };
 use vision_metrology::metric::{
-    BrownConrady5, CameraModel, PinholeIntrinsics, Plane3, Pose3, pixel_to_plane,
+    BrownConrady5, CameraModel, ImageToPlane, PinholeIntrinsics, Plane3, Pose3,
 };
 use vision_metrology::segment::{LoopKind, boundaries_of_mask, threshold_binary};
 use vision_metrology::{Image, Point2f};
@@ -89,11 +89,12 @@ fn camera() -> (CameraModel, Pose3) {
 /// The part as the camera sees it: each pixel takes the brightness of its point on the
 /// plane, a step across the outline blurred by `SIGMA_MM`, under 2 DN of seeded noise.
 fn render(shape: &Shape, camera: &CameraModel, pose: &Pose3) -> Result<Image<u8>> {
-    let plane = Plane3::xy();
+    let to_mm = ImageToPlane::calibrated(camera, pose, &Plane3::xy());
     let mut data = Vec::with_capacity(SIZE.0 * SIZE.1);
     for y in 0..SIZE.1 {
         for x in 0..SIZE.0 {
-            let p = pixel_to_plane(camera, pose, &plane, Point2f::new(x as f32, y as f32))
+            let p = to_mm
+                .map(Point2f::new(x as f32, y as f32))
                 .context("a pixel that does not see the plane")?;
             let (_, d) = shape.nearest(P2::new(f64::from(p.x), f64::from(p.y)));
             data.push(BG + (FG - BG) * phi(-d / SIGMA_MM));
@@ -145,9 +146,9 @@ fn error_mm(curve: &Curve, shape: &Shape) -> (f64, f64) {
 fn main() -> Result<()> {
     let shape = part();
     let (camera, pose) = camera();
-    let plane = Plane3::xy();
+    let to_mm = ImageToPlane::calibrated(&camera, &pose, &Plane3::xy());
     let img = render(&shape, &camera, &pose)?;
-    let on_plane = |c: &Curve| c.to_plane(&camera, &pose, &plane);
+    let on_plane = |c: &Curve| c.to_plane(&to_mm);
 
     // 1. The mask's boundary: one outer loop, on pixel edges.
     let mask = threshold_binary(&img, ((BG + FG) / 2.0) as u8);

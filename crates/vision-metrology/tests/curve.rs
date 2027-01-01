@@ -603,7 +603,9 @@ fn only_a_point_of_the_curve_is_on_it() {
 #[cfg(feature = "metric")]
 #[test]
 fn a_point_that_does_not_map_onto_the_plane_is_an_error() {
-    use vision_metrology::metric::{BrownConrady5, CameraModel, PinholeIntrinsics, Plane3, Pose3};
+    use vision_metrology::metric::{
+        BrownConrady5, CameraModel, ImageToPlane, PinholeIntrinsics, Plane3, Pose3,
+    };
     let camera = CameraModel {
         intrinsics: PinholeIntrinsics {
             fx: 1400.0,
@@ -621,8 +623,12 @@ fn a_point_that_does_not_map_onto_the_plane_is_an_error() {
     };
     let c = Curve::open(pts(&[(100.0, 100.0), (200.0, 150.0)])).unwrap();
     assert_eq!(
-        c.to_plane(&camera, &Pose3::identity(), &behind)
-            .unwrap_err(),
+        c.to_plane(&ImageToPlane::calibrated(
+            &camera,
+            &Pose3::identity(),
+            &behind
+        ))
+        .unwrap_err(),
         Error::Degenerate("curve point does not map onto the plane")
     );
 }

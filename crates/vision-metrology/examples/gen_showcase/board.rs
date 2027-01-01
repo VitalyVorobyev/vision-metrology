@@ -126,7 +126,7 @@ impl View {
     /// The two distances if the board lies in `plane`, from the edge points on the four sides. The
     /// deviation includes 0.04 px for each edge, as `docs/dimensions.md` asks for.
     pub fn lengths(&self, sides: &[Vec<Point2f>], plane: &Pose3) -> [Measured; 2] {
-        let camera = self.camera();
+        let to_mm = ImageToPlane::calibrated(&self.camera(), plane, &Plane3::xy());
         let cfg = FitConfig {
             loss: RobustLoss::Tukey { c: 0.006 },
             tol: 1e-6,
@@ -134,8 +134,7 @@ impl View {
         };
         let line = |side: usize| {
             let mm = sides[side].iter();
-            let mm =
-                mm.map(|&p| pixel_to_plane(&camera, plane, &Plane3::xy(), p).expect("in view"));
+            let mm = mm.map(|&p| to_mm.map(p).expect("in view"));
             fit_line(&mm.collect::<Vec<_>>(), &cfg).expect("a line")
         };
         [(0, 1), (2, 3)].map(|(a, b)| {

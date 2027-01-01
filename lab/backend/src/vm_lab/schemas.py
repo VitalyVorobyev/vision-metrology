@@ -277,7 +277,7 @@ class MeasureRequest(BaseModel):
     calibration_id: str | None = Field(
         default=None,
         description="When set, the response is augmented with millimetre values "
-        "(pixel_to_plane over the calibration's camera_index camera and plane).",
+        "(ImageToPlane over the calibration's camera_index camera and the plane).",
     )
     camera_index: int = Field(default=0, description="Index into the calibration's camera list.")
     plane: PlaneIn = Field(default_factory=PlaneIn)
@@ -376,7 +376,7 @@ class MeasureObjectResultOut(BaseModel):
 
     # Millimetre values, present only when `MeasureRequest.calibration_id` was set. They
     # come from a fit on the plane: the edges the pixel fit used, each converted through
-    # `pixel_to_plane`, then fitted with the same loss. A line has no millimetre geometry
+    # `ImageToPlane`, then fitted with the same loss. A line has no millimetre geometry
     # here, only `rms_mm` and `n_used_mm`.
     circle_cx_mm: float | None = None
     circle_cy_mm: float | None = None
@@ -494,7 +494,7 @@ class MosaicCameraIn(BaseModel):
 class MosaicGridIn(BaseModel):
     """Explicit grid spec over the plane, in its own coordinates; any field left unset is
     auto-fit from the requested cameras' own image-border footprints on that plane
-    (`pixel_to_plane` on a border sample, unioned, plus a small margin)."""
+    (`ImageToPlane` on a border sample, unioned, plus a small margin)."""
 
     origin_mm: tuple[float, float] | None = None
     mm_per_px: float | None = Field(default=None, gt=0)

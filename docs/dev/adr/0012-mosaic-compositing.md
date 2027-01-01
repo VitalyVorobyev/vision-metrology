@@ -20,7 +20,7 @@ test need the same rule, and [ADR-0015](0015-the-lab.md) allows no transport an 
 - **No blending.** `source` (camera index, 255 where nothing covers the pixel) is first-class output, so
   every pixel traces to exactly one calibration. Feathering is display: the lab makes it from the views.
 - **The plane is `z = 0`.** Another plane is `pose * Plane3::reference_from_plane()`, in the axes of
-  `pixel_to_plane`, and not an argument of every function.
+  `ImageToPlane::calibrated`, and not an argument of every function.
 - **The grid is separate.** `PlaneGrid::covering` fits it to the lens as well as to the image border. It sets
   no limit on the height: what is too large depends on the caller.
 

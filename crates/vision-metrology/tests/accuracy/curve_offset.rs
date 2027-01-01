@@ -21,7 +21,7 @@ use super::curve::{Spiral, camera, cell, pixel_cells, pose};
 use std::f64::consts::{PI, TAU};
 use vision_metrology::Point2f;
 use vision_metrology::curve::{Curve, Join, OffsetConfig, OffsetCurve, OffsetDefectKind};
-use vision_metrology::metric::{Plane3, plane_to_pixel};
+use vision_metrology::metric::{ImageToPlane, Plane3, plane_to_pixel};
 
 const ROUND: OffsetConfig = OffsetConfig {
     join: Join::Round {
@@ -146,7 +146,7 @@ fn through_camera(points: &[(f64, f64)], closed: bool) -> Curve {
     }
     .expect("the image is a curve");
     image
-        .to_plane(&camera(), &pose(), &Plane3::xy())
+        .to_plane(&ImageToPlane::calibrated(&camera(), &pose(), &Plane3::xy()))
         .expect("every vertex maps")
 }
 

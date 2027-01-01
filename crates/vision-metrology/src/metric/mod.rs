@@ -9,8 +9,8 @@
 //!
 //! ## Units: this module works in millimetres
 //! Every 3-D/plane quantity here (`Pose3` translations, `Plane3::d`,
-//! `PlaneGrid::origin_mm`/`mm_per_px`, [`pixel_to_plane`]'s returned
-//! `Point2f`) is in **millimetres**. Pixel-domain quantities
+//! `PlaneGrid::origin_mm`/`mm_per_px`, the positions that
+//! [`ImageToPlane::map`] returns) is in **millimetres**. Pixel-domain quantities
 //! (`PinholeIntrinsics`, pixel coordinates passed to/from the functions
 //! here) stay in pixels, same as the rest of the crate.
 //! [`io::import_rig_extrinsics`] and [`io::import_laser_plane`] convert their source format's
@@ -30,12 +30,16 @@
 //! ## Two ways to turn a pixel into a plane position
 //! | Path | Function | Exact? | Cost | Use for |
 //! |---|---|---|---|---|
-//! | Ray/plane | [`pixel_to_plane`] | yes (per-point ray/plane intersection) | one point at a time | point-wise measurements: a caliper hit, a fitted circle center |
+//! | Ray/plane | [`ImageToPlane::calibrated`] | yes (per-point ray/plane intersection) | one point at a time | point-wise measurements: a caliper hit, a fitted circle center |
 //! | Homography + warp | [`homography_plane_to_image`] / [`plane_grid_map`] | approximate off the ideal homography, restricted to [`Plane3::xy`] | O(1) setup, then a per-pixel gather via [`crate::warp::Map`] | whole-image bird's-eye preview/mosaic — not a substitute for the exact path in a measurement |
 //!
 //! A pure homography cannot carry Brown-Conrady distortion (it is linear in
 //! homogeneous coordinates, distortion is not) — see
 //! [`homography_plane_to_image`]'s own docs for how the two are composed.
+//!
+//! ## Without a calibration
+//! [`ImageToPlane::scale`] takes the millimetres per pixel of a telecentric or square view, and goes
+//! wherever a calibration does.
 //!
 //! ## A shape on the plane
 //! [`fit_line_on_plane`] and [`fit_circle_on_plane`] (feature `fit`) repeat a fit to edge points
@@ -61,6 +65,7 @@
 
 mod distortion;
 mod homography;
+mod image_to_plane;
 pub mod io;
 #[cfg(feature = "laser")]
 mod laser_profile;
@@ -75,6 +80,7 @@ mod undistort_map;
 
 pub use distortion::{distort_pixel, undistort_pixel};
 pub use homography::{homography_plane_to_image, plane_grid_map};
+pub use image_to_plane::ImageToPlane;
 #[cfg(feature = "laser")]
 pub use laser_profile::{
     LaserProfile, LaserProfileConfig, LaserProfilePoint, LaserProfileReject, LaserProfileSample,
@@ -84,7 +90,7 @@ pub use mosaic::{Mosaic, MosaicView, mosaic};
 #[cfg(feature = "fit")]
 pub use on_plane::{fit_circle_on_plane, fit_line_on_plane};
 pub use pose::pose_from_matrix;
-pub use project::{pixel_to_plane, pixel_to_ray, plane_to_pixel, ray_plane_intersect};
+pub use project::{pixel_to_ray, plane_to_pixel, ray_plane_intersect};
 pub use types::{
     BrownConrady5, CameraModel, LaserPlane, PinholeIntrinsics, Plane3, PlaneGrid, Pose3,
 };

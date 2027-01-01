@@ -1,19 +1,170 @@
 # Metric measurement
 
-The `metric` module converts between pixels and millimetres on a known plane, for a
-calibrated camera. Use it to report a measured diameter in millimetres, to rectify a view,
-or to put several cameras in one frame.
+The `metric` module turns pixels into millimetres on the plane that you measure. There are two ways, and
+everything that reports millimetres takes either, as an `ImageToPlane`:
+
+| You know | Use | Right for |
+|---|---|---|
+| The millimetres per pixel | [`ImageToPlane::scale`](#a-hole-diameter-from-millimetres-per-pixel) | A telecentric lens, or a camera square to a flat part, with little distortion |
+| The camera, its pose and the plane | [`ImageToPlane::calibrated`](#measure-on-a-plane) | Any view, tilted or with lens distortion |
 
 It uses a calibration and does not produce one. You supply the intrinsics, the lens
 distortion and the camera's pose; [importers](#load-a-calibration) read three kinds of JSON file.
+
+## A hole diameter from millimetres per pixel
+
+From an image to a diameter with its standard deviation and a verdict. The hole is drawn 200.4 px wide, at 0.02 mm per
+pixel 4.008 mm.
+
+```rust
+use vision_metrology::metric::fit_circle_on_plane;
+use vision_metrology::prelude::*;
+use vision_metrology::relate::Verdict;
+
+let image = Image::from_fn(320, 240, |x, y| {
+    let out = (x as f32 - 160.3).hypot(y as f32 - 119.6) - 100.2;
+    (40.0 + 160.0 * (out + 0.5).clamp(0.0, 1.0)).round() as u8
+});
+
+// The edge points of the hole, in pixels, from calipers on a circle near it.
+let mut model = MetrologyModel::new();
+let center = Point2f::new(160.0, 120.0);
+let near = MetrologyObject::new(MetrologyShape::Circle { center, radius: 99.0, arc: None });
+let settings = near.fit;
+model.add(near)?;
+let found = model.apply(&image, &Similarity2f::identity()).remove(0)?;
+let MetrologyFit::Circle(in_image) = &found.fit else { panic!("a circle") };
+let rim: Vec<Point2f> = found.hits.iter().map(|hit| hit.p).collect();
+
+// The same circle in millimetres, with the same settings.
+let to_mm = ImageToPlane::scale(0.02)?;
+let hole = fit_circle_on_plane(&to_mm, &rim, in_image, &settings)?;
+
+// An allowance of 0.04 px for each of the two edges: 0.0016 mm.
+let size = diameter(&hole).with_allowance(0.0016)?;
+println!("{:.3} ± {:.4} mm", size.value, size.sigma.expect("a standard deviation"));
+assert!((size.value - 4.008).abs() < 0.001);
+let limits = Tolerance { lower: Some(3.98), upper: Some(4.02) };
+assert_eq!(limits.check(size, 2.0)?, Verdict::Pass);
+# Ok::<(), vision_metrology::Error>(())
+```
+
+```python
+import numpy as np
+import vision_metrology as vm
+
+y, x = np.mgrid[:240, :320]
+out = np.hypot(x - 160.3, y - 119.6) - 100.2
+image = np.round(40 + 160 * np.clip(out + 0.5, 0, 1)).astype(np.uint8)
+
+# The edge points of the hole, in pixels, from calipers on a circle near it.
+model = vm.MetrologyModel()
+near = vm.MetrologyObject(vm.MetrologyShape.circle((160, 120), 99))
+model.add(near)
+found = model.apply(image, x=0, y=0)[0]
+rim = np.array([(hit.x, hit.y) for hit in found.hits])
+
+# The same circle in millimetres, with the same settings.
+to_mm = vm.ImageToPlane.scale(0.02)
+hole = vm.fit_circle_on_plane(to_mm, rim, found.circle, near.fit)
+
+# An allowance of 0.04 px for each of the two edges: 0.0016 mm.
+size = vm.diameter(hole).with_allowance(0.0016)
+print(round(size.value, 3))  # 4.008
+print(vm.Tolerance(3.98, 4.02).check(size, k=2))  # pass
+```
+
+`to_mm.map(p)` converts a single point: `(x, y)` px lies at `(x, y) * mm_per_px`, with the axes of the image and the
+origin at the centre of pixel (0, 0).
+
+- **Give the fit in millimetres the settings of the object.** Both fits then weigh the points alike, and the diameter
+  is the one in pixels times the scale. Without them a robust loss of the object is lost: a point that it held
+  back pulls at full weight.
+- **With a scale, a fit that is not `Converged` in pixels is not in millimetres either**, and the verdict is `Uncertain`
+  or `Fail`. So it is when too few calipers saw the hole (`LowCoverage`), also with a calibration.
+
+### Where to get the scale
+
+**Measure a known length.** Put a gauge or a scale where the part will lie, at the height of the edges that you
+measure. Measure it in pixels with the same calipers and divide: 25 mm over 1250.0 px are 0.02 mm per pixel. Take a length that
+fills most of the image.
+
+Here the length is the distance between two round marks, 25 mm apart:
+
+```rust
+use vision_metrology::fit::FitStatus;
+use vision_metrology::prelude::*;
+
+let marks = [Point2f::new(75.0, 60.0), Point2f::new(1325.0, 60.0)];
+let image = Image::from_fn(1400, 120, |x, y| {
+    let to = |cx: f32| (x as f32 - cx).hypot(y as f32 - 60.4) - 30.0;
+    (40.0 + 160.0 * (to(75.3).min(to(1325.3)) + 0.5).clamp(0.0, 1.0)).round() as u8
+});
+
+let mut model = MetrologyModel::new();
+for center in marks {
+    model.add(MetrologyObject::new(MetrologyShape::Circle { center, radius: 30.0, arc: None }))?;
+}
+let found = model.apply(&image, &Similarity2f::identity());
+let [Ok(a), Ok(b)] = &found[..] else { panic!("two marks") };
+let (MetrologyFit::Circle(a), MetrologyFit::Circle(b)) = (&a.fit, &b.fit) else { panic!("circles") };
+
+let pitch = point_point_distance(a, b);
+assert_eq!(pitch.status, FitStatus::Converged);
+let mm_per_px = 25.0 / pitch.value;
+assert!((mm_per_px - 0.02).abs() < 1e-6);
+let to_mm = ImageToPlane::scale(mm_per_px as f32)?;
+# Ok::<(), vision_metrology::Error>(())
+```
+
+```python
+import numpy as np
+import vision_metrology as vm
+
+y, x = np.mgrid[:120, :1400]
+out = np.minimum(np.hypot(x - 75.3, y - 60.4), np.hypot(x - 1325.3, y - 60.4)) - 30
+image = np.round(40 + 160 * np.clip(out + 0.5, 0, 1)).astype(np.uint8)
+
+model = vm.MetrologyModel()
+for center in [(75, 60), (1325, 60)]:
+    model.add(vm.MetrologyObject(vm.MetrologyShape.circle(center, 30)))
+a, b = model.apply(image, x=0, y=0)
+
+pitch = vm.point_point_distance(a.circle, b.circle)
+assert pitch.status == "converged"
+mm_per_px = 25 / pitch.value
+print(round(mm_per_px, 6))  # 0.02
+to_mm = vm.ImageToPlane.scale(mm_per_px)
+```
+
+**Is the view square to the part?** Measure the length along `x`, along `y` and along both diagonals. If the scales differ, it is not.
+Equal scales along `x` and `y` are not enough: a tilt of 5° about a diagonal shortens both by 0.2%, and
+only the other diagonal by 0.4%.
+
+For a telecentric lens it is also the pixel size of the sensor over the magnification.
+
+### What a single number leaves out
+
+| | Error of a length | Example |
+|---|---|---|
+| The view is tilted by `θ`, with a telecentric lens | Too short by `1 − cos θ` along the tilt, and exact across it | 5°: 0.4% |
+| The view is tilted by `θ`, with any other lens | `cos θ / (1 + q)² − 1` along the tilt and `1 / (1 + q) − 1` across it, where `q = y sin θ / Z`. `Z` is the distance from the camera to the part, and `y` that of the edge from the middle of the image along the tilt, positive where the part is farther away | 5° at 400 mm, 50 mm off the middle: −2.5% on the far side and +1.8% on the near side along the tilt, −1.1% and +1.1% across |
+| The edge is nearer to the camera by `h` than the gauge was, and the lens is not telecentric | Too long by `h / (Z − h)`, where `Z` is the distance from the camera to the gauge | 5 mm at 400 mm: 1.3%, or 0.05 mm on a hole of 4 mm |
+| Lens distortion | Differs from place to place | Compare the gauge in the middle and near a corner |
+
+If one of them is too much for your tolerance, [calibrate](#measure-on-a-plane).
+
+**An error of the scale is not in `sigma`.** It makes all lengths wrong by the same factor, so more points, more parts or a
+mean do not reduce it. Its relative size is `√((u / L)² + (s / n)²)` for a gauge of `L` ± `u` mm that measures
+`n` ± `s` px. With 25 ± 0.002 mm and 1250 ± 0.1 px that is 0.011%, or 0.0005 mm on 4 mm. Where it counts, add it to each
+dimension: `size.with_allowance(0.00011 * size.value)`.
 
 ## Measure on a plane
 
 ```rust
 use vision_metrology::{Point2f, Vec3f};
 use vision_metrology::metric::{
-    BrownConrady5, CameraModel, PinholeIntrinsics, Plane3, Pose3, pixel_to_plane,
-    plane_to_pixel,
+    BrownConrady5, CameraModel, ImageToPlane, PinholeIntrinsics, Plane3, Pose3, plane_to_pixel,
 };
 
 let camera = CameraModel {
@@ -23,9 +174,9 @@ let camera = CameraModel {
 // Camera from reference: the table plane lies 400 mm in front of the camera.
 let pose = Pose3::new(Vec3f::new(0.0, 0.0, 400.0), Vec3f::zeros());
 
-let to_mm = |p| pixel_to_plane(&camera, &pose, &Plane3::xy(), p);
-let a = to_mm(Point2f::new(319.5, 239.5)).expect("the ray meets the plane");
-let b = to_mm(Point2f::new(400.0, 300.0)).expect("the ray meets the plane");
+let to_mm = ImageToPlane::calibrated(&camera, &pose, &Plane3::xy());
+let a = to_mm.map(Point2f::new(319.5, 239.5)).expect("the ray meets the plane");
+let b = to_mm.map(Point2f::new(400.0, 300.0)).expect("the ray meets the plane");
 println!("{:.2} mm apart", (b - a).norm());
 
 // And back.
@@ -43,17 +194,17 @@ camera = vm.CameraModel(
 pose = np.eye(4)
 pose[:3, 3] = [0, 0, 400]  # camera from reference, mm
 
-pixels = np.array([[319.5, 239.5], [400.0, 300.0]], np.float32)
-a, b = vm.pixel_to_plane(camera, pose, vm.Plane3.xy(), pixels)
+to_mm = vm.ImageToPlane.calibrated(camera, pose, vm.Plane3.xy())
+a, b = to_mm.map(np.array([[319.5, 239.5], [400.0, 300.0]], np.float32))
 print(round(float(np.linalg.norm(b - a)), 2))  # 50.43
 
 t = np.linspace(0, 2 * np.pi, 16, endpoint=False)  # edge points of a circle
 rim = np.stack([319.5 + 100 * np.cos(t), 239.5 + 100 * np.sin(t)], axis=1)
-circle = vm.fit_circle(vm.pixel_to_plane(camera, pose, vm.Plane3.xy(), rim))
+circle = vm.fit_circle(to_mm.map(rim))
 print(round(circle.r, 2))  # 50.08, in mm
 ```
 
-`pixel_to_plane` removes the lens distortion and intersects the pixel's ray with the plane.
+With a calibration, `map` removes the lens distortion and intersects the pixel's ray with the plane.
 It returns `None`, or a NaN row in Python, when the ray misses the plane or the lens model
 cannot place the pixel.
 
@@ -77,7 +228,7 @@ edge points and the fit in pixels, map the points that this fit used, and fit th
 ```rust
 use vision_metrology::fit::{FitConfig, RobustLoss, fit_circle};
 use vision_metrology::metric::{
-    CameraModel, PinholeIntrinsics, Plane3, Pose3, fit_circle_on_plane, plane_to_pixel,
+    CameraModel, ImageToPlane, PinholeIntrinsics, Plane3, Pose3, fit_circle_on_plane, plane_to_pixel,
 };
 use vision_metrology::{Point2f, Vec3f};
 
@@ -98,7 +249,8 @@ let rim: Vec<Point2f> = (0..36)
 // No loss in the image, where the rim is an ellipse. The loss is 0.5 px, on the plane too.
 let in_image = fit_circle(&rim, &FitConfig::default())?;
 let cfg = FitConfig { loss: RobustLoss::Tukey { c: 0.5 }, ..FitConfig::default() };
-let hole = fit_circle_on_plane(&camera, &pose, &Plane3::xy(), &rim, &in_image, &cfg)?;
+let to_mm = ImageToPlane::calibrated(&camera, &pose, &Plane3::xy());
+let hole = fit_circle_on_plane(&to_mm, &rim, &in_image, &cfg)?;
 assert!((hole.model.radius - 30.0).abs() < 1e-3);
 assert!((hole.model.center - Point2f::new(12.0, 0.0)).norm() < 1e-3);
 # Ok::<(), vision_metrology::Error>(())
@@ -118,16 +270,19 @@ rim = vm.plane_to_pixel(camera, pose, mm)  # the edge points, in pixels
 
 in_image = vm.fit_circle(rim)
 tukey = vm.FitConfig(loss="tukey", loss_scale=0.5)
-hole = vm.fit_circle_on_plane(camera, pose, vm.Plane3.xy(), rim, in_image, tukey)
+to_mm = vm.ImageToPlane.calibrated(camera, pose, vm.Plane3.xy())
+hole = vm.fit_circle_on_plane(to_mm, rim, in_image, tukey)
 print(round(hole.r, 3), round(in_image.r / 1500 * 400, 1))  # 30.0 26.6: the ellipse in the image misleads
 ```
 
 - **The settings are in pixels**, and are converted with the size of a pixel on the plane. The result is in millimetres.
 - **A robust loss in the image can drop good points** where the view is tilted or the lens bends an edge: the shape
   is not a circle or a line there. Then use it on the plane only, as here.
+- **The fit on the plane decides whether it converged.** With a calibration the fit in the image only chooses the points, and may be
+  `NotConverged` where the one on the plane is `Converged`. `LowCoverage` is kept.
 - **The covariance is that of the fit on the plane**, from the residuals there. Nothing is carried over from
   the pixels. Equal noise in pixels is unequal on a tilted plane, so it is
-  [approximate](evidence/dimensions.md#a-tilted-plane). An error of the calibration or of the plane is not in it.
+  [approximate](evidence/dimensions.md#a-tilted-plane). An error of the calibration, of the scale or of the plane is not in it.
 - **On real images `sigma` can be far too small**: for the pitch of a printed board it was
   [0.19 of the scatter](evidence/physical.md#table-set-lengths) of the same distance over repeated images. Add an
   [allowance](dimensions.md#what-the-standard-deviation-covers) before you check a tolerance.
@@ -144,7 +299,7 @@ contour graph. Lengths, curvature and offsets of the result are in millimetres.
 ```rust
 use vision_metrology::curve::Curve;
 use vision_metrology::measure::{EdgeTrackConfig, EdgeTracker, PolaritySelect};
-use vision_metrology::metric::{CameraModel, PinholeIntrinsics, Plane3, Pose3};
+use vision_metrology::metric::{CameraModel, ImageToPlane, PinholeIntrinsics, Plane3, Pose3};
 use vision_metrology::{Image, Point2f, Vec3f};
 
 let camera = CameraModel {
@@ -160,7 +315,8 @@ let prior = Curve::open(vec![Point2f::new(96.0, 20.0), Point2f::new(96.0, 140.0)
 let mut tracker = EdgeTracker::new(EdgeTrackConfig::new(PolaritySelect::Falling)).unwrap();
 let edge = tracker.track(&image, &prior, None).unwrap();
 
-let mm = edge.curve.to_plane(&camera, &pose, &Plane3::xy()).unwrap();
+let to_mm = ImageToPlane::calibrated(&camera, &pose, &Plane3::xy());
+let mm = edge.curve.to_plane(&to_mm).unwrap();
 assert!((mm.length() - 60.0).abs() < 0.01); // 0.5 mm per px
 ```
 
@@ -177,9 +333,14 @@ image[:, 100:] = 200
 prior = np.array([[96, 20], [96, 140]], np.float32)
 edge = vm.EdgeTracker(vm.EdgeTrackConfig("falling")).track(image, prior)
 
-mm = vm.Curve(edge.curve, closed=edge.closed).to_plane(camera, pose, vm.Plane3.xy())
+to_mm = vm.ImageToPlane.calibrated(camera, pose, vm.Plane3.xy())
+mm = vm.Curve(edge.curve, closed=edge.closed).to_plane(to_mm)
 print(round(mm.length, 2))  # 60.0
 ```
+
+**Take a perimeter from a tracked edge**, not from the boundary of a mask, which goes from pixel to pixel in steps. For a drawn
+disc with a perimeter of 10.09 mm, at 0.02 mm per pixel, the boundary gave 12.84 mm, the edge tracked from it 10.15 mm, and
+the edge [tracked twice](edge-tracker.md#closed-priors) 10.09 mm.
 
 Track and measure in the image, and map the result: a distance along the normal in pixels is not
 one in millimetres under perspective.

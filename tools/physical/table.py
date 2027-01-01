@@ -151,7 +151,7 @@ def measure(data, found, rig, poses, **settings):
         for c, pose in enumerate(rig.plane(found, p)):
             image = cv2.imread(str(frames[(c, *p)]), cv2.IMREAD_GRAYSCALE)
             squares = square_corners(found[(c, *p)], SIZE)
-            mm = lambda px: vm.pixel_to_plane(rig.cameras[c], pose, vm.Plane3.xy(), px)
+            mm = vm.ImageToPlane.calibrated(rig.cameras[c], pose, vm.Plane3.xy()).map
             scale = np.linalg.norm(np.diff(mm(np.array([[1000.0, 760], [1001, 760]])), axis=0))
             lines, n = sides(image, squares, mm, scale, **settings)
             out, m = lengths(lines)
@@ -212,8 +212,8 @@ def seams(data, found, rig, poses, shift=0.0):
     for p in poses:
         cam_from_plane = [q @ C.pose(np.eye(3), [0, 0, shift]) for q in rig.plane(found, p)]
         images = [cv2.imread(str(frames[(c, *p)]), cv2.IMREAD_GRAYSCALE) for c in (0, 1)]
-        foot = [vm.pixel_to_plane(rig.cameras[c], cam_from_plane[c], vm.Plane3.xy(),
-                                  np.array([[0.0, 0], [2047, 0], [2047, 1535], [0, 1535]])) for c in (0, 1)]
+        to_mm = [vm.ImageToPlane.calibrated(rig.cameras[c], cam_from_plane[c], vm.Plane3.xy()) for c in (0, 1)]
+        foot = [m.map(np.array([[0.0, 0], [2047, 0], [2047, 1535], [0, 1535]])) for m in to_mm]
         lo, hi = np.max([f.min(0) for f in foot], 0), np.min([f.max(0) for f in foot], 0)
         w, h = (int(v) for v in (hi - lo) / MM_PER_PX)
         grid = vm.PlaneGrid(tuple(lo), MM_PER_PX, w, h)
@@ -224,7 +224,7 @@ def seams(data, found, rig, poses, shift=0.0):
         view = {}
         for c in (0, 1):
             f = found[(c, *p)]
-            at = (vm.pixel_to_plane(rig.cameras[c], cam_from_plane[c], vm.Plane3.xy(), f["px"]) - lo) / MM_PER_PX
+            at = (to_mm[c].map(f["px"]) - lo) / MM_PER_PX
             keep = at[:, 0] < seam if c == 0 else at[:, 0] >= seam
             view |= dict(zip(f["id"][keep].tolist(), at[keep]))
         view = dict(id=np.array(list(view)), px=np.array(list(view.values())))

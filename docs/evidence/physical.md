@@ -31,7 +31,7 @@ and +5 mm.
   not used there, so the scale comes from the other poses.
 - **Lengths.** Every white square whose four corners are found and lie 20 px or more inside the image, in
   each camera. Seven calipers of the library on the middle 60 % of each side; their points go through
-  `pixel_to_plane`, `fit_line` and `gap`. Two directions, reported apart and together:
+  `ImageToPlane`, `fit_line` and `gap`. Two directions, reported apart and together:
   - *size*: the two sides of one white square, against 1.35 mm. Blooming makes it too large;
   - *pitch*: the same side of the next white square but one, over 2, against 1.35 mm. Blooming cancels.
 - **Settings** (radius of the robust loss, reach of a caliper) are chosen on the 12 calibration poses. So is
