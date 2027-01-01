@@ -36,25 +36,22 @@ fn within(d: f64) -> Tolerance {
     }
 }
 
-/// Stations every `spacing`, each with an edge at `offset(i)` along the normal.
+/// Stations every `spacing`, the first half a spacing along so that none is at a corner, each with
+/// an edge at `offset(i)` along the normal.
 fn probe(
     nominal: &Curve,
     spacing: f32,
     mut offset: impl FnMut(usize) -> Option<f32>,
 ) -> (Vec<Point2f>, Vec<Option<Point2f>>) {
-    let even = nominal.resample(spacing).unwrap();
-    let stations = even.points().to_vec();
-    let arcs = even.arc_lengths();
-    let edge = |(i, s): (usize, &f32)| {
-        let on = nominal.at(*s).unwrap();
-        offset(i).map(|d| on.point + on.normal * d)
+    let count = (nominal.length() / spacing).round() as usize;
+    let station = |i: usize| {
+        nominal
+            .at((i as f32 + 0.5) * spacing)
+            .expect("on the curve")
     };
-    let edges = arcs[..stations.len()]
-        .iter()
-        .enumerate()
-        .map(edge)
-        .collect();
-    (stations, edges)
+    let edge = |i| offset(i).map(|d| station(i).point + station(i).normal * d);
+    let edges = (0..count).map(edge).collect();
+    ((0..count).map(|i| station(i).point).collect(), edges)
 }
 
 /// A wave of ±0.5 on a turned plate at 5000, in pixels and at 0.02 mm a pixel.
@@ -188,16 +185,16 @@ fn an_unseen_stretch_counts_wherever_it_is() {
             5.0,
             1.0,
         ),
-        ("the start", &line, |i| i >= 4, 20.0, 0.8),
-        ("the end", &line, |i| i <= 16, 20.0, 0.8),
+        ("the start", &line, |i| i >= 4, 22.5, 0.775),
+        ("the end", &line, |i| i < 16, 22.5, 0.775),
         ("the middle", &line, |i| !(8..11).contains(&i), 20.0, 0.8),
         ("everything of a loop", &loop_, |_| true, 5.0, 1.0),
         (
             "across the first vertex",
             &loop_,
-            |i| (3..38).contains(&i),
-            30.0,
-            0.85,
+            |i| (3..37).contains(&i),
+            35.0,
+            0.825,
         ),
     ] {
         let (stations, edges) = probe(nominal, 5.0, good(keep));
@@ -256,15 +253,15 @@ fn ranges_outside_the_limits() {
             .collect()
     };
     let inner = [
-        (50.0, 55.0, -3.0),
-        (60.0, 60.0, 1.2),
-        (100.0, 100.0, 1.1),
-        (110.0, 110.0, 1.1),
+        (52.5, 57.5, -3.0),
+        (62.5, 62.5, 1.2),
+        (102.5, 102.5, 1.1),
+        (112.5, 112.5, 1.1),
     ];
-    let mut want = vec![(195.0, 5.0, 2.0)];
+    let mut want = vec![(197.5, 7.5, 2.0)];
     want.extend(inner);
     assert_eq!(ranges(&loop_, &within(1.0)), want);
-    want[0] = (0.0, 5.0, 1.5); // 160 long: no station 39
+    want[0] = (2.5, 7.5, 1.5); // 160 long: no station 39
     assert_eq!(ranges(&open, &within(1.0)), want);
     let below = Tolerance {
         lower: Some(-1.0),

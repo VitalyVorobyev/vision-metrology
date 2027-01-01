@@ -8,12 +8,13 @@
 use std::f64::consts::TAU;
 
 use vision_metrology::curve::Curve;
-use vision_metrology::filter::gaussian;
+
 use vision_metrology::measure::{EdgeTrackConfig, EdgeTracker, PolaritySelect, TrackedEdge};
 use vision_metrology::relate::{
     ContourAlignment, ContourDeviation, ContourDeviationConfig, Tolerance, Verdict,
     contour_deviation,
 };
+use vision_metrology::vm_primitives::gaussian;
 use vision_metrology::{Image, Point2f};
 
 use super::uncertainty::Normal;
@@ -161,7 +162,7 @@ fn deviation(edge: &TrackedEdge, prior: &Curve, alignment: ContourAlignment) -> 
         .map(|s| Some(s.hit.ok()?.edge.p))
         .collect();
     // The scatter, and 0.04 px for where an edge lies between two pixels.
-    let sigma = f64::from(edge.summary.residual_rms.expect("edges")).hypot(0.04);
+    let sigma = f64::from(edge.summary.residual_rms).hypot(0.04);
     let cfg = ContourDeviationConfig {
         point_sigma: Some(sigma),
         alignment,
