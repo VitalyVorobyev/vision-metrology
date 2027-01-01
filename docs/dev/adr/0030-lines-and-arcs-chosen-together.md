@@ -85,5 +85,6 @@ and 2 at a radius of 8 px.
 - **It costs time:** without start-up 2.9 times the instructions of 0.5.0 on the edges of the board photo, 5.8 times on squares of 190 points, 7 times on thread flanks
   of 30,000 points and 63 times on a closed random walk of 10,000, which has no shape to find ([counts](../../evidence/pcb.md#pcb-stage-timings)). A
   test counts the points and cells that are looked at. After a refused piece only what it can have changed is worked out again, which gives the same answer.
-- **The direction can still matter in noise, rarely:** in 1 or 2 of 200 rounded rectangles at 0.1 px, when the points are reversed, turned or mirrored.
+- **The direction can still matter in noise:** in 1 or 2 of 200 rounded rectangles at 0.1 px, when the points are reversed, turned or mirrored, and in up to 28 of
+  360 polygons whose corners are rounded by 2 to 8 px ([counts](../../evidence/pcb.md#rounded-shapes-in-noise)).
 - On the board photo the pieces miss about as many points as those of 0.5.0 ([evidence](../../evidence/pcb.md#outlines-and-widths-of-traces)).

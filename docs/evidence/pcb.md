@@ -257,9 +257,13 @@ Points 1 px apart on rectangles of 80 × 50 px, or larger where the corner needs
 
 **A slow form error within the limits cuts nothing.** An arc of 60 px radius over 90° with two periods of 0.5 px is one arc in each of 20 trials, as in
 0.5.0. At noise of 0.1 px the pieces of 200 rounded rectangles are the same from any first point, and
-no radius moves by more than 0.05 px when the points are reversed, turned by 90° or mirrored. That holds at 0.2 px too. **It is rare, not
-impossible.** On 200 smaller and more varied ones, with sides of 30 to 140 px and radii from 4 px, one of these moves a radius by more in 1 or 2 at 0.1 px, by up to
+no radius moves by more than 0.05 px when the points are reversed, turned by 90° or mirrored. That holds at 0.2 px too. **It happens
+on other shapes.** On 200 smaller and more varied ones, with sides of 30 to 140 px and radii from 4 px, one of these moves a radius by more in 1 or 2 at 0.1 px, by up to
 0.83 px, and in 1 by 2.3 px at 0.2. At 0.3 px up to 9 of 200 have other pieces.
+
+**It is most frequent where a rounding is near what the limits hide.** On 360 polygons with sides of 40 px and corners of 2 to 8 px radius at 90°, 60° and
+45°, at the limits of 0.75 px, reversing, turning by 90° or 180° or mirroring gives other pieces in 2 to 13 at 0.05 px of noise, 11 to 23 at 0.1 px,
+10 to 20 at 0.2 px and 51 to 71 at 0.3 px. At the default limits it is 6 to 15, 5 to 28, 13 to 18 and 20 to 34. A corner is then an arc one way and two lines the other.
 
 ### Small shapes
 
