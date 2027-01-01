@@ -165,3 +165,32 @@ fn a_hot_pixel_on_every_line_does_not_hide_the_stripe() {
         );
     }
 }
+
+/// Spots of two lines and two pixels, one below the other but apart, do not hide a stripe of 24 lines.
+#[test]
+fn spots_do_not_hide_a_short_stripe() {
+    let spot = |y: usize| [100, 145, 190][y / 2 % 3];
+    for seed in 1..4 {
+        let img = scene(seed, |x, y| {
+            let peak = if (40..64).contains(&y) { 50.0 } else { 0.0 };
+            let is_spot = (spot(y)..spot(y) + 2).contains(&x);
+            stripe(x, 60.0, peak) + if is_spot { 235.0 } else { 0.0 }
+        });
+        let (right, _) = right_and_wrong(&extract_default(&img), |_| 60.0);
+        assert!((23..=25).contains(&right), "image {seed}: {right}");
+    }
+}
+
+/// The line on which a stripe steps aside shows both of its sides as one wide light. It has no centre.
+#[test]
+fn the_line_of_a_step_stays_empty() {
+    let bump = |x: usize, at: f64| 50.0 * (-0.5 * (x as f64 - at).powi(2)).exp();
+    let img: Image<f32> = Image::from_fn(W, H, |x, y| {
+        let before = if y <= 60 { 60.0 } else { 63.0 };
+        let after = if y < 60 { 60.0 } else { 63.0 };
+        (20.0 + bump(x, before) + bump(x, after)) as f32
+    });
+    let samples = extract_default(&img);
+    let empty: Vec<usize> = (0..H).filter(|&y| samples[y].stripe.is_none()).collect();
+    assert_eq!(empty, [60]);
+}
