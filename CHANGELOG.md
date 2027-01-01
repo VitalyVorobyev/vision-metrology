@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Millimetres from one number:** `metric::ImageToPlane::scale(mm_per_px)` stands in for a camera, a pose and a plane, for a
+  telecentric lens or a square view. `fit_circle_on_plane`, `fit_line_on_plane` and `Curve::to_plane` take it, or
+  `ImageToPlane::calibrated(camera, pose, plane)`. The [guide](docs/metric.md#a-hole-diameter-from-millimetres-per-pixel) starts
+  with a hole diameter and its verdict, and says what one number leaves out. Also in Python.
 - **`scale`, `profile`, `metric::rig` and the offsets of a `Curve` are marked experimental:** they may change in any minor release.
   [What the word means](crates/vision-metrology/README.md#experimental) is in the crate's documentation.
 - The prelude has `diameter`, `gap`, `Measured` and `Tolerance`.
@@ -24,7 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   by two cameras, and a laser stripe seen by six. A test runs locate, measure, convert to millimetres and decide on two real crops.
 - **A line or a circle in millimetres from its fit in the image:** `metric::fit_line_on_plane` and
   `fit_circle_on_plane` map the edge points that the pixel fit used and fit them again on the plane. The settings
-  stay in pixels. Also in Python.
+  stay in pixels. A fit of too few calipers stays `LowCoverage`, and with a scale a fit that did not converge in pixels
+  stays so. Also in Python.
 - **`metric::mosaic` draws several calibrated cameras on one grid**, each pixel from the camera that reads it nearest
   to its principal point, and says which one. `PlaneGrid::covering` finds the grid,
   `Plane3::reference_from_plane` is the pose of a plane's own frame, and `corr::masked_zncc` says how well two views agree.
@@ -198,7 +203,7 @@ Rows in bold run without an error and give other results.
 | A number for `threshold` of `MeasureConfig`, `EdgeCaliper` and `RibbonCaliper`, `saturation` of `EdgeTrackConfig`, `RibbonCoupling` and `RibbonCapConfig`, and `absent_level` of `EdgeCoupling` and `RibbonCoupling` | `Contrast::Raw(v)`, the same number on the same scale; or `Contrast::GrayLevels` with the full scale of the image | the compiler; `TypeError` in Python |
 | **A caliper that overhung the image could return an edge outside it, made of the border fill, and a `MetrologyModel` counted it as used** | **No edge outside the image is returned, by a `Caliper` or a model. `n_used` is smaller, the fit rests on what was seen, and may be `LowCoverage`. Edges inside the image are the same** | **nothing, or the status** |
 | npm: `threshold` of the caliper as a number | `{ gray_levels: 5 }`, `{ raw: 5 }` or `{ fraction_of_range: 0.02 }` | the error at the call |
-| **A `MetrologyModel` fit that used less than half of its calipers was `FitStatus::Converged`** | **`FitStatus::LowCoverage`, `"low_coverage"` in Python, with the same numbers. Code that only prints or stores the fit goes on as before. `min_share: 0.0` accepts any share** | **the status, if you look at it** |
+| **A `MetrologyModel` fit that used less than half of its calipers was `FitStatus::Converged`** | **`FitStatus::LowCoverage`, `"low_coverage"` in Python, with the same numbers. Code that only prints or stores the fit goes on as before. `min_share: 0.0` accepts any share. A fit on the plane in millimetres keeps the status, so its dimension does not pass either** | **the status, if you look at it** |
 | **`Tolerance::check` passed a value of a fit that was not converged** | **`Verdict::Uncertain`, `"uncertain"` in Python, at any `k`. A `Fail` stays one** | **the verdict** |
 | `Measured { value, sigma }` and `MeasuredPoint { x, y, covariance }` | The new field `status`: `FitStatus::Converged` for a value from elsewhere, or that of the fit it came from | the compiler. **Python: nothing for `Measured(value, sigma)`; pass `status=` when you rebuild one from a measured value** |
 | **`ShapeMatch::pose` was documented as the pose of the reference image, which it is not for a model with a `reference_angle` or from `resample_at`** | **`pose` is that of the model frame, with the same values. Use `reference_pose` for objects drawn in the reference image. A model from `resample_at` that 0.5.0 or older stored does not know that image: resample it again** | **nothing** |
@@ -211,6 +216,8 @@ Rows in bold run without an error and give other results.
 | Python: `MetrologyModel.apply`, `explain` and `layout` took `origin` as the last position, and `(0, 0)` without it | A match, `apply(image, match)`, or `origin=` by name. A model that does not lie around `(0, 0)` needs one of them, unless the pose is `x=0, y=0` without a turn or a scale | `TypeError` or `ConfigError` |
 | An optional mask, or the dark image of `ShadingCorrection::from_flat`, as `Option<&ImageView<..>>` | By value, `Option<ImageView<..>>`: `Some(mask.as_view())` | the compiler |
 | `segment::grow_regions`, `RegionGrowConfig`; in Python also `Segmenter.grow_regions`; in the lab the mode `region_grow` | `watershed` on the gradient magnitude, with one marker for each region | the compiler; `AttributeError` in Python; 422 from the lab |
+| `metric::pixel_to_plane(camera, pose, plane, p)`, also in Python | `ImageToPlane::calibrated(camera, pose, plane).map(p)`, with the same result to the bit | the compiler; `AttributeError` in Python |
+| `Curve::to_plane(camera, pose, plane)`, also in Python | `to_plane(&ImageToPlane::calibrated(camera, pose, plane))` | the compiler; `TypeError` in Python |
 | The feature `segment` turned on `contour` | Name `contour` too, if you build without the default features | the compiler |
 
 ## [0.5.0] – 2026-12-24

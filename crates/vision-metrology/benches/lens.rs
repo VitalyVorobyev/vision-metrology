@@ -11,7 +11,7 @@ use std::hint::black_box;
 use criterion::{Criterion, criterion_group, criterion_main};
 use vision_metrology::Point2f;
 use vision_metrology::metric::{
-    BrownConrady5, CameraModel, PinholeIntrinsics, Plane3, PlaneGrid, Pose3, pixel_to_plane,
+    BrownConrady5, CameraModel, ImageToPlane, PinholeIntrinsics, Plane3, PlaneGrid, Pose3,
     plane_grid_map, plane_to_pixel, undistort_map, undistort_pixel,
 };
 
@@ -49,10 +49,8 @@ fn bench(c: &mut Criterion) {
         ("mild", camera(1600.0, mild)),
         ("wide", camera(600.0, wide)),
     ] {
-        let on_plane: Vec<Point2f> = pixels
-            .iter()
-            .filter_map(|&p| pixel_to_plane(&cam, &pose, &Plane3::xy(), p))
-            .collect();
+        let to_mm = ImageToPlane::calibrated(&cam, &pose, &Plane3::xy());
+        let on_plane: Vec<Point2f> = pixels.iter().filter_map(|&p| to_mm.map(p)).collect();
         c.bench_function(&format!("undistort_pixel_1024_{name}"), |b| {
             b.iter(|| {
                 black_box(&pixels)

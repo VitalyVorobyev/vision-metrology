@@ -124,8 +124,8 @@ impl Plane3 {
     }
 
     /// The pose of the plane's own frame: it takes a point of the plane, `(x, y, 0)` in the
-    /// coordinates that [`pixel_to_plane`](super::pixel_to_plane) returns, to the reference
-    /// frame.
+    /// coordinates of [`ImageToPlane::calibrated`](super::ImageToPlane::calibrated), to the
+    /// reference frame.
     ///
     /// [`plane_grid_map`](super::plane_grid_map), [`plane_to_pixel`](super::plane_to_pixel) and
     /// [`mosaic`](super::mosaic) work on the plane `z = 0`. Give them

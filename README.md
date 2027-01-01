@@ -37,7 +37,7 @@ is missing. Green is what the library found, and rose is what it missed or got w
 
 Both examples measure a bright bar occupying columns 20 through 40. Its edges
 lie at 19.5 and 40.5, so the width is **21 pixels**. Integer coordinates mark
-pixel centres. To measure a physical length, [map the edges to a calibrated plane](docs/metric.md).
+pixel centres. To measure a physical length, [map the edges to millimetres](docs/metric.md).
 
 ### Rust
 
@@ -109,7 +109,7 @@ and [Python bindings](crates/vm-python).
   3-D points in millimetres from a calibrated light sheet.
 - [Measuring on laser profiles](docs/profiles.md): a step, gap, ribbon section, flatness or volume in
   millimetres, with its standard deviation. Experimental.
-- [Metric measurement](docs/metric.md): pixels to millimetres on a plane, poses,
+- [Metric measurement](docs/metric.md): pixels to millimetres, from a scale or a calibration, poses,
   rectified views and calibration import.
 - [Registration](docs/registration.md): masked translation between frames, its support,
   uncertainty and motion-model diagnostics.

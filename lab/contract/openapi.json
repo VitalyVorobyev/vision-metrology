@@ -2765,7 +2765,7 @@
                 "type": "null"
               }
             ],
-            "description": "When set, the response is augmented with millimetre values (pixel_to_plane over the calibration's camera_index camera and plane).",
+            "description": "When set, the response is augmented with millimetre values (ImageToPlane over the calibration's camera_index camera and the plane).",
             "title": "Calibration Id"
           },
           "camera_index": {
@@ -3177,7 +3177,7 @@
         "type": "object"
       },
       "MosaicGridIn": {
-        "description": "Explicit grid spec over the plane, in its own coordinates; any field left unset is\nauto-fit from the requested cameras' own image-border footprints on that plane\n(`pixel_to_plane` on a border sample, unioned, plus a small margin).",
+        "description": "Explicit grid spec over the plane, in its own coordinates; any field left unset is\nauto-fit from the requested cameras' own image-border footprints on that plane\n(`ImageToPlane` on a border sample, unioned, plus a small margin).",
         "properties": {
           "height": {
             "anyOf": [

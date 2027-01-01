@@ -5,8 +5,8 @@
 //! standard deviation over the observed one, as in `uncertainty`.
 use vision_metrology::fit::{FitConfig, RobustLoss, fit_circle, fit_line};
 use vision_metrology::metric::{
-    BrownConrady5, CameraModel, PinholeIntrinsics, Plane3, Pose3, fit_circle_on_plane,
-    fit_line_on_plane, plane_to_pixel,
+    BrownConrady5, CameraModel, ImageToPlane, PinholeIntrinsics, Plane3, Pose3,
+    fit_circle_on_plane, fit_line_on_plane, plane_to_pixel,
 };
 use vision_metrology::{Point2f, Vec2f, Vec3f};
 
@@ -94,6 +94,7 @@ fn a_fit_on_a_tilted_plane_finds_the_shape_and_states_its_scatter() {
             Vec3f::new(0.0, 0.0, 400.0),
             Vec3f::new(deg.to_radians(), 0.0, 0.0),
         );
+        let to_mm = ImageToPlane::calibrated(&camera(), &on_reference, &plane);
         // `plane_to_pixel` takes the plane z = 0: put it at the plane's height.
         let pose = on_reference * Pose3::translation(0.0, 0.0, 5.0);
         let mut spreads: [Spread; 5] = Default::default();
@@ -104,8 +105,7 @@ fn a_fit_on_a_tilted_plane_finds_the_shape_and_states_its_scatter() {
                 Point2f::new(CENTRE.0 + RADIUS * c, CENTRE.1 + RADIUS * s)
             });
             let raw = fit_circle(&rim, &in_image).expect("a circle");
-            let fit = fit_circle_on_plane(&camera(), &on_reference, &plane, &rim, &raw, &cfg)
-                .expect("a circle on the plane");
+            let fit = fit_circle_on_plane(&to_mm, &rim, &raw, &cfg).expect("a circle on the plane");
             let c = fit.covariance().expect("a covariance");
             let m = fit.model;
             spreads[0].push(f64::from(m.center.x - CENTRE.0), c[(0, 0)]);
@@ -117,8 +117,7 @@ fn a_fit_on_a_tilted_plane_finds_the_shape_and_states_its_scatter() {
                 Point2f::new(-40.0 + 80.0 * t, -40.0 + 40.0 * t)
             });
             let raw = fit_line(&edge, &in_image).expect("a line");
-            let fit = fit_line_on_plane(&camera(), &on_reference, &plane, &edge, &raw, &cfg)
-                .expect("a line on the plane");
+            let fit = fit_line_on_plane(&to_mm, &edge, &raw, &cfg).expect("a line on the plane");
             let c = fit.covariance().expect("a covariance");
             // Where the fitted line passes the true point nearest to its own, and its angle.
             let true_dir = Vec2f::new(2.0, 1.0).normalize();

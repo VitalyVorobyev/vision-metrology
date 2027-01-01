@@ -9,8 +9,8 @@
 //! camera frame with, since it composes the homography with
 //! [`distort_pixel`](super::distort_pixel) per destination pixel.
 //!
-//! **Measurements should use [`pixel_to_plane`](super::pixel_to_plane), not
-//! this path.** `pixel_to_plane` is exact per-point (ray/plane
+//! **Measurements should use [`ImageToPlane`](super::ImageToPlane), not
+//! this path.** It is exact per-point (ray/plane
 //! intersection); this module exists for the whole-image case — a live
 //! bird's-eye preview or mosaic tile — where resampling every pixel through
 //! the exact per-pixel ray would cost far more than a homography-plus-map
@@ -124,7 +124,7 @@ pub fn homography_plane_to_image(
 /// which a grid reaching past the plane's horizon in an oblique view has, and
 /// directions past the first fold of the lens model.
 ///
-/// For point-wise measurements, use [`pixel_to_plane`](super::pixel_to_plane)
+/// For point-wise measurements, use [`ImageToPlane`](super::ImageToPlane)
 /// instead — it is exact, this is a per-pixel resample built for a
 /// whole-image preview/mosaic.
 pub fn plane_grid_map(camera: &CameraModel, pose: &Pose3, grid: &PlaneGrid) -> Map {

@@ -1700,7 +1700,7 @@ export interface components {
         MeasureRequest: {
             /**
              * Calibration Id
-             * @description When set, the response is augmented with millimetre values (pixel_to_plane over the calibration's camera_index camera and plane).
+             * @description When set, the response is augmented with millimetre values (ImageToPlane over the calibration's camera_index camera and the plane).
              */
             calibration_id?: string | null;
             /**
@@ -1865,7 +1865,7 @@ export interface components {
          * MosaicGridIn
          * @description Explicit grid spec over the plane, in its own coordinates; any field left unset is
          *     auto-fit from the requested cameras' own image-border footprints on that plane
-         *     (`pixel_to_plane` on a border sample, unioned, plus a small margin).
+         *     (`ImageToPlane` on a border sample, unioned, plus a small margin).
          */
         MosaicGridIn: {
             /** Height */

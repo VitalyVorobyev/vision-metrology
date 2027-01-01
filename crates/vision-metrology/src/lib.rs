@@ -109,8 +109,8 @@ pub mod prelude {
     };
     #[cfg(feature = "metric")]
     pub use crate::metric::{
-        BrownConrady5, CameraModel, LaserPlane, PinholeIntrinsics, Plane3, PlaneGrid, Pose3,
-        distort_pixel, homography_plane_to_image, pixel_to_plane, pixel_to_ray, plane_grid_map,
+        BrownConrady5, CameraModel, ImageToPlane, LaserPlane, PinholeIntrinsics, Plane3, PlaneGrid,
+        Pose3, distort_pixel, homography_plane_to_image, pixel_to_ray, plane_grid_map,
         ray_plane_intersect, undistort_map, undistort_pixel,
     };
     #[cfg(all(feature = "metric", feature = "laser"))]

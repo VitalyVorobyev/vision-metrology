@@ -73,7 +73,7 @@ def mosaic_views() -> list[np.ndarray]:
     pixels = np.stack([xs.ravel(), ys.ravel()], axis=1)
     views = []
     for camera, pose in vm.load_table_calibration(mosaic_calibration_json()):
-        mm = vm.pixel_to_plane(camera, pose, plane, pixels)
+        mm = vm.ImageToPlane.calibrated(camera, pose, plane).map(pixels)
         views.append(mosaic_pattern(mm[:, 0], mm[:, 1]).round().clip(0, 255).astype(np.uint8).reshape(MOSAIC_H, MOSAIC_W))
     return views
 

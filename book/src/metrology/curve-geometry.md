@@ -107,14 +107,14 @@ about an eighth of the vertex spacing.
 
 ## From Pixels to Millimetres
 
-With the `metric` feature, `to_plane(&camera, &pose, &plane)` maps a pixel curve onto a
+With the `metric` feature, `to_plane(&image_to_plane)` maps a pixel curve onto a
 calibrated plane vertex by vertex and returns a curve in millimetres. Frames are then taken
 from the mapped curve, in the plane. A tangent or normal computed in pixels is not a metric
 one under perspective or lens distortion, and nothing here transforms pixel-space normals.
 
 ```rust
 # use vision_metrology::curve::{Curve, OffsetConfig};
-# use vision_metrology::metric::{CameraModel, PinholeIntrinsics, Plane3, Pose3};
+# use vision_metrology::metric::{CameraModel, ImageToPlane, PinholeIntrinsics, Plane3, Pose3};
 # use vision_metrology::{Error, Point2f, Vec3f};
 # fn main() -> Result<(), Error> {
 # let camera = CameraModel {
@@ -127,7 +127,8 @@ one under perspective or lens distortion, and nothing here transforms pixel-spac
 #     Point2f::new(320.0 + 80.0 * t.cos(), 240.0 + 80.0 * t.sin())
 # }).collect())?;
 # let tool_xy = Point2f::new(45.0, 0.0);
-let slot_mm = pixel_curve.to_plane(&camera, &pose, &Plane3::xy())?.resample(0.5)?;
+let to_mm = ImageToPlane::calibrated(&camera, &pose, &Plane3::xy());
+let slot_mm = pixel_curve.to_plane(&to_mm)?.resample(0.5)?;
 let frames = slot_mm.frames(2.0)?;            // tangent, normal, curvature in mm and 1/mm
 let hit = slot_mm.nearest(tool_xy, 0.05)?;    // distance and side of a tool position
 let path = slot_mm.offset(5.0, &OffsetConfig::default())?; // 5 mm inside, in mm

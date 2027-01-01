@@ -65,7 +65,7 @@ running a nonlinear solver:
   distortion folds back over the image, and return NaN beyond.
 - **Single-call undistortion map (`undistort_map`):** precomputes a `warp::Map` for zero-trigonometry
   per-frame rectification.
-- **Plane projection & homography (`pixel_to_plane`, `plane_to_pixel`, `homography_plane_to_image`, `plane_grid_map`):**
+- **Plane projection & homography (`ImageToPlane`, `plane_to_pixel`, `homography_plane_to_image`, `plane_grid_map`):**
   connect the image to a plane in millimetres. The `Pose3` maps the plane's frame to the camera, and
   the plane is $z = 0$ of that frame. `plane_grid_map` builds the top-down `warp::Map` for a
   `PlaneGrid`.
