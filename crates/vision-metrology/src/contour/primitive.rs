@@ -272,8 +272,8 @@ pub fn segment_contour_edge(
 ///   end. A smooth join is found but not enforced.
 /// - **A closed contour has no first point:** beginning elsewhere on it gives the same pieces.
 ///   Its place and its unit do not matter either, when the limits change with it. Reversing, turning
-///   or mirroring the points gives the same pieces too without noise. In noise it can turn a small
-///   rounding, near what the limits hide, from an arc into two lines or back.
+///   or mirroring the points mostly does too, but a small rounding near what the limits hide can be
+///   an arc one way and two lines the other, above all in noise.
 /// - **A corner is an arc when its rounding shows,** from about 0.75 px off the sharp corner on. One
 ///   that is less rounded comes back as two lines that meet.
 /// - **What fits one piece is one piece:** a gentle arc and its tangent, or two sides at a few
