@@ -241,10 +241,9 @@ large offset.
 
 ## Millimetres: mapping a pixel curve onto a plane
 
-With the `metric` feature, `to_plane(&camera, &pose, &plane)` maps a pixel curve onto a
-calibrated plane, vertex by vertex through
-[`metric::pixel_to_plane`](../crates/vision-metrology/README.md), and returns a curve in
-the plane's millimetres with the same closed flag.
+With the `metric` feature, `to_plane(&image_to_plane)` maps a pixel curve onto the
+plane, vertex by vertex through a [`metric::ImageToPlane`](metric.md), which is a calibration or a
+number of millimetres per pixel, and returns a curve in the plane's millimetres with the same closed flag.
 
 ```text
 pixel curve ─► to_plane ─► curve in mm ─► resample / frames / nearest, all metric

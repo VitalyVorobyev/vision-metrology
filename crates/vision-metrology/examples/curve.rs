@@ -26,7 +26,7 @@ use anyhow::{Context, Result, ensure};
 use nalgebra::{Translation3, UnitQuaternion};
 use vision_metrology::curve::{Curve, OffsetConfig, OffsetDefectKind, Side};
 use vision_metrology::metric::{
-    BrownConrady5, CameraModel, PinholeIntrinsics, Plane3, Pose3, pixel_to_plane, plane_to_pixel,
+    BrownConrady5, CameraModel, ImageToPlane, PinholeIntrinsics, Plane3, Pose3, plane_to_pixel,
 };
 use vision_metrology::{Point2f, Vec2f};
 
@@ -89,9 +89,8 @@ fn main() -> Result<()> {
     let image = Curve::closed(pixels)?;
 
     // 1–2. Onto the plane, then uniform spacing and frames, all in millimetres.
-    let slot = image
-        .to_plane(&camera, &pose, &Plane3::xy())?
-        .resample(0.5)?;
+    let to_mm = ImageToPlane::calibrated(&camera, &pose, &Plane3::xy());
+    let slot = image.to_plane(&to_mm)?.resample(0.5)?;
     let frames = slot.frames(2.0)?;
 
     // 3. Perimeter, area, curvature.
@@ -227,7 +226,7 @@ fn main() -> Result<()> {
     let mapped = pixel_path
         .points
         .iter()
-        .map(|&p| pixel_to_plane(&camera, &pose, &Plane3::xy(), p).context("maps"))
+        .map(|&p| to_mm.map(p).context("maps"))
         .collect::<Result<Vec<_>>>()?;
     let (lo, hi) = distance_range(&slot, &mapped)?;
     println!("offset in pixels     {lo:.3} … {hi:.3} mm from the outline (not a metric offset)");

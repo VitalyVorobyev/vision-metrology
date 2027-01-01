@@ -76,7 +76,7 @@ def test_pixels_rays_and_the_plane():
     got = vm.plane_to_pixel(cam, m, points)
     assert got.dtype == np.float64
     np.testing.assert_allclose(got, seen, atol=1e-2)
-    np.testing.assert_allclose(vm.pixel_to_plane(cam, m, XY, seen), points, atol=1e-2)
+    np.testing.assert_allclose(vm.ImageToPlane.calibrated(cam, m, XY).map(seen), points, atol=1e-2)
     rays = vm.pixel_to_ray(cam, seen)
     want = np.stack([x, y, np.ones(3)], axis=1) / np.sqrt(1 + r2)[:, None]
     np.testing.assert_allclose(rays, want, atol=1e-5)
@@ -111,17 +111,36 @@ def test_a_shape_is_fitted_on_a_tilted_plane():
     rim = np.stack([5 + 12 * np.cos(t), -3 + 12 * np.sin(t)], axis=1)
     edge = np.stack([t, 2 * t + 1], axis=1)
     cam = camera(k1=-0.1)
+    to_mm = vm.ImageToPlane.calibrated(cam, m, plane)
     seen = vm.plane_to_pixel(cam, on_plane, rim)
-    circle = vm.fit_circle_on_plane(cam, m, plane, seen, vm.fit_circle(seen))
+    circle = vm.fit_circle_on_plane(to_mm, seen, vm.fit_circle(seen))
     assert (circle.cx, circle.cy, circle.r) == pytest.approx((5, -3, 12), abs=2e-3)
     assert circle.n_used == 40 and np.sqrt(np.diag(circle.covariance)).max() < 1e-3
     seen = vm.plane_to_pixel(cam, on_plane, edge)
-    line = vm.fit_line_on_plane(cam, m, plane, seen, vm.fit_line(seen))
+    line = vm.fit_line_on_plane(to_mm, seen, vm.fit_line(seen))
     assert abs(line.dy / line.dx) == pytest.approx(2, abs=1e-3)
     with pytest.raises(vm.ConfigError):
-        vm.fit_line_on_plane(cam, m, plane, seen, vm.fit_line(seen), vm.FitConfig(tol=NAN))
+        vm.fit_line_on_plane(to_mm, seen, vm.fit_line(seen), vm.FitConfig(tol=NAN))
     with pytest.raises(ValueError):
-        vm.fit_line_on_plane(cam, m, plane, seen[:5], vm.fit_line(seen))
+        vm.fit_line_on_plane(to_mm, seen[:5], vm.fit_line(seen))
+
+
+def test_a_scale_takes_the_place_of_a_calibration():
+    to_mm = vm.ImageToPlane.scale(0.25)
+    mm = to_mm.map(np.array([[-8.0, 2000.5], [NAN, 1.0]]))
+    assert mm.dtype == np.float64 and mm[0].tolist() == [-2.0, 500.125] and np.isnan(mm[1]).all()
+    t = np.linspace(0, 2 * np.pi, 40, endpoint=False)
+    rim = np.stack([500 + 80 * np.cos(t), 300 + 80 * np.sin(t)], axis=1)
+    hole = vm.fit_circle_on_plane(to_mm, rim, vm.fit_circle(rim))
+    assert (hole.cx, hole.cy, hole.r) == pytest.approx((125, 75, 20), abs=1e-4)
+    assert vm.Curve(rim, closed=True).to_plane(to_mm).length == pytest.approx(
+        0.25 * vm.Curve(rim, closed=True).length)
+    for bad in (0.0, -0.02, NAN, INF, 1e-60):
+        with pytest.raises(vm.ConfigError, match="mm_per_px"):
+            vm.ImageToPlane.scale(bad)
+    assert repr(to_mm) == "ImageToPlane.scale(0.25)"
+    text = repr(vm.ImageToPlane.calibrated(camera(), ABOVE, XY))
+    assert text.startswith("ImageToPlane.calibrated(CameraModel(") and "Plane3(" in text
 
 
 @pytest.mark.parametrize("dtype", [np.uint8, np.uint16, np.float32])
@@ -173,7 +192,7 @@ def test_a_folding_lens_has_no_answer_past_the_fold():
     m = pose(np.eye(3), (0, 0, 500))
     past = np.array([[700.0, 511.5], [639.5 + 389.0, 511.5], [1200.0, 511.5]])
     points = np.array([[400.0, 0.0], [480.0, 0.0], [500.0, 0.0]])
-    for out in (vm.pixel_to_plane(cam, m, XY, past), vm.pixel_to_ray(cam, past),
+    for out in (vm.ImageToPlane.calibrated(cam, m, XY).map(past), vm.pixel_to_ray(cam, past),
                 vm.plane_to_pixel(cam, m, points)):
         assert np.isfinite(out[:2]).all() and np.isnan(out[2]).all()
     grid = vm.PlaneGrid((-800.0, 0.0), 100.0, 17, 1)
@@ -185,11 +204,12 @@ def test_a_curve_and_a_laser_line_in_millimetres():
     turned = pose(rotation((0, 0, 1), 0.6), (0, 0, 1000))
     plane_mm = np.array([[5, -3], [60, 0], [40, 50], [-20, 30]], np.float32)
     seen = vm.plane_to_pixel(camera(), turned, plane_mm)
-    curve = vm.Curve(seen, closed=True).to_plane(camera(), turned, XY)
+    curve = vm.Curve(seen, closed=True).to_plane(vm.ImageToPlane.calibrated(camera(), turned, XY))
     assert curve.closed
     np.testing.assert_allclose(curve.points, plane_mm, atol=2e-3)
     with pytest.raises(ValueError, match="does not map"):
-        vm.Curve(seen).to_plane(camera(), np.eye(4), vm.Plane3((0.0, 0.0, 1.0), 500.0))
+        vm.Curve(seen).to_plane(
+            vm.ImageToPlane.calibrated(camera(), np.eye(4), vm.Plane3((0.0, 0.0, 1.0), 500.0)))
 
     # The stripe y = 25 + 0.2 x on the sheet z = 400 - y.
     img = stripe()
@@ -240,7 +260,6 @@ BAD_POSES = [
 ]
 GRID = vm.PlaneGrid((0.0, 0.0), 1.0, 8, 6)
 IMAGE = np.zeros((80, 120), np.uint8)
-FITTED = vm.fit_line(pixels()), vm.fit_circle(pixels())
 LASER = vm.LaserPlane((0.0, 0.8, 0.6), -150.0)
 
 
@@ -250,14 +269,11 @@ def laser_line():
 
 # Every function with a pose, a camera or a plane argument, by name.
 POSE_CALLS = {
-    "pixel_to_plane": lambda m: vm.pixel_to_plane(camera(), m, XY, pixels()),
+    "ImageToPlane.calibrated": lambda m: vm.ImageToPlane.calibrated(camera(), m, XY),
     "plane_to_pixel": lambda m: vm.plane_to_pixel(camera(), m, pixels()),
     "plane_grid_map": lambda m: vm.plane_grid_map(camera(), m, GRID),
-    "fit_line_on_plane": lambda m: vm.fit_line_on_plane(camera(), m, XY, pixels(), FITTED[0]),
-    "fit_circle_on_plane": lambda m: vm.fit_circle_on_plane(camera(), m, XY, pixels(), FITTED[1]),
     "PlaneGrid.covering": lambda m: vm.PlaneGrid.covering([(camera(), m)], [(120, 80)], 0.0, 8),
     "mosaic": lambda m: vm.mosaic([(camera(), m)], [IMAGE], GRID),
-    "Curve.to_plane": lambda m: vm.Curve(pixels()).to_plane(camera(), m, XY),
     "laser_line_to_profile": lambda m: vm.laser_line_to_profile(
         camera(), LASER, laser_line(), pose=m),
     "HeightMap.add": lambda m: vm.HeightMap(vm.HeightGrid((0, 0), (1, 1), 8, 6)).add(
@@ -265,26 +281,18 @@ POSE_CALLS = {
 }
 CAMERA_CALLS = {
     "pixel_to_ray": lambda c: vm.pixel_to_ray(c, pixels()),
-    "pixel_to_plane": lambda c: vm.pixel_to_plane(c, pose(), XY, pixels()),
+    "ImageToPlane.calibrated": lambda c: vm.ImageToPlane.calibrated(c, pose(), XY),
     "plane_to_pixel": lambda c: vm.plane_to_pixel(c, pose(), pixels()),
     "plane_grid_map": lambda c: vm.plane_grid_map(c, pose(), GRID),
-    "fit_line_on_plane": lambda c: vm.fit_line_on_plane(c, pose(), XY, pixels(), FITTED[0]),
-    "fit_circle_on_plane": lambda c: vm.fit_circle_on_plane(c, pose(), XY, pixels(), FITTED[1]),
     "PlaneGrid.covering": lambda c: vm.PlaneGrid.covering([(c, pose())], [(120, 80)], 0.0, 8),
     "mosaic": lambda c: vm.mosaic([(c, pose())], [IMAGE], GRID),
     "undistort_map": lambda c: vm.undistort_map(c, 8, 6),
-    "Curve.to_plane": lambda c: vm.Curve(pixels()).to_plane(c, pose(), XY),
     "laser_line_to_profile": lambda c: vm.laser_line_to_profile(c, LASER, laser_line()),
 }
 PLANE_CALLS = {
-    "pixel_to_plane": lambda p: vm.pixel_to_plane(camera(), pose(), p, pixels()),
+    "ImageToPlane.calibrated": lambda p: vm.ImageToPlane.calibrated(camera(), pose(), p),
     "ray_plane_intersect": lambda p: vm.ray_plane_intersect(
         (0.0, 0.0, 0.0), np.ones((2, 3), np.float32), p),
-    "fit_line_on_plane": lambda p: vm.fit_line_on_plane(
-        camera(), pose(), p, pixels(), FITTED[0]),
-    "fit_circle_on_plane": lambda p: vm.fit_circle_on_plane(
-        camera(), pose(), p, pixels(), FITTED[1]),
-    "Curve.to_plane": lambda p: vm.Curve(pixels()).to_plane(camera(), pose(), p),
 }
 BAD_CAMERAS = [dict(fx=NAN), dict(fy=INF), dict(cx=NAN), dict(cy=INF), dict(skew=NAN), dict(fx=0.0),
                dict(fy=0.0), dict(k1=NAN), dict(p2=INF)]

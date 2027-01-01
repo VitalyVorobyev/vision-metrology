@@ -71,8 +71,7 @@ use measure_py::{
 };
 use metric_py::{
     BrownConrady5, CameraModel, PinholeIntrinsics, Plane3, PlaneGrid, load_laser_plane,
-    load_rig_extrinsics, load_table_calibration, pixel_to_plane, plane_grid_map, plane_to_pixel,
-    undistort_map,
+    load_rig_extrinsics, load_table_calibration, plane_grid_map, plane_to_pixel, undistort_map,
 };
 use profile_py::ProfileSampler;
 use rig_py::{RigPoseEstimator, RigSmoothed, RigTrajectory};
@@ -209,7 +208,6 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("ConfigError", m.py().get_type::<error::ConfigError>())?;
 
     // metric: free functions
-    m.add_function(wrap_pyfunction!(pixel_to_plane, m)?)?;
     m.add_function(wrap_pyfunction!(plane_grid_map, m)?)?;
     m.add_function(wrap_pyfunction!(undistort_map, m)?)?;
     m.add_function(wrap_pyfunction!(plane_to_pixel, m)?)?;

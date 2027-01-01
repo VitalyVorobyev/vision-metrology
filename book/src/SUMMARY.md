@@ -8,7 +8,7 @@
 - [Locate a part](guides/shape-matching.md)
 - [Measure it with calipers](guides/measure.md)
 - [Dimensions and tolerances](guides/dimensions.md)
-- [Millimetres from a calibrated camera](guides/metric.md)
+- [Millimetres from pixels](guides/metric.md)
 - [Regions](guides/regions.md)
 - [Surface inspection](guides/surface.md)
 - [Laser stripes](guides/laser.md)
