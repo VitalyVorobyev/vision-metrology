@@ -54,7 +54,7 @@ fn probe(
     ((0..count).map(|i| station(i).point).collect(), edges)
 }
 
-/// A wave of ±0.5 on a turned plate at 5000, in pixels and at 0.02 mm a pixel.
+/// Edges off by up to 0.5 on a turned plate at 5000, in pixels and at 0.02 mm a pixel.
 #[test]
 fn exact_points_far_from_the_origin() {
     let pose = Isometry2f::new(Vec2f::new(5000.0, 5000.0), 0.2146);

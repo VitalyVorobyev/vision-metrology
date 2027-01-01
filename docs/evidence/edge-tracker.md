@@ -142,3 +142,38 @@ texture of 6 px blocks and on 25 DN of noise:
   the noise it is unchanged at 0.248.
 - **The path was one solve on all six**, and is exact whatever it takes
   ([the ring's worst case](speed.md#speed)).
+
+## An outline against its nominal contour
+
+`contour_deviation` on the edges that `EdgeTracker` finds (`tests/accuracy/contour_deviation.rs`). The part is a drawn plate
+of 320 × 200 px, turned by 12.3°, with three corners of radius 24 px and a sharp one, 130 grey levels of contrast, a blur of
+σ 0.7 px and a Gaussian noise of σ 2 grey levels. Every pixel is the share of its area that the part covers. Stations are 2 px apart,
+`max_unseen` is 5 px and the limits are ±2 px at `k = 2`. Each row is the range over 20 seeds of the noise.
+
+| Part | Largest deviation drawn, px | As placed, px | After a best fit, px | Moved by the best fit, px | Verdict, as placed |
+|---|---:|---|---|---|---|
+| good | 0 | 0.53 to 0.63 | 0.53 to 0.62 | 0.003 to 0.017 | pass |
+| bump, 3 px high and 30 wide | −3.00 | −2.96 to −2.89 | 2.82 to 2.89 | 0.071 to 0.081 | fail |
+| dent of the same size | 3.00 | 2.91 to 2.98 | 2.83 to 2.91 | 0.084 to 0.098 | fail |
+| sharp corner made with a radius of 10 px | 2.93 | 2.95 to 3.00 | 2.92 to 2.97 | 0.042 to 0.052 | fail |
+| shifted by 2.00 px | 2.00 | 2.02 to 2.07 | 0.26 to 0.35 | 2.000 to 2.010 | uncertain |
+| turned by 0.6° about its centre | −1.67 | −1.68 to −1.60 | 0.31 to 0.38 | 1.964 to 1.977 | pass |
+| square tab, 14 px high and 20 wide | not seen | 0.53 to 0.63 | 0.53 to 0.62 | 0.003 to 0.016 | uncertain |
+| the dent, hidden by a disc of radius 40 px | not seen | 0.53 to 0.63 | 0.53 to 0.62 | 0.004 to 0.019 | uncertain |
+
+- **A good part is off at its sharp corner only**, by up to 0.67 px over 12 places and angles and stations 1, 2 and 4 px apart. Elsewhere
+  it is off by at most 0.14 px.
+- **The ends of the bump and the dent**, where they cross 1 px, are within 4 px of the drawn ones.
+- **Narrow bumps** of 3 px height, at 16 positions between the stations, with `max_unseen` at 2.5 spacings:
+
+  | Width, px | Spacing, px | Share of the height that was read | Too much unseen |
+  |---:|---:|---|---:|
+  | 5 | 1.25 | 0.54 to 0.71 | 5 of 16 |
+  | 10 | 2.5 | 0.81 to 0.89 | 0 |
+  | 20 | 5 | 0.85 to 0.97 | 0 |
+  | 10 | 5 | 0.52 to 0.87 | 0 |
+  | 20 | 10 | 0.52 to 0.96 | 0 |
+
+  At 5 px the tracker misses up to three stations in a row, 3.8 px, and the rest read as little as 0.17 of the height.
+- **The largest of many points.** On 2000 perfect contours with independent noise, the largest `|d|` is on average 2.74 standard
+  deviations of a point for 100 stations and 3.44 for 1000. One contour in 100 is above 3.87 and 4.32.

@@ -151,8 +151,8 @@ pub struct ContourDeviation {
 ///
 /// # Noise
 /// `sigma` holds for one point, and the extremes are taken over all. On a perfect contour the
-/// largest `|d|` of independent points is about 2.7 `point_sigma` for 100 stations and 3.4 for 1000. So a good part
-/// reads too large, never too small for that reason, and close to a limit it can fail. With `k` at 4
+/// largest `|d|` of independent points is about 2.7 `point_sigma` for 100 stations and 3.4 for 1000. So on
+/// average the noise only makes the extremes larger, and a good part close to a limit can fail. With `k` at 4
 /// a [`Verdict::Fail`] is rarely the work of noise alone.
 ///
 /// # Errors

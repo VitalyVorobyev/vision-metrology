@@ -1,6 +1,6 @@
 # ADR-0032: The deviation from a nominal contour is a relation between points
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2027-01-01
 
 ## Context
@@ -22,11 +22,12 @@ and by default a minimum-zone fit without datums.
 - **`relate::contour_deviation` takes points, not an image**: the placed nominal as a `Curve`, the stations, and at each
   the edge point or nothing. All are in one unit, pixels or, through `ImageToPlane::map`, millimetres.
 - **The deviation is the distance to the nominal**, with the sign of `Curve`: positive towards `+n`, which is into a
-  closed curve of positive area. The nearest point is sought only on the stretch that is connected to the station and no
-  further from the edge point than the station is, so that the other wall of a slot is never taken.
+  closed curve of positive area. The nearest point is sought along the contour no further from the station than twice the
+  distance from the station to the edge point. That reaches round a right-angled corner, and not to the other wall of a slot.
 - **The result** has the deviation at each station, the `smallest` and the `largest`, and the `zone`, `2 · max |d|`, as
   `Measured`. Beside them are the `rms`, the share of the nominal that was seen and the longest stretch that was not.
-  `outside(&Tolerance)` lists the ranges beyond signed limits, which need not be symmetric.
+  `outside(&Tolerance)` lists the ranges beyond signed limits, which need not be symmetric. `check(&Tolerance, k)` is the worse
+  verdict of `smallest` and `largest` against the same limits, so the two cannot disagree.
 - **An unseen stretch never passes.** `max_unseen`, the longest distance along the nominal between two measured
   stations, is a required argument. Above it the values have `FitStatus::LowCoverage`, so `Tolerance::check` gives
   `Uncertain` in place of `Pass`, and `Fail` stays. No measured point at all is an `Error`, as in the fits.
@@ -49,7 +50,8 @@ and by default a minimum-zone fit without datums.
 - No rigid motion gives less than the minimum zone. So a best-fit `zone` within the limit shows that the minimum zone
   of the measured points is too; one beyond it does not show the opposite, because a local defect can double it.
 - A pose from a locator is itself a fit to the outline. A position tolerance needs a pose from the datum features.
-- A defect narrower than the station spacing can be read too small, and nothing in the result shows it.
+- A defect narrower than a few spacings is read too small, and one shorter than `max_unseen` can be lost: on a steep burr the
+  tracker finds no edge. The [guide](../../contour-deviation.md#what-was-not-seen) ties both settings to the narrowest defect.
 - Blur rounds a sharp nominal corner, and that reads as a deviation.
 - The value is not a statement of conformity to ISO 1101.
 - `relate` then needs the feature `curve`.
