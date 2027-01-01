@@ -289,55 +289,60 @@ fn the_stripe_is_found_again_after_a_step() {
     }
 }
 
-/// A reflection on fewer lines than the stripe does not take its place, however bright it is up to 30
-/// times the stripe.
+/// A glare on a few lines does not take the place of the stripe, however bright it is.
 #[test]
-fn a_brighter_reflection_far_away_is_ignored() {
+fn a_short_glare_is_ignored() {
     for (sigma, contrast, times) in [
         (0.0, 7.0, 30.0),
         (0.0, 50.0, 4.0),
         (1.0, 15.0, 9.0),
         (1.0, 10.0, 20.0),
-        (1.0, 80.0, 2.5),
         (10.0, 80.0, 2.5),
     ] {
         for (seed, at) in [(1, 105.0), (2, 130.0), (3, 180.0)] {
             let img = noisy_scene(seed, sigma, |x, y| {
-                let reflection = if y > 30 { contrast * times } else { 0.0 };
-                stripe(x, 60.0, contrast) + stripe(x, at, reflection)
+                let glare = if (50..60).contains(&y) {
+                    contrast * times
+                } else {
+                    0.0
+                };
+                stripe(x, 60.0, contrast) + stripe(x, at, glare)
             });
             for samples in extract_as_every_type(&img) {
                 let (right, wrong) = right_and_wrong(&samples, |_| 60.0);
+                let case = format!("noise {sigma}, contrast {contrast} x{times} at {at}");
                 assert!(
                     right >= H - 4 && wrong <= 3,
-                    "noise {sigma}, contrast {contrast} x{times} at {at}: {right} right, \
-                     {wrong} wrong"
+                    "{case}: {right} right, {wrong} wrong"
                 );
             }
         }
     }
 }
 
-/// Nor on a long scan, where the noise of so many lines adds up to more than the lead of the stripe.
+/// Over a long stretch the brighter light is taken for the stripe, and no line is lost for that. The
+/// path is the same when the last line is read first.
 #[test]
-fn a_brighter_reflection_that_comes_later_is_ignored_on_a_long_scan() {
-    for from in [10, 50] {
-        let mut noise = Noise(from as u64);
-        let img: Image<u8> = Image::from_fn(W, 5000, |x, y| {
-            let later = if y < from { 0.0 } else { 25.0 };
-            let v = 20.0 + stripe(x, 60.0, 10.0) + stripe(x, 140.0, later) + noise.normal();
-            v.round() as u8
-        });
-        let line = LaserExtractor::new()
-            .extract_line(&img, 0..5000, &LaserExtractConfig::default(), None)
-            .expect("a valid config");
-        let wrong = line.points().iter().filter(|p| p.x > 100.0).count();
-        assert!(wrong == 0, "from line {from}: {wrong} wrong");
+fn the_brighter_of_two_lights_wins_over_a_long_stretch() {
+    for at in [69.0, 76.0, 88.0, 140.0] {
+        for reversed in [false, true] {
+            let comes = |y: usize| if reversed { y < H - 30 } else { y >= 30 };
+            let truth = |y: usize| if comes(y) { at } else { 60.0 };
+            let img = scene(1, |x, y| {
+                let other = if comes(y) { 60.0 } else { 0.0 };
+                stripe(x, 60.0, 20.0) + stripe(x, at, other)
+            });
+            let (right, wrong) = right_and_wrong(&extract_default(&img), truth);
+            assert!(
+                right >= H - 1 && wrong <= 1,
+                "{at}, {reversed}: {right}, {wrong}"
+            );
+        }
     }
 }
 
-/// Nor does one of the whole length that is fainter than the stripe, when the stripe is dark on a few
-/// lines, one by one or together, or has a step.
+/// A reflection of the whole length that is fainter than the stripe does not take its place, when the
+/// stripe is dark on a few lines, one by one or together, or has a step.
 #[test]
 fn a_fainter_reflection_of_the_whole_stripe_is_ignored() {
     for share in [0.1, 0.3, 0.6] {
@@ -348,11 +353,12 @@ fn a_fainter_reflection_of_the_whole_stripe_is_ignored() {
             (8, 1, 0.0),
             (0, 1, 20.0),
             (0, 1, 1.5),
+            (0, 1, 6.0),
         ] {
-            let truth = |y: usize| 60.0 + if y < 57 { 0.0 } else { step };
+            let truth = |y: usize| 60.0 + if y < 20 { 0.0 } else { step };
             let is_dark = |y: usize| (0..dark).any(|i| y == 50 + i * apart);
-            for seed in 1..4 {
-                let img = noisy_scene(seed, 1.0, |x, y| {
+            for (seed, sigma) in [(1, 0.0), (2, 1.0), (3, 1.0)] {
+                let img = noisy_scene(seed, sigma, |x, y| {
                     let peak = if is_dark(y) { 0.0 } else { 100.0 };
                     stripe(x, truth(y), peak) + stripe(x, 140.0, 100.0 * share)
                 });
@@ -364,17 +370,22 @@ fn a_fainter_reflection_of_the_whole_stripe_is_ignored() {
     }
 }
 
-/// Grooves, ribs and a wide stripe on noise keep their lines.
+/// Grooves and ribs keep their lines, also beside a straight reflection, and so does a wide stripe.
 #[test]
 fn a_stripe_with_kinks_and_a_wide_one_are_followed() {
     let groove = |flank: usize| move |y: usize| 60.0 + (y % (2 * flank)).abs_diff(flank) as f64;
     let rib = |y: usize| if y / 10 % 2 == 0 { 60.0 } else { 65.0 };
     let shapes: [&dyn Fn(usize) -> f64; 4] = [&groove(5), &groove(6), &groove(8), &rib];
     for (i, truth) in shapes.into_iter().enumerate() {
-        for seed in 1..4 {
-            let img = scene(seed, |x, y| stripe(x, truth(y), 100.0));
+        for (seed, other) in [(1, 0.0), (2, 10.0), (3, 60.0)] {
+            let img = scene(seed, |x, y| {
+                stripe(x, truth(y), 100.0) + stripe(x, 160.0, other)
+            });
             let (right, wrong) = right_and_wrong(&extract_default(&img), truth);
-            assert!(right >= H - 1 && wrong <= 1, "{i}: {right}, {wrong}");
+            assert!(
+                right >= H - 1 && wrong <= 1,
+                "{i}, {other}: {right}, {wrong}"
+            );
         }
     }
     let cfg = LaserExtractConfig {
@@ -411,7 +422,7 @@ fn a_line_with_another_width_does_not_mislead() {
     assert_eq!(right_and_wrong(&extract_default(&img), |_| 60.0), (H, 0));
 }
 
-/// A stretch where the stripe is dim beside a bright reflection is followed as well.
+/// A short stretch where the stripe is dimmer than a reflection is followed as well.
 #[test]
 fn a_dim_stretch_beside_a_reflection_is_followed() {
     for (sigma, contrast, dimmed) in [
@@ -422,19 +433,16 @@ fn a_dim_stretch_beside_a_reflection_is_followed() {
     ] {
         for seed in 1..4 {
             let img = noisy_scene(seed, sigma, |x, y| {
-                let peak = if (60..90).contains(&y) {
-                    dimmed
-                } else {
-                    contrast
-                };
-                let reflection = if y >= 30 { 200.0 } else { 0.0 };
-                stripe(x, 60.0, peak) + stripe(x, 140.0, reflection)
+                let is_dim = (60..70).contains(&y);
+                let peak = if is_dim { dimmed } else { contrast };
+                stripe(x, 60.0, peak) + stripe(x, 140.0, 0.8 * contrast)
             });
             for samples in extract_as_every_type(&img) {
                 let (right, wrong) = right_and_wrong(&samples, |_| 60.0);
+                let case = format!("noise {sigma}, {contrast} dimmed to {dimmed}");
                 assert!(
                     right >= H - 4 && wrong <= 3,
-                    "noise {sigma}, {contrast} dimmed to {dimmed}: {right} right, {wrong} wrong"
+                    "{case}: {right} right, {wrong} wrong"
                 );
             }
         }

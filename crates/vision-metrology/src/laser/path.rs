@@ -2,9 +2,9 @@
 //!
 //! Each line offers a few candidate pairs of edges, or nothing. A path takes at most one from each
 //! line, in pieces. A piece earns 1 for each line it is on, or less where other edges as strong lie
-//! about it, or where a brighter pair is on the line that was there before. It pays for every
-//! deviation from a smooth course, and `min_lines` once. So it counts only when it goes on for longer
-//! than that, and a line that no piece needs stays empty.
+//! about it, or brighter light is on the line. It pays for every deviation from a smooth course, and
+//! `min_lines` once. So it counts only when it goes on for longer than that, and a line that no piece
+//! needs stays empty.
 //!
 //! A step or a kink does not end a piece. Its course may begin again at any candidate, for a price
 //! that grows with the jump. The price is more than a line earns, so that noise does not make a chain
@@ -51,22 +51,11 @@ const GAP_COST: f64 = 0.5;
 /// possible there, in pixels per line.
 const FIRST_SLOPE: f32 = 8.0;
 const MAX_SLOPE: f32 = 32.0;
-/// What a line earns less when another pair on it is stronger by [`FAINT`] or more, and in proportion
-/// below that. On a short scan it is more, so that over all lines it comes to half of what a piece pays.
-///
-/// Only light that was there first counts, or on the same line. A reflection that comes later may be
-/// much brighter than the stripe. Light that comes back after a dark stretch is not new.
-const FAINT_COST: f32 = 0.25;
-const FAINT: f32 = 0.3;
-/// What a line earns less when light on it was there before, for half of what a piece needs or longer. Else on a
-/// long scan the noise of the pairs would decide.
-const LATER_COST: f32 = 0.05;
-/// Pairs on a common course are the same light when the fainter has this share of the strength of the
-/// other.
-const SAME_LIGHT: f32 = 0.3;
-/// What it earns less when a pair that overlaps this one, so another choice of edges on the same
-/// light, is much stronger. In proportion again.
-const BLUR_COST: f32 = 2.0;
+/// What a line earns less with a pair fainter than the brightest light on it, times the share by which
+/// it is fainter: at most what a line without a pair costs. So a fainter reflection of the whole stripe
+/// costs more than steps and kinks of the stripe, and a short glare is not worth the jumps there and
+/// back.
+const FAINT_COST: f32 = 1.5;
 /// The number of points that the slope is fitted to, once there are as many.
 const SLOPE_POINTS: f32 = 6.0;
 /// The number of points that the width and the strength are averaged over.
@@ -105,10 +94,6 @@ struct Node {
     value: f64,
     /// What its line earned of that.
     earned: f64,
-    /// The line on which its light was first seen, over all paths that follow it.
-    seen: u32,
-    /// Whether a later line has the same light, near where its course goes.
-    goes_on: bool,
     course: Course,
 }
 
@@ -154,31 +139,22 @@ impl Course {
     /// What it costs to go on to `pair`, `d` pixels from the expected centre and `lines` further on.
     fn cost(&self, pair: &Pair, d: f32, lines: f32) -> f32 {
         let scale = tolerance(self.width);
-        let position = if self.again {
+        // Of two flat flanks each moves on its own, so the width needs more room still.
+        let room = WIDTH_JITTER * scale * scale.sqrt();
+        let width = ((pair.width() - self.width) / room).powi(2);
+        if self.again {
             // Otherwise a jump would be cheaper in two steps.
-            JUMP_COST * d.abs() / scale
-        } else if self.points == 1.0 {
+            return JUMP_COST * d.abs() / scale + width + self.change_cost(pair);
+        }
+        let position = if self.points == 1.0 {
             (d.abs() / (FIRST_SLOPE * lines)).min(1.0)
         } else {
             (d / (JITTER * scale)).powi(2)
         };
-        // Of two flat flanks each moves on its own, so the width needs more room still.
-        let room = WIDTH_JITTER * scale * scale.sqrt();
-        let width = ((pair.width() - self.width) / room).powi(2);
-        let strength = if self.again && !self.is_same_light(pair) {
-            // Nor would two steps be a cheaper way to other light.
-            self.change_cost(pair)
-        } else {
-            let (a, b) = (pair.strength, self.strength);
-            (a.max(b) / a.min(b) - 1.0).powi(2).min(STRENGTH_COST)
-        };
         let shape = position + width;
-        (shape + strength - FREE_COST).max(NOISE_COST * shape.min(1.0))
-    }
-
-    fn is_same_light(&self, pair: &Pair) -> bool {
         let (a, b) = (pair.strength, self.strength);
-        a.min(b) >= SAME_LIGHT * a.max(b)
+        let strength = (a.max(b) / a.min(b) - 1.0).powi(2).min(STRENGTH_COST);
+        (shape + strength - FREE_COST).max(NOISE_COST * shape.min(1.0))
     }
 
     /// What the change of strength costs where the course begins again at `pair`.
@@ -215,12 +191,8 @@ pub(super) struct Path {
     /// For each candidate of a line, the value of the best path whose course begins again there, and
     /// the node before.
     again: Vec<(f64, u32)>,
-    /// The strongest light that ended: the lines on which it was first and last seen, and its course.
-    ended: Option<(u32, u32, Course)>,
     /// What a piece costs once.
     enter: f64,
-    /// What the faintest candidates of a line earn less.
-    faint_cost: f32,
     /// The lines from which on a piece pays that in full, though the scan cuts it off.
     min_lines: usize,
     max_gap: usize,
@@ -234,11 +206,9 @@ impl Path {
         self.lines.clear();
         self.lines.push(0);
         self.best.clear();
-        self.ended = None;
         let least = min_lines.min(lines.div_ceil(2)).max(1);
         // So that exactly `least` are worth it.
         self.enter = least as f64 - 0.5;
-        self.faint_cost = FAINT_COST.max(0.5 * self.enter as f32 / lines as f32);
         // A short scan has asked for less already.
         self.min_lines = if least < min_lines { 0 } else { least };
         // Beyond this a new piece costs less.
@@ -263,8 +233,6 @@ impl Path {
             begin: line as u32,
             value: new,
             earned: 0.0,
-            seen: line as u32,
-            goes_on: false,
             course: Course::start(pair, false),
         }));
         self.again.clear();
@@ -279,22 +247,15 @@ impl Path {
                     continue;
                 }
                 let (expected, reach) = prev.course.ahead(lines);
-                let (course, at, seen) = (prev.course, prev.pair, prev.seen);
-                let mut goes_on = prev.goes_on;
-                let close = REACH * tolerance(at.width());
+                let (course, at) = (prev.course, prev.pair);
                 for (i, pair, d) in near(candidates, expected, reach) {
                     let cost = course.cost(pair, d, lines);
                     let value = value - f64::from(cost);
                     let node = &mut self.nodes[first + i];
-                    if d.abs() <= close && cost < 1.0 && course.is_same_light(pair) {
-                        goes_on = true;
-                        node.seen = node.seen.min(seen);
-                    }
                     if value > node.value {
                         (node.value, node.before) = (value, j as u32);
                     }
                 }
-                self.nodes[j].goes_on = goes_on;
                 let value = value - f64::from(AGAIN_COST);
                 if value <= new {
                     continue;
@@ -311,50 +272,13 @@ impl Path {
             }
         }
 
-        // Light of which no line within reach has more has ended. It may come back anywhere.
-        if line > self.max_gap + 1 {
-            for node in &self.nodes[self.nodes_of(line - self.max_gap - 2)] {
-                let is_piece = f64::from(node.line - node.seen) >= self.enter;
-                let counts_more = self.ended.is_none_or(|(seen, _, course)| {
-                    if course.is_same_light(&node.pair) {
-                        node.seen < seen
-                    } else {
-                        node.course.strength > course.strength
-                    }
-                });
-                if !node.goes_on && is_piece && counts_more && !self.is_still_there(node) {
-                    self.ended = Some((node.seen, node.line, node.course));
-                }
-            }
-        }
-        // Light that ends where the course begins again has moved there, unless that was lit before.
-        for (node, &(_, before)) in (first..).zip(&self.again) {
-            if before != NONE {
-                let before = self.nodes[before as usize];
-                if !before.goes_on
-                    && self.nodes[node].seen > before.line
-                    && !self.is_still_there(&before)
-                {
-                    self.nodes[node].seen = before.seen;
-                }
-            }
-        }
+        // Light goes on from the lines before. A hot pixel does not.
+        let light = self.nodes[first..].iter().filter(|n| n.before != NONE);
+        let brightest = light.fold(0.0, |peak: f32, n| peak.max(n.pair.strength));
         let mut best = (idle, idle_end);
         for (i, pair) in candidates.iter().enumerate() {
             let node = first + i;
-            let seen = self.first_seen(&self.nodes[node]);
-            let strongest = self.nodes[first..first + candidates.len()]
-                .iter()
-                .filter(|n| self.first_seen(n) <= seen)
-                .fold(0.0f32, |m, n| m.max(n.pair.strength));
-            let faint = ((1.0 - pair.strength / strongest) / FAINT).min(1.0);
-            let came_later = self.nodes[first..first + candidates.len()].iter().any(|n| {
-                let apart = n.pair.center - pair.center;
-                f64::from(self.first_seen(n)) + 0.5 * self.enter <= f64::from(seen)
-                    && 2.0 * apart.abs() > n.pair.width() + pair.width()
-            });
-            let less = self.faint_cost * faint + if came_later { LATER_COST } else { 0.0 };
-            let earned = f64::from(earned(pair, candidates, edges) - less);
+            let earned = f64::from(earned(pair, brightest, edges));
             let before = self.nodes[node].before;
             if before != NONE {
                 let prev = &self.nodes[before as usize];
@@ -390,35 +314,6 @@ impl Path {
         }
         self.best.push(best);
         self.lines.push(self.nodes.len() as u32);
-    }
-
-    /// The line on which the light of `node` was first seen, before a dark stretch if it may have come
-    /// back. It is not kept in the node: noise would hand it on.
-    fn first_seen(&self, node: &Node) -> u32 {
-        match self.ended {
-            Some((seen, last, course)) if node.seen > last && course.is_same_light(&node.pair) => {
-                seen
-            }
-            _ => node.seen,
-        }
-    }
-
-    /// Whether a line within reach has the light of `node` near it or where its course goes, or light as old
-    /// and as strong anywhere. Then `node` is a stray pair beside light that goes on.
-    fn is_still_there(&self, node: &Node) -> bool {
-        let next = node.line as usize + 1;
-        let end = self.lines.get(next + self.max_gap + 1);
-        let end = end.map_or(self.nodes.len(), |&end| end as usize);
-        self.nodes[self.lines[next] as usize..end]
-            .iter()
-            .any(|later| {
-                let (expected, _) = node.course.ahead((later.line - node.line) as f32);
-                let near = node.pair.width() + REACH * tolerance(node.pair.width());
-                let at = later.pair.center;
-                let is_near = (at - expected).abs().min((at - node.pair.center).abs()) <= near;
-                is_near && node.course.is_same_light(&later.pair)
-                    || later.seen <= node.seen && later.course.strength >= node.course.strength
-            })
     }
 
     /// Call `found` with every line that has a stripe, and its pair.
@@ -551,16 +446,9 @@ fn near(candidates: &[Pair], center: f32, reach: f32) -> impl Iterator<Item = (u
         .take_while(move |&(_, _, d)| d <= reach)
 }
 
-/// What a line earns with `pair`: less where many `edges` are as strong, or where another of the
-/// `candidates` has stronger edges on the same light.
-fn earned(pair: &Pair, candidates: &[Pair], edges: &[EdgePeak]) -> f32 {
-    let overlaps = |p: &&Pair| p.left < pair.right && pair.left < p.right;
-    let same_light = candidates
-        .iter()
-        .filter(overlaps)
-        .fold(0.0f32, |m, p| m.max(p.strength));
-    let blur = 1.0 - pair.strength / same_light;
-
+/// What a line earns with `pair`: less beside `brightest` light, and less where many `edges` are as
+/// strong.
+fn earned(pair: &Pair, brightest: f32, edges: &[EdgePeak]) -> f32 {
     let least = 0.5 * RIVAL_STRENGTH * pair.strength;
     let own = OWN_FLANK * pair.width();
     let is_own = |x: f32| (x - pair.left).abs() <= own || (x - pair.right).abs() <= own;
@@ -573,6 +461,7 @@ fn earned(pair: &Pair, candidates: &[Pair], edges: &[EdgePeak]) -> f32 {
         .filter(|e| e.strength >= least && !is_own(e.x))
         .take(enough)
         .count();
+    let faint = 1.0 - pair.strength / brightest.max(pair.strength);
     // Two rivals cost nothing.
-    1.0 - RIVAL_COST * strong.saturating_sub(2) as f32 - BLUR_COST * blur
+    1.0 - RIVAL_COST * strong.saturating_sub(2) as f32 - FAINT_COST * faint
 }
