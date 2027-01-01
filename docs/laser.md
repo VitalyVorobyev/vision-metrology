@@ -109,7 +109,7 @@ comes first. An image read from its last line gives the same stripe, but where t
 
   | Shape of the stripe | Lost beside a reflection of |
   |---|---:|
-  | Waves whose slope changes by up to 0.2 px per line from one line to the next | 90% |
+  | Bends whose slope changes by up to 0.2 px per line from one line to the next | 90% |
   | 0.4 to 0.8 px | 70 to 80% |
   | 1 px | 70% |
   | 1.25 to 1.5 px | 50 to 60% |
