@@ -48,7 +48,7 @@ stripe, and lines with a wrong centre or a false one. 0.5.0 followed the stripe 
   the default, it is 92.7 and 95.4%.
 - **Lines that count little among rivals** (edges about as strong within 100 px) are for uneven noise and texture. Without that rule the mean of wrong
   lines over the 701 scenes is 2.2%, not 1.0%.
-- **`min_lines` stays at 12.** At 8 a stripe of 60 lines beside bands of brightness gets worse, and the mean of wrong lines is 1.3%.
+- **`min_lines` stays at 12.** At 8 the mean is the same, but a crop of 30 px with a brightness step and no stripe has false lines on 62%, not on 26%.
 - **Grooves still count as a stripe where there is none.** The scene with ripples of 15 px and 10 grey levels has no false line, but with another phase of the ripples 98% are false,
   and 100% with 0.5.0.
 

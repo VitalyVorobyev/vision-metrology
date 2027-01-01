@@ -2222,7 +2222,7 @@ const ROWS: &[Row] = &[
         sigma_envelope: 0.01,
     },
     Row {
-        // Measured: |bias| 0.0138, sigma 0.0197. ~1.5x, rounded.
+        // Measured: |bias| 0.0134, sigma 0.0194. ~1.5x, rounded.
         name: "height_map_volume",
         measure: laser_features::dome_volume,
         bias_envelope: 0.02,

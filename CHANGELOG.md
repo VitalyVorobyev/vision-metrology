@@ -54,8 +54,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **A clean stripe takes longer than before**: 3.8 times the instructions with edge thresholds of 4, and 22 times with the default of 0. An image of
   noise alone takes fewer. Also in Python and the npm package.
 - **`Edge1DDetector` needs fewer instructions**, with the same results to the bit.
-- **`Profile::end_of_face` leaves out the dim samples on a sharp edge**, since their light comes from two heights, and one sample missing there.
-  The gap over a floor 0.5 mm deep has no bias on simulated scans.
+- **`Profile::end_of_face` leaves out the dim samples on a sharp edge**, since their light comes from two heights, and passes one sample missing there.
+  The gap over a floor keeps no bias on simulated scans. A face that fades to below half its brightness within two samples ends half a sample short beside a floor.
 - **Nothing found is never an exception.** In Python, `Caliper.measure` and `measure_pairs` return a sequence with a `reject`,
   and `RibbonCapper.measure` a `RibbonEnd` with its `cap` or `reject`. `MetrologyModel::add` refuses an object that no image can be
   measured with, in place of an error in every later result.
@@ -174,6 +174,7 @@ Rows in bold run without an error and give other results.
 | `LaserExtractTuning::max_gap_scans`, in Python `max_gap_scans` | `max_gap_lines` | the compiler; an exception in Python |
 | **`LaserExtractor` reported a stripe of any length** | **Only pieces of `min_lines` lines, 12 by default. Lower it for shorter ones** | **nothing** |
 | **A stripe that was there before a brighter reflection was followed past it** | **Mask the reflection, or pass only the lines without it as the scan range** | **nothing** |
+| **`Profile::end_of_face` counted the dim samples on a sharp edge beside a floor** | **They are left out, so an end may move by up to one sample. Check a gap or a flush that only just held its limit** | **nothing** |
 | **`LaserStripe::score` fell with the distance from the expected centre** | **Twice the strength of the weaker edge. Check a `min_score` that was only just enough** | **nothing** |
 | `SurfaceInspector::new` accepted a reference of 3 to 9 images with the default settings | `InsufficientData`, in Python `ValueError`. Add good images, or set `min_images` | the error, at run time |
 | **`Histogram::percentile` and `stretch_contrast` could take a neighbouring value for a percentage such as 99.9, too high or too low** | **The value at the exact rank. Percentages that `f32` holds exactly, such as 1, 50 and 99, give the same as before** | **nothing** |
