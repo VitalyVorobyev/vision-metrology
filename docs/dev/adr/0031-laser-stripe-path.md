@@ -59,7 +59,7 @@ The scene is dark apart from the laser. Images with other light in view are out 
 
 ## Open
 
-- **The default thresholds of 0 are slow on a clean stripe**: 22 times the instructions of 0.5.0, and 3.8 times with
+- **The default thresholds of 0 are slow on a clean stripe**: 23 times the instructions of 0.5.0, and 3.8 times with
   thresholds of 4 ([evidence](../../evidence/edges-and-calipers.md#choosing-the-stripe)).
 - **Grooves as smooth as a stripe** count as one where there is none.
 

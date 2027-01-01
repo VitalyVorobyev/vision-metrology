@@ -84,14 +84,14 @@ a straight reflection of 60%. And from how many lines on a reflection takes the 
 | **1.5** | 0, 0, 0 | 0, 0% | 12 to 19 | 20 to 30 | 42 to 48 |
 
 From 1.35 on every stripe is kept. The smallest value would gain a dim stretch of a few lines, so the factor is the cost of a missing line. The ribs count as 0.5.0 finds them, which leaves
-up to 71% of the lines of some of them empty. On images that took no part in the choice, 1.5 gives the same, and at a reflection of 80% loses 43% of the grooves and 39% of the ribs.
+up to 71% of the lines of some of them empty. On images that took no part in the choice, 1.5 gives the same, and at a reflection of 80% loses 39% of the grooves and 35% of the ribs. The rows other than 1.5 were measured before light on three lines in a row counted ([ADR-0031](../dev/adr/0031-laser-stripe-path.md)).
 
 **A stripe that is not on all lines.** 2,400 random scans of 200 to 1000 lines: the stripe begins late, ends early or is dark for 15 to 60 lines, beside a slanted reflection of 15 to 85%, 40 to 150 px away, that runs along with it.
 Read by rows, by columns, bottom-up and mirrored, none has more than 30% of the stripe's lines on the reflection. Read from its last line, the result differs on up to 4 lines where the path changes from one light to the other.
 A stripe that begins at a slope of 8 px a line is lost in 2 of 10 scans beside a reflection of 80%.
 
 **A reflection brighter than the stripe wins, where 0.5.0 kept the stripe.** That is the one large loss among the scenes: in 25 of the 726 a reflection 2 to 12 times as bright begins 10 lines after the stripe.
-There 4.9% of the lines are right, the first ten of each scan, and 89.6% with 0.5.0. In the other 521 scenes with a stripe the path finds 93.9% of the lines, and 0.5.0 92.5%. 0.5.0 kept it only when the scan began before the reflection did. Of a stripe of 200 lines beside a reflection 2.5 times as
+There 4.8% of the lines are right, the first ten of each scan, and 89.6% with 0.5.0. In the other 521 scenes with a stripe the path finds 93.9% of the lines, and 0.5.0 92.5%. 0.5.0, with its defaults, kept it only when the scan began before the reflection did. Of a stripe of 200 lines beside a reflection 2.5 times as
 bright from line 10 on, it finds 100% of the lines from the top and 2% from the bottom. The path finds 5% in both.
 
 **Real images** of a stripe in the dark, from eleven sets of three private heads, cameras of 720×540 px. Columns with a stripe:
@@ -113,9 +113,9 @@ all poses of that set. The rules for steps, wide stripes and reflections were ch
 
 | | Thresholds 4: 0.5.0 | Path | Thresholds 0: 0.5.0 | Path |
 |---|---:|---:|---:|---:|
-| Clean stripe | 23 | 87 | 31 | **692** |
+| Clean stripe | 23 | 88 | 31 | **707** |
 | Stripe with a reflection | 187 | 100 | 31 | **698** |
-| Noise, no stripe | 517 | 74 | 987 | 688 |
+| Noise, no stripe | 517 | 74 | 987 | 692 |
 | Black | 22 | 87 | 24 | 201 |
 
 0.5.0 looked at 64 px about a stripe that it followed. The path needs the edges of whole lines, and with thresholds of 0 every ripple of

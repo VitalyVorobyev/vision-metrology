@@ -53,7 +53,7 @@ const FIRST_SLOPE: f32 = 8.0;
 const MAX_SLOPE: f32 = 32.0;
 /// What a line earns less with a pair fainter than the brightest light on it, times the share by which
 /// it is fainter: at most what a line without a pair costs. So a fainter reflection of the whole stripe
-/// costs more than steps and kinks of the stripe, and a short glare is not worth the jumps there and
+/// costs more than a few steps and kinks of the stripe, and a short glare is not worth the jumps there and
 /// back.
 const FAINT_COST: f32 = 1.5;
 /// Light counts there when a path leads to it, or when it is on this many lines in a row, whatever
