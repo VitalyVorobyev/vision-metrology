@@ -7,7 +7,7 @@ polylines into geometric primitives.
 
 <figure>
   <img src="../assets/showcase-contours.png" alt="Traces of a circuit board outlined by fitted lines and arcs" width="640" />
-  <figcaption>Part of a circuit board without solder joints, at four times the photo's size. Fitted lines (green) and arcs (amber) follow 99% of the outlines within 2 px. An AI model, not a person, read the outlines and the widths from the photo. The false piece (rose) is a bright spot in a via, the rose dots are points of the outlines that no piece follows, and the violet stretch is neither a line nor an arc. At the 16 cyan stations the width of the trace has an rms error of 0.35 px, where its two readings differ by 0.37 px. Outlines moved by 1 px fail the check.</figcaption>
+  <figcaption>Part of a circuit board without solder joints, at four times the photo's size. Fitted lines (green) and arcs (amber) follow 99% of the outlines within 2 px. An AI model, not a person, read the outlines and the widths from the photo. The false piece (rose) is a bright spot in a via, the rose dots are points of the outlines that no piece follows, and the violet stretch is neither a line nor an arc. At the 16 cyan stations the width of the trace has an rms error of 0.36 px, where its two readings differ by 0.37 px. Outlines moved by 1 px fail the check.</figcaption>
 </figure>
 
 ## Building `ContourGraph`

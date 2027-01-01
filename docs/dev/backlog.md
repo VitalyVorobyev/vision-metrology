@@ -214,6 +214,9 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   before the centroid, would remove the need to choose it.
 - **Fitted contour pieces have no polarity and no covariance.** A width between two pieces needs both: which side is
   bright, and how certain each edge is.
+- **`segment_polyline` takes seconds on some long contours.** Two shapes still cost the cube of their points: a ring
+  with ripple of 0.95 px and one spike of 5 px, and a zigzag 1.8 px high with one spike. 30,000 points took 2.9 and
+  2.3 s on a busy machine, 10,000 under 0.1 s. Nearly straight noise of σ 0.5 px takes [6 s](../evidence/pcb.md#pcb-stage-timings).
 - **The first guess of `fit_circle`** in `fit/circle.rs` mixes the polynomials of Taubin and Pratt. The least-squares
   steps after it hide the difference. `contour/moments.rs` has Taubin's.
 

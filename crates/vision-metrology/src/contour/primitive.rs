@@ -282,7 +282,7 @@ pub fn segment_contour_edge(
 ///   the points beside a place better than one does.
 ///
 /// The time grows with the number of points, and with the square of the number of breaks that
-/// one line or arc could span.
+/// one line or arc could span. Long noisy contours can take seconds at 30,000 points.
 ///
 /// # Errors
 /// [`Error::InvalidConfig`] when `cfg` fails [`ContourSegmentConfig::validate`].

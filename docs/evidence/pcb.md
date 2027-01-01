@@ -340,6 +340,9 @@ start-up and loading are not in it:
 At best the 30,000 points of the thread took 0.44 s, the rough outline 0.13 s and the walk 0.11 s, on a busy machine. The work grows with the square of
 the number of flanks.
 
+**Long noisy contours still take seconds.** 30,000 nearly straight points took 3.3 to 3.8 s with noise of σ 0.3 px and 6.1 to 6.3 s with σ 0.5 px,
+on a busy machine, at the default limits. At 10,000 points and σ 0.5 px it was 0.6 s.
+
 The fits took 10.8 ms and the three together 23.4 ms before the edge detector closed gaps
 [near 45°](edges-and-calipers.md#edges-near-45-in-noise): the edges are longer now. Detection took 4.67 ms. That change explains only
 a small part of its gain, 0.93 of the processor cycles; the rest was not looked into. Against the detector before the change, in cycles,
