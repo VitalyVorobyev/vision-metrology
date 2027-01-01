@@ -3,8 +3,8 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use vision_metrology::laser::{
-    CenterSmoothing, CoarseMethod, ColAccess, LaserExtractConfig, LaserExtractTuning,
-    LaserExtractor, LaserSample, ScanAxis,
+    CenterSmoothing, ColAccess, LaserExtractConfig, LaserExtractTuning, LaserExtractor,
+    LaserSample, ScanAxis,
 };
 use vision_metrology::{Edge1DConfig, ImageView};
 
@@ -27,14 +27,12 @@ pub struct LaserStripeConfig {
     /// Scan direction.
     pub axis: LaserAxis,
     /// Lowest detection score of a valid sample, in grey levels. The score is the
-    /// strength of the weaker edge, doubled, reduced by 2% per pixel between the stripe
-    /// and where the last scans lead to expect it.
+    /// strength of the weaker edge, doubled.
     pub min_score: f32,
-    /// How many times as strong as the other pairs of edges on its scan a stripe must be,
-    /// `[0, 1000]`; a few stronger ones do no harm. 0 accepts noise as well; 3 keeps scans
-    /// without a stripe empty.
-    #[schemars(range(min = 0.0, max = 1000.0))]
-    pub min_lead: f32,
+    /// The shortest piece of stripe that counts, scans, `[1, 100000]`. A piece follows a smooth
+    /// course; one among many edges as strong, as in strong noise, needs up to 4 times as many.
+    #[schemars(range(min = 1, max = 100_000))]
+    pub min_lines: usize,
     /// Smallest stripe width, pixels.
     #[schemars(range(min = 0.0))]
     pub min_width: f32,
@@ -44,17 +42,9 @@ pub struct LaserStripeConfig {
     /// Gaussian smoothing of each scan, pixels, `[0.3, 20]`.
     #[schemars(range(min = 0.3, max = 20.0))]
     pub sigma: f32,
-    /// Largest distance of the centre from where the last scans lead to expect it,
-    /// pixels.
-    #[schemars(range(min = 0.0))]
-    pub max_jump_px: f32,
     /// Half-window of a running median over the centres, scans, `[0, 100]`;
     /// `null` reports the centres as detected.
     pub median_half_window: Option<usize>,
-    /// Largest distance of the stripe from the brightest spot of its scan, pixels, for
-    /// images with a lit target in view; 8 suits a stripe up to 10 px wide. `null` searches
-    /// the whole scan, and takes the edges of such a target for a stripe.
-    pub search_half_width: Option<usize>,
 }
 
 impl Default for LaserStripeConfig {
@@ -66,17 +56,12 @@ impl Default for LaserStripeConfig {
                 ScanAxis::Cols { .. } => LaserAxis::Columns,
             },
             min_score: d.min_score,
-            min_lead: d.tuning.min_lead,
+            min_lines: d.min_lines,
             min_width: d.min_width,
             max_width: d.max_width,
             sigma: d.tuning.edge_cfg.sigma,
-            max_jump_px: d.tuning.max_jump_px,
             median_half_window: match d.tuning.smoothing {
                 CenterSmoothing::Median { half_window } => Some(half_window),
-                _ => None,
-            },
-            search_half_width: match d.tuning.coarse {
-                CoarseMethod::NearBrightest { search_half_width } => Some(search_half_width),
                 _ => None,
             },
         }
@@ -86,11 +71,15 @@ impl Default for LaserStripeConfig {
 impl LaserStripeConfig {
     fn validate(&self) -> Result<(), String> {
         in_range("min_score", self.min_score, -1.0e9, 1.0e9)?;
-        in_range("min_lead", self.min_lead, 0.0, 1.0e3)?;
+        if !(1..=100_000).contains(&self.min_lines) {
+            return Err(format!(
+                "min_lines must be 1 to 100000, got {}",
+                self.min_lines
+            ));
+        }
         in_range("min_width", self.min_width, 0.0, 1.0e6)?;
         in_range("max_width", self.max_width, self.min_width, 1.0e6)?;
         in_range("sigma", self.sigma, 0.3, 20.0)?;
-        in_range("max_jump_px", self.max_jump_px, 0.0, 1.0e6)?;
         match self.median_half_window {
             Some(n) if n > 100 => Err(format!("median_half_window must be at most 100, got {n}")),
             _ => Ok(()),
@@ -100,12 +89,7 @@ impl LaserStripeConfig {
     // Names every library field, so a new one fails to compile here.
     fn extract_config(&self) -> LaserExtractConfig {
         let LaserExtractTuning {
-            coarse,
-            roi_half_width,
-            max_jump_px: _,
-            max_gap_scans,
-            prior_weight,
-            min_lead: _,
+            max_gap_lines,
             edge_cfg,
             smoothing: _,
         } = LaserExtractTuning::default();
@@ -119,15 +103,9 @@ impl LaserStripeConfig {
             min_score: self.min_score,
             min_width: self.min_width,
             max_width: self.max_width,
+            min_lines: self.min_lines,
             tuning: LaserExtractTuning {
-                coarse: self.search_half_width.map_or(coarse, |search_half_width| {
-                    CoarseMethod::NearBrightest { search_half_width }
-                }),
-                roi_half_width,
-                max_jump_px: self.max_jump_px,
-                max_gap_scans,
-                prior_weight,
-                min_lead: self.min_lead,
+                max_gap_lines,
                 edge_cfg: Edge1DConfig {
                     sigma: self.sigma,
                     derivative: edge_cfg.derivative,

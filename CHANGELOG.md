@@ -54,15 +54,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Figures that measure.** Each figure from a real photo states a number against labels, a print or a published mask, and the generator refuses
   results that are wrong on purpose. Outlines and widths of traces on a board photo are new labels. Figures that prove nothing
   say "Illustration".
-- **`CoarseMethod::NearBrightest`: laser stripes with a lit target in view**, in Python and the npm package
-  `search_half_width`. Since 0.4.4 the whole line is searched for a stripe, and the edges of a visible target are taken for one
-  where there is none: on 52% of the columns of a real target. Near the brightest spot it is 5%, less than in
-  0.4.2, with edge thresholds of 4 grey levels, which only Rust can set. Without them it is 24%, or 13% with `min_lead` 3.
-  A stripe beside something brighter is lost. The default stays as it is
-  ([which to choose](docs/laser.md#a-lit-target-in-view)).
 
 ### Changed
 
+- **`LaserExtractor` chooses the stripe over all scan lines together**, and a line without a stripe stays empty. Over 701 simulated scenes
+  1.0% of the lines are wrong or false, where 0.5.0 had 19%; on even noise it is 0%, where it was 69%. A fainter reflection is passed over
+  ([limits](docs/laser.md#how-the-stripe-is-chosen)): up to 90% of the brightness of a straight stripe, and 40 to 60% beside high ribs and tight bends. **A brighter one takes the place of the stripe**, also where the stripe is dim beside it
+  for 12 lines or more. 0.5.0 kept the stripe with its defaults if the scan began before the reflection did. The scene must be dark apart from the laser. **Pieces shorter than `min_lines`, 12 by default, are no longer found**: 2% of the columns of real stripes, and 1 to 11% with edge thresholds of 4
+  grey levels ([how it works](docs/laser.md#how-the-stripe-is-chosen), [evidence](docs/evidence/edges-and-calipers.md#choosing-the-stripe)).
+  **A clean stripe takes longer than before**: 3.8 times the instructions with edge thresholds of 4, and 23 times with the default of 0. An image of
+  noise alone takes fewer. Also in Python and the npm package.
+- **`Edge1DDetector` needs fewer instructions**, with the same results to the bit.
+- **`Profile::end_of_face` leaves out the dim samples on a sharp edge**, since their light comes from two heights, and passes one sample missing there.
+  The gap over a floor keeps no bias on simulated scans. A face that fades to below half its brightness within two samples ends half a sample short beside a floor.
 - **Nothing found is never an exception.** In Python, `Caliper.measure` and `measure_pairs` return a sequence with a `reject`,
   and `RibbonCapper.measure` a `RibbonEnd` with its `cap` or `reject`. `MetrologyModel::add` refuses an object that no image can be
   measured with, in place of an error in every later result.
@@ -177,6 +181,12 @@ Rows in bold run without an error and give other results.
 | `TranslationEstimator` accepted pairs with 15 to 30% of scattered dead pixels | `InsufficientSupport` on small images. Fill single dead pixels from their neighbours and leave them out of the mask, or set `min_support` to 100, which helps up to 20% but still refuses some | the status |
 | `TranslationEstimator` accepted pairs whose quadrants move differently, because the pull towards half pixels hid it | `ModelMismatch`, and another set of pairs is accepted when the images are exchanged. If such pairs have to pass, raise `RegionCheck::bias_floor_px` to the disagreement that you allow, divided by 5.3: the default of 0.1 allows 0.53 px | the status |
 | **`InspectConfig::min_images` was 3 by default** | **10. Pixels learned from 3 to 9 images are no longer judged, and `judged` is smaller. Add good images, or set `min_images: 3`** | **nothing** |
+| `LaserExtractTuning::{coarse, roi_half_width, max_jump_px, prior_weight, min_lead}`, `CoarseMethod`; in Python the settings of the same names; in the npm tool `min_lead` and `max_jump_px` | Delete them. For `min_lead` nothing is needed, since lines without a stripe stay empty | the compiler; an exception in Python; an error of the npm tool |
+| `LaserExtractTuning::max_gap_scans`, in Python `max_gap_scans` | `max_gap_lines` | the compiler; an exception in Python |
+| **`LaserExtractor` reported a stripe of any length** | **Only pieces of `min_lines` lines, 12 by default. Lower it for shorter ones** | **nothing** |
+| **A stripe that was there before a brighter reflection was followed past it** | **Mask the reflection, or pass only the lines without it as the scan range** | **nothing** |
+| **`Profile::end_of_face` counted the dim samples on a sharp edge beside a floor** | **They are left out, so an end may move by up to one sample. Check a gap or a flush that only just held its limit** | **nothing** |
+| **`LaserStripe::score` fell with the distance from the expected centre** | **Twice the strength of the weaker edge. Check a `min_score` that was only just enough** | **nothing** |
 | `SurfaceInspector::new` accepted a reference of 3 to 9 images with the default settings | `InsufficientData`, in Python `ValueError`. Add good images, or set `min_images` | the error, at run time |
 | **`Histogram::percentile` and `stretch_contrast` could take a neighbouring value for a percentage such as 99.9, too high or too low** | **The value at the exact rank. Percentages that `f32` holds exactly, such as 1, 50 and 99, give the same as before** | **nothing** |
 | **`Edge2DDetector` left gaps in edges near 45°, so `min_component_size`, `min_length` or a score cutoff may be set for the pieces** | **Longer edges, up to 5% more edgels and more junctions in texture. Check cutoffs that were only just enough** | **nothing** |

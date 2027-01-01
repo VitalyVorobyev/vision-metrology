@@ -56,148 +56,118 @@ Reuse one extractor over a sequence: it keeps its buffers.
 | `axis` | rows | The stripe runs closer to horizontal: scan columns |
 | `min_width`, `max_width` | 2–10 px | Always check these against your stripe. The width is the distance between its two edges, not its full extent: about 4.8 px for a Gaussian stripe of σ 2 px |
 | `min_score` | 0 | Reflections or texture are taken for the stripe where it is missing. The score is twice the strength of the weaker edge, about half the contrast for a stripe of σ 1.5 px, so it scales with the image's intensity |
-| `min_lead` | 0 | Some lines have no stripe, and the surface has few reflections: set 3, so that they report none. See [below](#noise-and-reflections) |
-| `max_jump_px` | 8 px | The surface has steps that move the stripe further between neighbouring lines: set the largest step. Or a reflection is [nearer than this](#noise-and-reflections) |
-| `prior_weight` | 0.02 | A brighter reflection lies within `max_jump_px`. A pair of edges `d` px from the expected centre has its score divided by `1 + prior_weight · d`. For a faint stripe that is being followed, `d` is the distance from the bright spot near that centre, and counts 8 times |
-| `coarse`: `NearBrightest`, in Python `search_half_width` | off | [A lit target or part is in view](#a-lit-target-in-view) and some lines have no stripe |
-| `max_gap_scans` | 5 | After more than this many empty lines the whole line is searched afresh. 0 costs one line at each step that `max_jump_px` does not allow, and gives more false lines where there is no stripe |
-| `roi_half_width` | 32 px | The stripe is wider than about 20 px, or moves by more than this from its first line to the second |
+| `min_lines` | 12 | The shortest piece of stripe that counts, in scan lines. Shorter ones [are left out](#how-the-stripe-is-chosen): lower it when they matter, raise it when smooth bright bars or grooves are taken for the stripe |
+| `max_gap_lines` | 5 | The stripe is broken by dark spots: a piece goes on over so many empty lines in a row |
 | `smoothing` | none | Single lines jump. The running median keeps corners and slopes. It does not reach the first and last line of a run |
 
-In Rust all but `axis`, the widths and `min_score` are in `LaserExtractConfig::tuning`.
+In Rust `max_gap_lines`, `smoothing` and the edge detector are in `LaserExtractConfig::tuning`.
 
 Scanning columns copies each column first. If you already hold a transposed image,
 `ColAccess::Transposed` avoids the copy. The samples are the same.
 
-### Noise and reflections
+### How the stripe is chosen
 
-Some pair of edges is found on nearly every scan line, if only one made of noise. By default the
-best one counts, so *a line without a stripe usually reports one*. With `min_lead` at 3 a stripe
-must be 3 times as strong as the other pairs on its line, except for a few: on 640 px it is lost
-when 12 others, or 3 within 32 px of it (2 near the end of the line), are stronger than a third of
-it. `min_lead = 0` turns this off.
+Some pair of edges is found on nearly every scan line, if only one made of noise. So no line is judged alone.
+The stripe is the best path over all lines together, and a line can also have none:
 
-Pairs of one line are compared, and no noise is estimated, so one value serves every pixel type,
-contrast and exposure. Noise makes many pairs of similar strength; a reflection or a hot pixel is
-one. While a stripe is followed, 0.6 of the lead is enough. **Leave `min_lead` at 0 where the stripe has
-several reflections close by, or on a grooved surface**: with 3 it is then missed on some or all of
-the lines.
+- each line that a piece of stripe covers counts for it, and it must cover `min_lines` or more;
+- a deviation from its course, a change of width and, a little, a change of strength count against it. A step or a kink costs more
+  the larger it is, up to what a new piece costs. A wide stripe may move further than a narrow one;
+- on each line it counts less, the fainter it is than the brightest light there, and next to nothing beside light much brighter;
+- a line passed over within a piece counts against it too, and more than `max_gap_lines` in a row end it;
+- on a line with many edges as strong as the stripe's own, as in strong noise, a piece earns less, so there it must be longer, up to 4 times.
 
-The table is from 10,000 lines of 512 px for each kind of scene, with a stripe 4 px wide. The lines
-that are neither right nor wrong are gaps.
+No noise is estimated, so the same settings serve every pixel type, contrast and exposure. **The scene must be dark apart from the
+laser**: switch other light off.
 
-| Contrast over the noise | Right, wrong with `min_lead` 0 | Right, wrong with 3 |
-|---|---|---|
-| no stripe, noise of 0.5 grey levels or more | false on 69% | false on 0.3% or less |
-| 4 | 96%, 3.6% | 78%, 1.8% |
-| 5 | 99%, 0.9% | 96%, 0.8% |
-| 6 | 99.8%, 0.3% | 99.5%, 0.2% |
-| 8 and more | 100%, 0% | 100%, 0% |
+**A piece shorter than `min_lines` is left out.** That is the price for empty lines that stay empty. If your stripe has shorter pieces, lower
+`min_lines`: at 8 more dashes are found, and more false pieces. A piece that the first or the last line of the image cuts off
+needs only about half, and in a scan of fewer than 2 × `min_lines` lines, half of its lines are enough. The shortest piece that is found on at least 90% of the
+trials, with the default of 12 and a Gaussian stripe of σ 1.5 px:
 
-A stripe with a Gaussian profile of σ 1.5 px has weaker edges. With a lead of 3 it is found on 63,
-91, 98 and 100% of the lines.
+| Scene | Lines |
+|---|---:|
+| Dark, contrast 10 times the noise or more | 12 |
+| Dark, 6 times the noise | 14 |
+| Dark, 4 times the noise | 29 |
 
-**Reflections.** A pair further than `max_jump_px` from the expected centre does not take the place
-of the stripe, however bright it is. The stripe itself may move faster than this from line to line,
-as long as its *slope* changes by less. When the scan begins, and after a gap of more than
-`max_gap_scans` lines, the whole line is searched, and the brighter of two stripes wins.
+**Noise.** On 512 px, with a stripe 4 px wide. The lines that are neither right nor wrong are gaps.
 
-**Steps.** Set `max_jump_px` to the largest step of the part. After a larger one the extractor reports no
-stripe, and finds it again after `max_gap_scans` + 1 lines: with a step every 50 lines, 91% of them.
-It can also find a weaker reflection instead, and follow that. With a reflection of 0.6 of the stripe at
-22 px, and steps of 12 to 25 px every 20 lines, the centre is wrong on 37% of the lines with
-`max_jump_px` at 8, and on none with 80. Where a reflection near the stripe is *brighter* than the stripe, no
-setting helps: mask it.
+| Contrast over the noise | Right | Wrong |
+|---|---:|---:|
+| no stripe | | 0% |
+| 4 | 98.0% | 1.6% |
+| 5 | 99.4% | 0.5% |
+| 6 and more | 99.9% | 0.1% |
 
-### A lit target in view
+**Reflections and second stripes.** The brighter light wins, unless it is there on a few lines only. It does not matter which
+comes first. An image read from its last line gives the same stripe, but where the path changes from one light to another, or passes a dark stretch, a few lines differ.
 
-**By default a visible target, such as a calibration board in room light, is taken for a stripe** on lines
-that have none. The corner of a bright square, or the gap between two dark rings, has a rising and a falling
-edge just as a stripe does. `min_lead` does not help: such edges are strong, and there are few of them. Switch the
-light off if you can.
+- **A reflection fainter than the stripe** is followed on a dark stretch of the stripe, as nothing tells them apart there. Up to 90% of its brightness it does no harm to a straight stripe
+  with a few dark lines or a step, and up to 85% to one that begins late, ends early or is dark for 15 to 60 lines.
+- **Beside a stripe that turns, jumps or is broken all the time, an unbroken, straight reflection has to be fainter.** If not, the whole scan goes to the reflection:
 
-Otherwise let only a stripe near the brightest spot count, here within 8 px of it:
+  | Shape of the stripe | Lost beside a reflection of |
+  |---|---:|
+  | Bends whose slope changes by up to 0.2 px per line from one line to the next | 90% |
+  | 0.4 to 0.8 px | 70 to 80% |
+  | 1 px | 70% |
+  | 1.25 to 1.5 px | 50 to 60% |
+  | Ribs of 5 or 6 lines, 3 to 6 px high | 70 to 75% |
+  | The same, 10 to 20 px high | 55 to 70% |
+  | Ribs of 6 lines, 30 px high | 50% |
+  | The same, 45 px high | 40% |
+  | Ribs of 10 lines, 20 px high | 75% |
+  | Every third line dark | 60% |
+  | Every second line dark | 6 to 8% |
 
-```rust
-use vision_metrology::laser::{CoarseMethod, LaserExtractConfig};
+- **A reflection brighter than the stripe takes its place** for as long as it is there. Heights measured from these lines are wrong by the distance between
+  the two lights, and **nothing in the result marks them**. Mask it, or pass only the lines without it as `scan`.
+  0.5.0 kept the stripe there with its default settings, if the scan began before the reflection did.
+- **A short glare does no harm**: up to about 25 lines at twice the brightness of the stripe, and 20 at 4 times. At the first or the last
+  line of the scan it is 12 and 4.
+- **Where the stripe is dim beside a brighter reflection, the reflection takes its place.** Beside one of 80% of the
+  stripe's usual brightness, a patch that dims the stripe to 20% may be 11 lines long, and one that dims it to 40% 19 lines. Beside
+  one of 30%, a patch of 20% may have 40 lines. If a part has longer dark patches, mask the reflection or leave it out of the image you pass.
 
-let mut cfg = LaserExtractConfig::default();
-cfg.tuning.coarse = CoarseMethod::NearBrightest { search_half_width: 8 };
-```
+These lengths are for light 50 px away. At 140 px they are up to 1.6 times as long, and nearer light takes over sooner. Each is where the
+price of two jumps, there and back, is paid off.
 
-```python
-import vision_metrology as vm
+**Steps.** The stripe is found again on the next line after a step, whatever its size, if both sides are long
+enough. Sides of 5 lines are enough when the step is small, as in grooves and ribs. Where a line shows both sides at once, it may stay empty.
 
-cfg = vm.LaserExtractConfig(axis="cols", search_half_width=8)
-```
-
-With no stripe to follow, that is the brightest spot of the whole line. While a stripe is followed, it is that
-of the window about the expected centre. 8 suits a stripe up to 10 px wide; a wider one that saturates needs
-half of its width. The table is for edges of 4 grey levels and more
-(`edge_cfg.pos_thresh` and `neg_thresh`, in Rust only):
-
-| | Whole line, the default | Near the brightest spot, 8 px |
-|---|---|---|
-| Chessboard, no stripe: false lines | 21% | 2.5% |
-| Three scenes of dark rings, stripe on half of the lines: false on the others | 20 to 80% | 1 to 22% |
-| 132 images of a real ring target, no stripe: false | 52% | 5% |
-| Stripe of 60 grey levels on a chessboard of 30 and 120: right | **85%** | 49% |
-| Stripe of 100 grey levels beside an area 140 brighter: right | **100%** | 0% |
-| 132 real images of a stripe in the dark: points on the stripe | 70,902 | 70,902 |
-
-**Choose the brightest spot when the stripe is the brightest thing on every line that has it, and the whole
-line when it is not.** Near the brightest spot a stripe beside something brighter is lost. With thresholds
-of 0, noise near the spot counts too, and 24% of the lines of the real target are false; with `min_lead` at 3
-it is 13%.
-
-**Rings that nearly touch stay hard.** Over 336 other ring scenes 17% of the lines without a stripe were false near
-the brightest spot, and 71% in the worst.
-
-More scenes are in the [evidence](evidence/edges-and-calipers.md#laser-stripes-and-a-lit-target).
+**A sequence of images.** Each call looks at its own image only, so the result does not depend on the
+images before. Give it all lines of an image at once: pieces do not go on from one call to the next.
 
 ### What it gets wrong
 
-- **Lines without a stripe, where the noise is uneven or sparse.** Even with `min_lead` at 3 some
-  report one. A few noisy pairs have no rivals there. Set `min_score` as well:
-
-  | Without a stripe, `min_lead` 3 | False lines |
-  |---|---|
-  | Even noise with brightness steps or bands, on 512 px | 0 to 0.3% |
-  | 8-bit images with noise of 0.4 grey levels, and of 0.15 to 0.25 | up to 3%, up to 25% |
-  | A slope of 0.2 and of 0.45 grey levels per px, noise 2 | 0.1%, 21% |
-  | Ripple of ±40 grey levels with a period of 60 px | 81% |
-  | A wide bright area, its noise 2 to 5 times that of the rest | up to 46% |
-  | A noisy bright band 15, 30 and 50 px wide | 51, 42 and 24% |
-  | Black that clips the noise at 1 and at 2 standard deviations | 16 to 29%, 26 to 35% |
-  | One hot pixel per line on average | 18 to 21% |
-  | Lines of 64, 40 and 20 px | 3, 26 and 71% |
-
-- **Gaps in the stripe, with `min_lead` at 0.** Noise is reported in the gap and followed, and the
-  stripe is found again only 6 lines or more after that is lost. A stripe with a contrast of
-  10 times the noise that has gaps of 10 lines after every 20 is found on 52% of all lines, and 24%
-  report something wrong. With `min_lead` at 3 these are 65% and 0.2%.
-- **Crops under about 60 px with a brightness step**, without a stripe: 47 to 82% of the lines report
-  one, even with `min_lead` at 3.
-- **As many stripes as noise would make.** With `min_lead` at 3, a stripe among 12 comparable ones
-  on 640 px, or 3 within 32 px, gives gaps, as with a projected grid, reflections or grooves. Leave
-  `min_lead` at 0 there.
+- **Light brighter than the stripe** on more than a few lines, and a dim stretch beside a reflection. [See above](#how-the-stripe-is-chosen).
+- **Short pieces.** [See above](#how-the-stripe-is-chosen). A stripe broken into dashes shorter than `min_lines`, with gaps longer
+  than `max_gap_lines`, is lost, though the dashes lie on one line. This happens at the dim ends of a stripe, and where dark
+  print breaks it: [on real images](evidence/edges-and-calipers.md#choosing-the-stripe) 2% of the columns that 0.5.0 found, and 1 to 11%
+  with edge thresholds of 4 grey levels. Lower the thresholds first, then `min_lines`.
+- **Bars and grooves as smooth as a stripe**, where there is no stripe. Ripples of 15 px across the lines, 10 grey levels high, give
+  false lines on up to 98%. So does a brightness step on crops of 20 to 30 px, on 58 to 77%.
+- **Noise in a gap.** A noisy pair of edges that happens to lie on the course is reported in a gap of a few lines.
 - **A brightness step beside the stripe, 5 to 7 px from its centre and stronger than it.** Where
   the background gets darker there, the step's edge is taken for the stripe's. With a stripe of
   40 grey levels and a step of 60, the centre is then wrong by 1 to 2.5 px on more than 96% of
-  the lines, *without a gap*; at 8 px on 4%. Where the background gets brighter 3 px from the
+  the lines, *without a gap*; from 8 px on it is right. Where the background gets brighter 3 px from the
   centre, the stripe is not found.
 - **A stripe that crosses such a step or a bright band** has wrong centres, off by more than 1 px, on
-  3 to 11% of the lines at 10 times the noise, in a test where it goes back and forth over it.
+  1 to 7% of the lines at 10 times the noise, in a test where it goes back and forth over it.
+- **A wide stripe on a steep slope.** Where the stripe moves by 8 to 16 px from line to line and is as much wider, 7 to 26% of the lines
+  have wrong centres, up to 3 points more than with 0.5.0. Scan along the other axis.
+- **Tight curves.** All lines are found while the slope changes by at most 1 px per line from one line to
+  the next, and 97% and more up to 1.5 px. At 2 px it is 84 to 93% where the steepest part moves by 7.6 px a line
+  and about 40% at 10 px. At 3 px whole scans are lost. 0.5.0 finds all lines up to 2 px and 63 to 100% above.
+  Scan along the other axis, or with a finer step.
 - **Uneven or soft flanks.** With one flank 3.5 times as wide as the other the centre scatters by
-  more than 1 px on 6 to 15% of the lines at 12 times the noise. Raise the exposure, or `sigma`.
+  more than 1 px on 2 to 12% of the lines at 12 times the noise. Raise the exposure, or `sigma`.
 - **Speckle.** Where the brightness varies by 30% from grain to grain of 3 px, a stripe 8 px wide
-  has wrong centres on 9% of the lines, and one 5 px wide on 1.3%. A narrower light sheet helps.
-- **Hot pixels** as bright as the stripe are taken for it where the search begins, and cost up to
-  6 lines each time. On 640 px of black with 2 of up to 200 grey levels per line, a stripe of
-  60 is found on 86% of the lines and wrong on 4%. Replace the hot pixels first.
-- **A pair more than 32 times as strong as the stripe**, anywhere on the line, ends the track, and
-  so does one more than twice as strong where the stripe is hardly above the noise. Mask such a
-  reflection.
+  has wrong centres on 1.4% of the lines, and one 5 px wide on 1.1%. A narrower light sheet helps.
+- **A faint stripe below the edge thresholds.** With thresholds of 4 grey levels, a stripe of 15 is above them on
+  single lines only, and these are too scattered to count. With the default of 0 it is found on 95% and more at up to 4 grey levels of noise.
 
 ### Images that are not 8-bit
 
@@ -313,10 +283,9 @@ To measure a step, a gap, a ribbon or a volume on such points, go on with
 | Symptom | Usual cause |
 |---|---|
 | Most lines are invalid | The stripe is outside `min_width` to `max_width`, or `axis` is wrong |
-| The centre follows a reflection | The scan began on it: start where the stripe is alone, or mask it. Or it is nearer than `max_jump_px` |
+| The centre follows a reflection | It is on more lines than the stripe, or as many and brighter. Mask it |
 | Few or no lines are found on an `f32` image in 0–1 | `min_score` is [meant for 8-bit values](#images-that-are-not-8-bit) |
-| Lines are lost after a step | The step exceeds `max_jump_px` |
-| The centre moves to a reflection far away | The reflection is more than about 30 times as strong as the stripe, or the stripe is as faint as the noise. Mask the reflection |
-| A faint stripe has gaps | `min_lead` is set, and the contrast is under about 6 times the noise. Raise the exposure, or [lower `min_lead`](#noise-and-reflections) |
-| Something is reported where there is no stripe | `min_lead` is 0: [set 3](#noise-and-reflections). [A lit target](#a-lit-target-in-view): search near the brightest spot. Texture or a reflection: raise `min_score` |
+| Short pieces of the stripe are missing | They are shorter than [`min_lines`](#how-the-stripe-is-chosen) |
+| A faint stripe has gaps | The contrast is under about 5 times the noise: raise the exposure. Or the edge thresholds are above 0 |
+| Something is reported where there is no stripe | Other light than the laser: switch it off. Grooves or texture: raise `min_score` or `min_lines` |
 | Heights are off by a constant | The sheet is not in the camera frame, or its units are not millimetres |

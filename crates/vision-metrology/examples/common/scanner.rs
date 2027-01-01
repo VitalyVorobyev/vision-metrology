@@ -17,9 +17,7 @@
 #![allow(dead_code)]
 
 use nalgebra::{Matrix3, Rotation3, Translation3, UnitQuaternion};
-use vision_metrology::laser::{
-    ColAccess, LaserExtractConfig, LaserExtractTuning, LaserExtractor, ScanAxis,
-};
+use vision_metrology::laser::{ColAccess, LaserExtractConfig, LaserExtractor, ScanAxis};
 use vision_metrology::metric::{
     BrownConrady5, CameraModel, LaserPlane, LaserProfile, LaserProfileConfig, PinholeIntrinsics,
     Pose3, laser_line_to_profile,
@@ -305,19 +303,13 @@ impl Scanner {
         Image::from_vec(self.w, self.h, data).expect("sized to the image")
     }
 
-    /// Settings of the extractor for this head: a lead of 3 and a jump of any size.
+    /// Settings of the extractor for this head: wide stripes, and pieces of 12 columns or more.
     pub fn extraction(&self) -> LaserExtractConfig {
         LaserExtractConfig {
             axis: ScanAxis::Cols {
                 access: ColAccess::Gather,
             },
             max_width: 20.0,
-            tuning: LaserExtractTuning {
-                max_jump_px: 60.0,
-                max_gap_scans: 2,
-                min_lead: 3.0,
-                ..LaserExtractTuning::default()
-            },
             ..LaserExtractConfig::default()
         }
     }

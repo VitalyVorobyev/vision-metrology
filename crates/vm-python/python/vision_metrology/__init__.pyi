@@ -3065,52 +3065,30 @@ class LaserExtractConfig:
 
     `axis` "rows" scans each row, for a near-vertical stripe; "cols" scans each column.
     A stripe is a rising and a falling edge `min_width` to `max_width` apart with a score
-    of at least `min_score`; `sigma` is the smoothing of the edge detector.
+    of at least `min_score`; `sigma` is the smoothing of the edge detector. The score is twice
+    the strength of the weaker edge, in the image's intensity units.
 
-    A followed stripe is expected between its last centre and where the slope of the last
-    lines leads from there. A pair more than `max_jump_px` from it does not count, however
-    strong, and `roi_half_width` bounds the window that is searched. After more than
-    `max_gap_scans` lines in a row without a stripe the whole line is searched, and the
-    strongest pair counts.
-
-    The score is twice the strength of the weaker edge, in the image's intensity units, divided
-    by `1 + prior_weight * distance`, with the distance in pixels from the expected centre.
-    While a stripe is followed but no pair has a `min_lead` of 3, the distance is that from
-    the bright spot near the expected centre that `coarse` ("center_of_mass" or "max")
-    finds, and counts 8 times.
-    `min_lead` is how many times as strong as the other pairs of edges on its line a stripe
-    must be. At 0, the default, a line without a stripe usually reports one; 3 keeps such
-    lines empty and gives faint stripes gaps. A few stronger pairs do no harm; 3 within 32 px,
-    2 near the end of the line, or 12 on a line of 640 px hide the stripe. Where a stripe is expected, 0.6 of it is enough. One value
-    suits every pixel type.
-
-    `search_half_width` is for images with a lit target or part in view, whose edges are
-    otherwise taken for a stripe on lines without one. Only a stripe within so many pixels of the
-    brightest spot then counts: that of the whole line, or, while a stripe is followed, of the
-    window about the expected centre. 8 suits a stripe up to 10 px wide. A stripe beside
-    something brighter is lost. `None`, the default, searches the whole line.
+    The stripe is chosen over all lines together: the pairs that follow a smooth course for
+    `min_lines` lines or more. Shorter pieces are not reported, because noise and dirt make many. A
+    stripe among many edges as strong as its own, as in strong noise, needs up to 4 times as
+    many. A piece that the first or the last line cuts off needs about half, and a scan of fewer than
+    `2 * min_lines` lines asks for half of its lines. A piece may be missing on `max_gap_lines` lines in a row; after a longer gap a
+    new one begins.
 
     `smoothing_half_window` above 0 applies a running median, whose window shrinks towards
     the ends of a run, so an outlier in the first or last sample of a run stays.
 
-    `extract_line` raises `ConfigError` when `sigma` is not finite and positive, when
-    `prior_weight` or `min_lead` is negative or not finite, when a width or `max_jump_px`
-    is negative or NaN, and when `min_score` is NaN. `search_half_width` with `coarse` "max"
-    raises it at once."""
+    The constructor and `extract_line` raise `ConfigError` when `sigma` is not finite and
+    positive, when a width is negative or NaN, and when `min_score` is NaN."""
 
     axis: str
     min_score: float
     min_width: float
     max_width: float
     sigma: float
-    coarse: str
-    roi_half_width: int
-    max_jump_px: float
-    max_gap_scans: int
-    prior_weight: float
+    min_lines: int
+    max_gap_lines: int
     smoothing_half_window: int
-    min_lead: float
-    search_half_width: Optional[int]
     def __new__(
         cls,
         axis: str = "rows",
@@ -3118,14 +3096,9 @@ class LaserExtractConfig:
         min_width: float = 2.0,
         max_width: float = 10.0,
         sigma: float = 1.2,
-        coarse: str = "center_of_mass",
-        roi_half_width: int = 32,
-        max_jump_px: float = 8.0,
-        max_gap_scans: int = 5,
-        prior_weight: float = 0.02,
+        min_lines: int = 12,
+        max_gap_lines: int = 5,
         smoothing_half_window: int = 0,
-        min_lead: float = 0.0,
-        search_half_width: Optional[int] = None,
     ) -> LaserExtractConfig: ...
 
 @final

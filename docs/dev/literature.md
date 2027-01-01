@@ -72,7 +72,7 @@ measured in it. The bound to compare one with is in [M9].
 
 | Topic | Here | Verdict | Better alternative, and what it gains |
 |---|---|---|---|
-| Stripe | [`laser`](../../crates/vision-metrology/src/laser): edge pairs, greedy tracker | **Behind** in telling a stripe from none | [Below](#a-laser-stripe-as-one-path). For the position, Steger's ridge centre [L1] has no clear gain. In one gauge study with four operators, the repeatability and reproducibility of a gap was 0.038 mm against 0.047 for a grey centroid with a guide on the gauge, and 0.063 against 0.054 without. It took 4 times as long, and the authors chose the centroid [L2] |
+| Stripe | [`laser`](../../crates/vision-metrology/src/laser): edge pairs, one path over all lines with an absent state ([ADR-0031](adr/0031-laser-stripe-path.md)) | Current. Grooves as long and smooth as a stripe still count | [Below](#a-laser-stripe-as-one-path). For the position, Steger's ridge centre [L1] has no clear gain. In one gauge study with four operators, the repeatability and reproducibility of a gap was 0.038 mm against 0.047 for a grey centroid with a guide on the gauge, and 0.063 against 0.054 without. It took 4 times as long, and the authors chose the centroid [L2] |
 | Profiles | [`profile`](../../crates/vision-metrology/src/profile): step at the edge, correlated σ | Current. NIST also extrapolates a line from each side [L3] | Minimum-zone flatness: least squares can only overstate the zone |
 | Regions | [`segment`](../../crates/vision-metrology/src/segment), [`morph`](../../crates/vm-primitives/src/morph) | Dated, in speed only | Labelling by blocks [L4]. No ratio verified |
 | Surface | [`surface`](../../crates/vision-metrology/src/surface): mean and spread per pixel | Dated | One false-alarm limit for regions of the deviation map [L5]. Learned methods lead on public sets but stay under 60% AU-PRO on the set made to be hard [L6] |
@@ -158,8 +158,9 @@ alone, and omits a span that no model or `min_segment_points` accepts.
 
 ## A laser stripe as one path
 
-For [`laser`](../../crates/vision-metrology/src/laser), which takes the edges of a lit target for a stripe
-on lines that have none ([backlog](backlog.md)).
+For [`laser`](../../crates/vision-metrology/src/laser), which chooses the stripe this way since
+[ADR-0031](adr/0031-laser-stripe-path.md). Of the list below it takes 1, 2 and 4, and for 3 it penalises the deviation from a line
+fitted to the last points. Point 5 was not needed: one path holds pieces of several stripes.
 
 **What the papers do**
 
@@ -195,16 +196,15 @@ What it does show: with the candidates reduced first, the error inside the distu
 
 **Watch**
 
-- **A test against chance does not reject a target.** Lezama's null is points scattered at random. In its
-  figure 11, an 8×8 grid of points gives an alignment for every row and column. The edges of a chessboard are such
-  a grid, so an NFA of alignment would confirm them. Smoothness, support and the width and brightness of the
+- **A test against chance does not reject a regular texture.** Lezama's null is points scattered at random. In its
+  figure 11, an 8×8 grid of points gives an alignment for every row and column, so an NFA of alignment would confirm grooves. Smoothness, support and the width and brightness of the
   pair have to separate them.
 - **Its alignments are straight.** Slightly curved ones are missed (figure 12), and the search takes
   `N³·√N` steps.
 - **Bridging is the danger.** Links across missing lines let slivers chain, so a bridge must cost
   by its length and by its change of slope.
-- **Test the absence:** scenes without a stripe, with a chessboard, rings and a bright edge. Score
-  false lines and lost lines apart. The best remedy stays outside: a second image without the laser, subtracted.
+- **Test the absence:** scenes without a stripe, with texture and a bright edge. Score
+  false lines and lost lines apart.
 
 No paper was found that finds a laser stripe by a path with an absent state.
 

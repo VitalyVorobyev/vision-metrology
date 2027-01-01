@@ -65,16 +65,16 @@ jobs:
       # modules. `+nightly` takes precedence over rust-toolchain.toml. The skipped test is a
       # large image through the same two interpolation paths as the others, and runs for
       # many minutes under Miri.
-      - name: Pixel access and convolution (vm-primitives)
+      - name: Pixel access (vm-primitives)
         run: |
-          cargo +nightly miri test -p vm-primitives --lib -- raster:: edge::conv1d::
+          cargo +nightly miri test -p vm-primitives --lib -- raster::
 
-      - name: Warp and column gathering (vision-metrology)
+      - name: Warp (vision-metrology)
         if: success() || failure()
         run: >-
           cargo +nightly miri test -p vision-metrology --lib
-          --no-default-features --features laser,warp --
-          laser::gather:: warp::apply:: --skip polar_followed_by_its_inverse
+          --no-default-features --features warp --
+          warp::apply:: --skip polar_followed_by_its_inverse
 
   unoptimised:
     name: Tests without optimisation

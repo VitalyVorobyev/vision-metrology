@@ -7,12 +7,12 @@ use vm_primitives::{BorderMode, Derivative1D, Edge1DConfig, Image, ImageView, Pi
 
 use crate::Error;
 use crate::laser::{
-    CenterSmoothing, CoarseMethod, ColAccess, LaserExtractConfig, LaserExtractTuning,
-    LaserExtractor, LaserSample, LaserStripe, ScanAxis,
+    CenterSmoothing, ColAccess, LaserExtractConfig, LaserExtractTuning, LaserExtractor,
+    LaserSample, LaserStripe, ScanAxis,
 };
 
-const W: usize = 200;
-const H: usize = 120;
+pub(super) const W: usize = 200;
+pub(super) const H: usize = 120;
 
 /// Standard normal noise from a fixed seed (splitmix64 and Box-Muller).
 pub(super) struct Noise(pub(super) u64);
@@ -33,16 +33,20 @@ impl Noise {
 }
 
 /// A Gaussian stripe profile of σ 1.5 px.
-fn stripe(x: usize, center: f64, peak: f64) -> f64 {
+pub(super) fn stripe(x: usize, center: f64, peak: f64) -> f64 {
     peak * (-0.5 * ((x as f64 - center) / 1.5).powi(2)).exp()
 }
 
 /// A `W` x `H` scene of `value(x, y)` over a background of 20, with noise of σ 1.
-fn scene(seed: u64, value: impl Fn(usize, usize) -> f64) -> Image<f32> {
+pub(super) fn scene(seed: u64, value: impl Fn(usize, usize) -> f64) -> Image<f32> {
     noisy_scene(seed, 1.0, value)
 }
 
-fn noisy_scene(seed: u64, sigma: f64, value: impl Fn(usize, usize) -> f64) -> Image<f32> {
+pub(super) fn noisy_scene(
+    seed: u64,
+    sigma: f64,
+    value: impl Fn(usize, usize) -> f64,
+) -> Image<f32> {
     let mut noise = Noise(seed);
     Image::from_fn(W, H, |x, y| {
         (20.0 + value(x, y) + sigma * noise.normal()) as f32
@@ -124,13 +128,8 @@ pub(super) fn right_and_wrong(
 
 /// The samples of a scene in 8-bit grey levels as `u8`, as `u16` with 200 levels to each
 /// of them, and as `f32` from 0 to about 1, all with the same settings.
-fn extract_as_every_type(img: &Image<f32>) -> [Vec<LaserSample>; 3] {
-    extract_with_lead(img, LaserExtractConfig::default().tuning.min_lead)
-}
-
-fn extract_with_lead(img: &Image<f32>, min_lead: f32) -> [Vec<LaserSample>; 3] {
-    let mut cfg = LaserExtractConfig::default();
-    cfg.tuning.min_lead = min_lead;
+pub(super) fn extract_as_every_type(img: &Image<f32>) -> [Vec<LaserSample>; 3] {
+    let cfg = LaserExtractConfig::default();
     [
         extract(&map::<u8>(img, 1.0), &cfg),
         extract(&map::<u16>(img, 200.0), &cfg),
@@ -138,61 +137,114 @@ fn extract_with_lead(img: &Image<f32>, min_lead: f32) -> [Vec<LaserSample>; 3] {
     ]
 }
 
-/// A faint stripe is found on every pixel type with the same settings. Noise alone gives a
-/// stripe on many lines by default, and on few with a `min_lead` of 3.
+pub(super) fn extract_default(img: &Image<f32>) -> Vec<LaserSample> {
+    extract(img, &LaserExtractConfig::default())
+}
+
+/// A faint stripe is found on every pixel type with the same settings, and noise alone gives none.
 #[test]
 fn the_settings_suit_every_pixel_type() {
     for (sigma, contrast) in [(1.0, 10.0), (3.0, 30.0), (0.0, 5.0)] {
         for seed in 1..6 {
             let img = noisy_scene(seed, sigma, |x, _| stripe(x, 60.0, contrast));
+            for (kind, samples) in extract_as_every_type(&img).iter().enumerate() {
+                let (right, wrong) = right_and_wrong(samples, |_| 60.0);
+                let case = format!("type {kind}, noise {sigma}");
+                assert!(right >= H - 1 && wrong == 0, "{case}: {right}, {wrong}");
+            }
             let empty = noisy_scene(seed, sigma, |_, _| 0.0);
-            for min_lead in [0.0, 3.0] {
-                for (kind, samples) in extract_with_lead(&img, min_lead).iter().enumerate() {
-                    let (right, wrong) = right_and_wrong(samples, |_| 60.0);
-                    let case = format!("type {kind}, noise {sigma}, lead {min_lead}");
-                    assert!(right >= H - 1 && wrong == 0, "{case}: {right}, {wrong}");
-                }
-                for (kind, samples) in extract_with_lead(&empty, min_lead).iter().enumerate() {
-                    let found = samples.iter().filter(|s| s.stripe.is_some()).count();
-                    let case = format!("type {kind}, noise {sigma}, lead {min_lead}");
-                    if min_lead > 0.0 {
-                        assert!(found <= 5, "{case}: {found} of {H}");
-                    } else if sigma > 0.0 {
-                        assert!(found > H / 3, "{case}: {found} of {H}");
-                    }
-                }
+            for samples in extract_as_every_type(&empty) {
+                assert!(samples.iter().all(|s| s.stripe.is_none()), "noise {sigma}");
             }
         }
     }
 }
 
-/// A stripe that moves further than `max_jump_px` from line to line is followed by its
-/// slope, and a step beyond it is not.
+/// A piece of the stripe counts from `min_lines` lines on, through gaps of `max_gap_lines`. After a
+/// longer one a new piece begins. A scan of few lines asks for half of them, and so does a piece that
+/// the first or the last line of a scan cuts off.
 #[test]
-fn a_steep_stripe_is_followed() {
-    for (from, slope, h) in [(20.0, 12.0, 14), (180.0, -12.0, 14), (20.0, 25.0, 7)] {
+fn a_piece_counts_from_its_shortest_length_on() {
+    let found = |lit: &dyn Fn(usize) -> bool, lines: usize, cfg: &LaserExtractConfig| {
+        let img = noisy_scene(
+            4,
+            0.0,
+            |x, y| if lit(y) { stripe(x, 60.0, 60.0) } else { 0.0 },
+        );
+        let line = LaserExtractor::new().extract_line(&img, 0..lines, cfg, None);
+        let samples = line.expect("a valid config").samples;
+        let (right, wrong) = right_and_wrong(&samples, |_| 60.0);
+        assert_eq!(wrong, 0);
+        right
+    };
+    let cfg = |min_lines, max_gap_lines| {
+        let mut cfg = LaserExtractConfig::default();
+        (cfg.min_lines, cfg.tuning.max_gap_lines) = (min_lines, max_gap_lines);
+        cfg
+    };
+    for (min_lines, length, right) in [
+        (12, 11, 0),
+        (12, 12, 12),
+        (30, 29, 0),
+        (30, 30, 30),
+        (1, 1, 1),
+    ] {
+        let piece = |y: usize| (40..40 + length).contains(&y);
+        assert_eq!(
+            found(&piece, H, &cfg(min_lines, 5)),
+            right,
+            "{min_lines}, {length}"
+        );
+    }
+    // Two pieces of 10 lines, 5 lines apart.
+    let pair = |y: usize| (40..50).contains(&y) || (55..65).contains(&y);
+    for (max_gap_lines, right) in [(5, 20), (4, 0), (usize::MAX, 20)] {
+        assert_eq!(
+            found(&pair, H, &cfg(12, max_gap_lines)),
+            right,
+            "{max_gap_lines}"
+        );
+    }
+    let cut: [(&dyn Fn(usize) -> bool, usize); 4] = [
+        (&|y| y < 6, 6),
+        (&|y| y < 5, 0),
+        (&|y| y >= H - 6, 6),
+        (&|y| y >= H - 5 || (30..60).contains(&y), 30),
+    ];
+    for (i, (lit, right)) in cut.into_iter().enumerate() {
+        assert_eq!(found(lit, H, &cfg(12, 5)), right, "cut off {i}");
+    }
+    for (lines, lit, right) in [(16, 8, 8), (16, 7, 0), (1, 1, 1)] {
+        assert_eq!(
+            found(&|y| y < lit, lines, &cfg(12, 5)),
+            right,
+            "{lines}, {lit}"
+        );
+    }
+}
+
+/// A steep stripe is followed by its slope, and one that jumps loses no line.
+#[test]
+fn a_steep_stripe_and_a_step_are_followed() {
+    for (from, slope, h) in [(20.0, 12.0, 14), (180.0, -12.0, 14)] {
         let truth = |y: usize| from + slope * y as f64;
-        let img = scene(6, |x, y| {
-            if y < h {
-                stripe(x, truth(y), 60.0)
-            } else {
-                0.0
-            }
-        });
+        let lit = |y: usize| if y < h { 60.0 } else { 0.0 };
+        let img = scene(6, |x, y| stripe(x, truth(y), lit(y)));
         for samples in extract_as_every_type(&img) {
-            assert_eq!(right_and_wrong(&samples[..h], truth), (h, 0), "{slope}");
+            assert_eq!(right_and_wrong(&samples, truth), (h, 0), "{slope}");
         }
     }
-    let truth = |y: usize| if y < 60 { 60.0 } else { 80.0 };
-    let img = scene(6, |x, y| stripe(x, truth(y), 60.0));
+    let truth = |y: usize| 20.0 + 25.0 * y as f64;
+    let img = Image::from_fn(520, 20, |x, y| (20.0 + stripe(x, truth(y), 60.0)) as f32);
     let samples = extract(&img, &LaserExtractConfig::default());
-    let gap: Vec<usize> = samples
-        .iter()
-        .filter(|s| s.stripe.is_none())
-        .map(|s| s.scan_i)
-        .collect();
-    assert_eq!(gap, (60..66).collect::<Vec<_>>());
-    assert_eq!(right_and_wrong(&samples, truth), (H - 6, 0));
+    assert_eq!(right_and_wrong(&samples, truth), (20, 0));
+
+    for step in [1.5, 5.0, 20.0, 120.0] {
+        let truth = |y: usize| if y < 60 { 60.0 } else { 60.0 + step };
+        let img = scene(6, |x, y| stripe(x, truth(y), 60.0));
+        let samples = extract(&img, &LaserExtractConfig::default());
+        assert_eq!(right_and_wrong(&samples, truth), (H, 0), "{step}");
+    }
 }
 
 /// A stripe that comes back after a gap may run the other way, so its old slope is forgotten.
@@ -215,8 +267,7 @@ fn the_slope_is_not_kept_over_a_gap() {
     }
 }
 
-/// A step that carries the stripe out of the search window: the noise left in the window
-/// is not the stripe, and the search starts afresh after `max_gap_scans` lines.
+/// A step at any noise and contrast.
 #[test]
 fn the_stripe_is_found_again_after_a_step() {
     for (sigma, contrast) in [
@@ -233,9 +284,8 @@ fn the_stripe_is_found_again_after_a_step() {
             let img = noisy_scene(seed, sigma, |x, y| stripe(x, truth(y), contrast));
             for samples in extract_as_every_type(&img) {
                 let (right, wrong) = right_and_wrong(&samples, truth);
-                // The wait is 6 lines, and a rare pair of noise can begin it anew.
                 assert!(
-                    right >= H - 14 && wrong <= 3,
+                    right >= H - 1 && wrong <= 1,
                     "noise {sigma}, contrast {contrast}, to {to}: {right} right, {wrong} wrong"
                 );
             }
@@ -243,89 +293,77 @@ fn the_stripe_is_found_again_after_a_step() {
     }
 }
 
-/// A reflection outside the search window does not end the track of a stripe that stands
-/// out from the noise, however bright it is up to 30 times the stripe.
+/// Grooves and ribs keep their lines, also beside a straight reflection, and so does a wide stripe.
 #[test]
-fn a_brighter_reflection_far_away_is_ignored() {
-    for (sigma, contrast, times) in [
-        (0.0, 7.0, 30.0),
-        (0.0, 50.0, 4.0),
-        (1.0, 15.0, 9.0),
-        (1.0, 10.0, 20.0),
-        (1.0, 80.0, 2.5),
-        (10.0, 80.0, 2.5),
-    ] {
-        for (seed, at) in [(1, 105.0), (2, 130.0), (3, 180.0)] {
-            let img = noisy_scene(seed, sigma, |x, y| {
-                let reflection = if y > 30 { contrast * times } else { 0.0 };
-                stripe(x, 60.0, contrast) + stripe(x, at, reflection)
+fn a_stripe_with_kinks_and_a_wide_one_are_followed() {
+    let groove = |flank: usize| move |y: usize| 60.0 + (y % (2 * flank)).abs_diff(flank) as f64;
+    let rib = |y: usize| if y / 10 % 2 == 0 { 60.0 } else { 65.0 };
+    let shapes: [&dyn Fn(usize) -> f64; 4] = [&groove(5), &groove(6), &groove(8), &rib];
+    for (i, truth) in shapes.into_iter().enumerate() {
+        for (seed, other) in [(1, 0.0), (2, 10.0), (3, 60.0)] {
+            let img = scene(seed, |x, y| {
+                stripe(x, truth(y), 100.0) + stripe(x, 160.0, other)
             });
-            for samples in extract_as_every_type(&img) {
-                let (right, wrong) = right_and_wrong(&samples, |_| 60.0);
-                assert!(
-                    right >= H - 4 && wrong <= 3,
-                    "noise {sigma}, contrast {contrast} x{times} at {at}: {right} right, \
-                     {wrong} wrong"
-                );
-            }
+            let (right, wrong) = right_and_wrong(&extract_default(&img), truth);
+            assert!(right >= H - 1 && wrong <= 1, "{i}, {other}: {wrong}");
         }
+    }
+    let cfg = LaserExtractConfig {
+        max_width: 60.0,
+        ..Default::default()
+    };
+    let wide = |x: usize| 100.0 * (-0.5 * ((x as f64 - 100.0) / 12.0).powi(2)).exp();
+    for seed in 1..4 {
+        let samples = extract(&noisy_scene(seed, 2.0, |x, _| wide(x)), &cfg);
+        let near = |s: &LaserSample| s.stripe.is_some_and(|s| (s.center - 100.0).abs() < 4.0);
+        let right = samples.iter().filter(|s| near(s)).count();
+        assert!(right >= H - 2, "{right}");
     }
 }
 
-/// A stretch where the stripe is dim beside a bright reflection is followed as well.
+/// A tight curve is followed: a sine with a slope of up to 6.4 px a line, which changes by up to 2 px.
 #[test]
-fn a_dim_stretch_beside_a_reflection_is_followed() {
-    for (sigma, contrast, dimmed) in [
-        (0.0, 50.0, 10.0),
-        (1.0, 50.0, 10.0),
-        (1.0, 150.0, 30.0),
-        (10.0, 150.0, 80.0),
-    ] {
-        for seed in 1..4 {
-            let img = noisy_scene(seed, sigma, |x, y| {
-                let peak = if (60..90).contains(&y) {
-                    dimmed
-                } else {
-                    contrast
-                };
-                let reflection = if y >= 30 { 200.0 } else { 0.0 };
-                stripe(x, 60.0, peak) + stripe(x, 140.0, reflection)
-            });
-            for samples in extract_as_every_type(&img) {
-                let (right, wrong) = right_and_wrong(&samples, |_| 60.0);
-                assert!(
-                    right >= H - 4 && wrong <= 3,
-                    "noise {sigma}, {contrast} dimmed to {dimmed}: {right} right, {wrong} wrong"
-                );
-            }
-        }
+fn a_tight_curve_is_followed() {
+    let truth = |y: usize| 100.0 + 20.3 * (0.314 * y as f64).sin();
+    for seed in 1..4 {
+        let img = scene(seed, |x, y| stripe(x, truth(y), 100.0));
+        let (right, wrong) = right_and_wrong(&extract_default(&img), truth);
+        assert!(10 * right >= 9 * H && wrong <= 2, "{right}, {wrong}");
     }
 }
 
-/// `max_jump_px` beyond `roi_half_width` follows a step without losing a line. The width is that
-/// between the steepest places of a Gaussian of 1.5 px, convolved with the kernel's 1.2 px, to a
-/// tenth of it.
+/// The edges are those that keep the width of the stripe, where a glow has others as strong about the
+/// same centre. A line on which the stripe is dim and wide is passed over, and keeps its sample.
 #[test]
-fn a_long_allowed_jump_follows_a_step() {
-    let truth = |y: usize| if y < 60 { 60.0 } else { 120.0 };
-    let img = scene(1, |x, y| stripe(x, truth(y), 200.0));
-    for max_jump_px in [100.0, f32::INFINITY] {
-        let mut cfg = LaserExtractConfig::default();
-        cfg.tuning.max_jump_px = max_jump_px;
-        let samples = extract(&img, &cfg);
-        let (right, wrong) = right_and_wrong(&samples, truth);
-        assert!(
-            right >= 118 && wrong <= 1,
-            "{right} right and {wrong} wrong"
-        );
-        let width = 2.0 * 1.5f32.hypot(cfg.tuning.edge_cfg.sigma);
-        for s in samples.iter().filter_map(|s| s.stripe) {
-            assert!(
-                (s.width / width - 1.0).abs() < 0.1,
-                "{}, not {width}",
-                s.width
-            );
-        }
+fn a_line_with_another_width_does_not_mislead() {
+    let bar = |x: usize, half: usize| f64::from(u8::from(x.abs_diff(60) <= half));
+    let img = scene(3, |x, y| {
+        let glow = if (50..58).contains(&y) { 62.0 } else { 0.0 };
+        60.0 * bar(x, 2) + glow * bar(x, 8)
+    });
+    for s in extract_default(&img) {
+        let width = s.stripe.expect("a stripe on every line").width;
+        assert!((width - 5.0).abs() < 1.0, "line {}: {width}", s.scan_i);
+    }
+
+    let img = scene(3, |x, y| {
+        let (peak, sigma) = if y == 60 { (70.0, 4.0) } else { (100.0, 1.5) };
+        peak * (-0.5 * ((x as f64 - 60.0) / sigma).powi(2)).exp()
+    });
+    assert_eq!(right_and_wrong(&extract_default(&img), |_| 60.0), (H, 0));
+}
+
+/// The width is that between the steepest places of a Gaussian of 1.5 px, convolved with the
+/// kernel's 1.2 px, to a tenth of it.
+#[test]
+fn the_width_is_that_between_the_edges() {
+    let cfg = LaserExtractConfig::default();
+    let samples = extract(&scene(1, |x, _| stripe(x, 60.0, 200.0)), &cfg);
+    let width = 2.0 * 1.5f32.hypot(cfg.tuning.edge_cfg.sigma);
+    assert_eq!(right_and_wrong(&samples, |_| 60.0), (H, 0));
+    for s in samples.iter().filter_map(|s| s.stripe) {
+        let off = (s.width / width - 1.0).abs();
+        assert!(off < 0.1, "{}, not {width}", s.width);
     }
 }
 
@@ -369,17 +407,23 @@ fn the_median_does_not_shift_the_ends_of_a_run() {
     }
 }
 
-/// It still removes a single outlier inside a run.
+/// It removes a single small outlier inside a run. A large one is no part of the stripe.
 #[test]
 fn the_median_removes_an_outlier() {
-    let img = Image::from_fn(W, H, |x, y| {
-        let center = if y == 40 { 66.0 } else { 60.0 };
-        (20.0 + stripe(x, center, 200.0)) as f32
-    });
-    let raw = extract(&img, &LaserExtractConfig::default());
-    assert!((raw[40].stripe.expect("found").center - 66.0).abs() < 0.03);
-    let samples = extract(&img, &smoothed(2));
-    assert_eq!(right_and_wrong(&samples, |_| 60.0), (H, 0));
+    for (off, found) in [(1.5, true), (6.0, false)] {
+        let img = Image::from_fn(W, H, |x, y| {
+            let center = if y == 40 { 60.0 + off } else { 60.0 };
+            (20.0 + stripe(x, center, 200.0)) as f32
+        });
+        let raw = extract(&img, &LaserExtractConfig::default())[40].stripe;
+        assert_eq!(raw.is_some(), found, "{off}");
+        assert!(raw.is_none_or(|s| (f64::from(s.center) - 60.0 - off).abs() < 0.03));
+        let samples = extract(&img, &smoothed(2));
+        assert_eq!(
+            right_and_wrong(&samples, |_| 60.0),
+            (H - usize::from(!found), 0)
+        );
+    }
 }
 
 /// A smoothing no kernel can be built for is an error, not a panic.
@@ -408,19 +452,11 @@ fn an_unusable_edge_config_is_an_error() {
 #[test]
 fn an_unusable_setting_is_an_error() {
     type Set = fn(&mut LaserExtractConfig, f32);
-    let settings: [(&str, Set, bool, bool); 6] = [
+    let settings: [(&str, Set, bool, bool); 3] = [
         // name, setter, whether it may be negative, whether it may be infinite
         ("min_score", |c, v| c.min_score = v, true, true),
         ("min_width", |c, v| c.min_width = v, false, true),
         ("max_width", |c, v| c.max_width = v, false, true),
-        ("max_jump_px", |c, v| c.tuning.max_jump_px = v, false, true),
-        (
-            "prior_weight",
-            |c, v| c.tuning.prior_weight = v,
-            false,
-            false,
-        ),
-        ("min_lead", |c, v| c.tuning.min_lead = v, false, false),
     ];
     let img = scene(13, |x, _| stripe(x, 60.0, 200.0));
     for (name, set, negative, infinite) in settings {
@@ -450,26 +486,6 @@ fn an_unusable_setting_is_an_error() {
     }
 }
 
-/// Window sizes at their largest mean "the whole line".
-#[test]
-fn unlimited_window_sizes_search_the_whole_line() {
-    let img = scene(7, |x, y| stripe(x, 60.0 + 0.3 * y as f64, 200.0));
-    let cfg = LaserExtractConfig {
-        tuning: LaserExtractTuning {
-            coarse: CoarseMethod::CenterOfMass {
-                half_width: usize::MAX,
-                threshold_frac: 0.5,
-            },
-            roi_half_width: usize::MAX,
-            max_gap_scans: usize::MAX,
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    let (right, wrong) = right_and_wrong(&extract(&img, &cfg), |y| 60.0 + 0.3 * y as f64);
-    assert_eq!((right, wrong), (H, 0));
-}
-
 /// Pixels that are not finite, or overflow, cost at most the lines they are on, and never
 /// give a valid sample without a number.
 #[test]
@@ -478,8 +494,8 @@ fn non_finite_pixels_stay_on_their_own_lines() {
         for at in [0usize, 57, 60, 63, 150, W - 1] {
             let clean = scene(9, |x, _| stripe(x, 60.0, 200.0));
             let hit = |y: usize| y == 0 || (30..34).contains(&y);
-            // A scan that begins on such a pixel may first have to lose it.
-            let excused = |y: usize| y < 7 || hit(y);
+            // A piece that begins on such a pixel may first have to lose it.
+            let excused = |y: usize| y < 2 || hit(y);
             let img = Image::from_fn(W, H, |x, y| {
                 if x == at && hit(y) {
                     bad
@@ -514,4 +530,55 @@ fn a_nan_border_does_not_hide_the_stripe() {
     });
     let samples = extract(&img, &LaserExtractConfig::default());
     assert_eq!(right_and_wrong(&samples, |_| 60.0), (H, 0));
+}
+
+/// Bright pixels before the stripe begins cost no line of it.
+#[test]
+fn a_hot_pixel_does_not_lose_the_stripe() {
+    let cfg = LaserExtractConfig::default();
+    for value in [2, 40, 255] {
+        for hot_lines in [1, 5] {
+            let img = Image::from_fn(W, H, |x, y| match x {
+                150 if y < hot_lines => value,
+                60..62 if y >= 20 => 50u8,
+                _ => 0,
+            });
+            let got = right_and_wrong(&extract(&img, &cfg), |_| 60.5);
+            assert_eq!(got, (H - 20, 0), "{hot_lines} of {value}");
+        }
+    }
+}
+
+/// A regular texture is no stripe, though its bars go on from line to line.
+#[test]
+fn a_texture_is_no_stripe() {
+    for seed in 1..4 {
+        let img = noisy_scene(seed, 1.5, |x, y| {
+            let phase = (x as f64 + 0.3 * y as f64) / 10.0;
+            10.0 * (2.0 * std::f64::consts::PI * phase).sin()
+        });
+        let samples = extract_default(&img);
+        let found = samples.iter().filter(|s| s.stripe.is_some()).count();
+        assert!(found <= 2, "image {seed}: {found}");
+    }
+}
+
+/// Read from its last line to its first, an image gives the same stripe.
+#[test]
+fn the_order_of_the_lines_does_not_matter() {
+    let truth = |y: usize| 60.0 + 8.0 * (y as f64 / 15.0).sin();
+    let lit = |y: usize| if y % 4 == 3 { 0.0 } else { 40.0 };
+    let down = scene(8, |x, y| stripe(x, truth(y), lit(y)));
+    let up = Image::from_fn(W, H, |x, y| down.data()[(H - 1 - y) * W + x]);
+    let cfg = LaserExtractConfig::default();
+    let (down, up) = (extract(&down, &cfg), extract(&up, &cfg));
+    // On a dark line noise that lies on the course can count.
+    for (y, (a, b)) in down.iter().zip(up.iter().rev()).enumerate() {
+        let off = |s: LaserStripe| (f64::from(s.center) - truth(y)).abs();
+        assert!(
+            y % 4 == 3 || a.stripe.is_some_and(|s| off(s) < 0.2),
+            "{a:?}"
+        );
+        assert!(y % 4 == 3 || a.stripe == b.stripe, "{a:?}, {b:?}");
+    }
 }

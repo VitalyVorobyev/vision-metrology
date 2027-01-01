@@ -299,14 +299,12 @@ def test_a_laser_line():
 def test_every_laser_setting_changes_the_line():
     noise = np.random.default_rng(3).normal(60, 8, (80, 120))
     faint = (0.1 * stripe() + noise).astype(np.uint8)
-    # A second, brighter stripe that ends, and a gap.
-    double = stripe()
-    double[60:63, :70] = 255
-    double[:, 90:94] = 10
+    # The stripe is missing on 3 columns, and ends 10 columns after them.
+    gaps = stripe()
+    gaps[:, 30:33] = gaps[:, 43:] = 10
     for img, settings in [(faint, dict(
-        roi_half_width=4, max_jump_px=1.0, prior_weight=0.5, min_score=9.0, sigma=2.0,
-        smoothing_half_window=9, min_lead=3.0, coarse="max", min_width=5.0, max_width=5.0,
-    )), (double, dict(max_gap_scans=0, search_half_width=0))]:
+        min_score=9.0, sigma=2.0, smoothing_half_window=9, min_width=5.0, max_width=5.0,
+    )), (gaps, dict(max_gap_lines=0, min_lines=100))]:
         base = repr(vm.extract_laser_line(img, vm.LaserExtractConfig("cols")).samples)
         for name, value in settings.items():
             config = vm.LaserExtractConfig("cols", **{name: value})
@@ -315,11 +313,9 @@ def test_every_laser_setting_changes_the_line():
 
 def test_a_window_without_an_end_does_not_panic():
     big = 2**64 - 1
-    config = vm.LaserExtractConfig(axis="cols", roi_half_width=big, smoothing_half_window=big,
-                                   search_half_width=big)
+    config = vm.LaserExtractConfig(axis="cols", min_lines=big, max_gap_lines=big,
+                                   smoothing_half_window=big)
     assert len(vm.extract_laser_line(stripe(), config).points()) == 120
-    with pytest.raises(vm.ConfigError, match="search_half_width"):
-        vm.LaserExtractConfig(coarse="max", search_half_width=8)
     signal = np.where(np.arange(64) >= 30, 200.0, 0.0).astype(np.float32)
     config = vm.Edge1DConfig(refine="centroid", centroid_radius=big, pos_thresh=5.0)
     assert len(vm.Edge1DDetector().detect(signal, config)) == 1

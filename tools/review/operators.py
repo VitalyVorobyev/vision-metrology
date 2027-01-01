@@ -342,9 +342,7 @@ OPERATORS: dict[str, Operator] = {
         "density_th": 0.7, "n_bins": 1024, "min_length": 3.0}, line_segments),
     "laser_line": Operator("Laser stripe", {
         "axis": "cols", "min_score": 0.0, "min_width": 2.0, "max_width": 10.0, "sigma": 1.2,
-        "coarse": "center_of_mass", "roi_half_width": 32, "max_jump_px": 8.0, "max_gap_scans": 5,
-        "prior_weight": 0.02, "smoothing_half_window": 0, "min_lead": 0.0,
-        "search_half_width": None}, laser_line),
+        "min_lines": 12, "max_gap_lines": 5, "smoothing_half_window": 0}, laser_line),
     "blobs": Operator("Blobs", {
         "method": "otsu", "foreground": "bright", "level": 128, "low": 64, "radius": 15,
         "deviations": 0.2, "min_contrast": 10.0, "open_radius": 0, "fill_holes": False,

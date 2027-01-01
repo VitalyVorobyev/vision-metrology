@@ -38,7 +38,7 @@ No task is fully proven.
 | Find defective parts | **Partly** | 107 private parts | [Missed](evidence/surface.md#good-and-defective-parts) 1 to 15 of 28 defective parts of one product, by light, and 12 of 33 of the other; false alarms on 0 to 3 of 22 or 24 good ones. AUC 0.099 higher than with one good part | Where the defect is |
 | Register two frames | **Partly** | Two private sequences; reduced photographs | [6 to 27%](evidence/registration.md#real-data-masked-translation) of the pairs accepted; [0.007 px](evidence/reduced-photographs.md#masked-registration-before-and-after) on parts and 0.005 px on images of the eye, and no result on 16% and 23% of the tries. The strips and the photographs that the method was not chosen on were run with version 0.5.0 only. With a background clipped to black or white, shifts of drawn scenes with hard edges are good to about 0.1 px (rms) only | A real motion that is known |
 | Join cameras to a mosaic | **Partly** | One pair of cameras | [1 µm short](evidence/physical.md#table-set-heights-and-mosaic) over 1.35 mm across the seam | A plane whose height is known from elsewhere |
-| Read a height from a laser stripe | **Partly** | 117 profiles of a flat plate | [0.003 mm off, spread 0.08 mm](evidence/physical.md#laser-set); 1.4% false points. With a lit target in view and no stripe, [52% of the columns](laser.md#a-lit-target-in-view) report one by default | A known height, and shiny surfaces |
+| Read a height from a laser stripe | **Partly** | 117 profiles of a flat plate | [0.003 mm off, spread 0.08 mm](evidence/physical.md#laser-set); 1.4% false points. The scene must be [dark apart from the laser](laser.md#how-the-stripe-is-chosen) | A known height, and shiny surfaces |
 | Measure steps, gaps, ribbons and volumes on profiles | **Not proven** | Simulated scans | [Gap to 0.04 mm, step to 0.001 mm](#accuracy-envelopes) (bias) | Scans of parts with known heights |
 
 ## Speed
@@ -180,14 +180,14 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 | `fit_rigid` position at the support centroid | point units | 0.0044 | 0.0424 | 0.0066 / 0.064 |
 | `fit_similarity` rotation | deg | 0.0077 | 0.0670 | 0.012 / 0.10 |
 | `fit_similarity` scale | fraction | 0.0001 | 0.0011 | 0.0003 / 0.0017 |
-| `profile::step`, 0.1 to 10 mm at 15° to 45° | mm | 0.0014 | 0.0136 | 0.0021 / 0.021 |
+| `profile::step`, 0.1 to 10 mm at 15° to 45° | mm | 0.0014 | 0.0127 | 0.0021 / 0.021 |
 | `profile::seam` gap, sharp and rounded edges | mm | 0.0411 | 0.0571 | 0.062 / 0.086 |
 | the same, flush | mm | 0.0017 | 0.0076 | 0.0026 / 0.012 |
 | `profile::corner` angle | rad | 0.0004 | 0.0014 | 0.0006 / 0.0021 |
 | `Profile::circle` radius of a 90° bend | mm | 0.0007 | 0.0292 | 0.003 / 0.044 |
 | `Profile::area`, ribbons of 0.8 and 14 mm² | mm² | 0.0076 | 0.0217 | 0.012 / 0.033 |
-| `Profile::extremum`, the crown of the same | mm | 0.0004 | 0.0068 | 0.001 / 0.01 |
-| `HeightMap::volume`, 9.4 mm³ | mm³ | 0.0131 | 0.0190 | 0.02 / 0.029 |
+| `Profile::extremum`, the crown of the same | mm | 0.0005 | 0.0068 | 0.001 / 0.01 |
+| `HeightMap::volume`, 9.4 mm³ | mm³ | 0.0134 | 0.0194 | 0.02 / 0.029 |
 | `plane_step`, 0.8 mm | mm | 0.0000 | 0.0006 | 0.0005 / 0.001 |
 
 - **`Edge2DDetector`.** The worst cell is blur σ = 3 with 5 LSB noise at 45°. Its σ is

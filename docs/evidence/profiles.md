@@ -45,7 +45,7 @@ trial is *refused* when a piece has no fit. *Robust* is a Tukey radius of 0.1 mm
 | 1 mm | −0.118 | 0 | 0.000 | 0 |
 | 2 mm | −0.196 | 0 | 0.000 | 0 |
 | 4 mm | −0.276 | 20 % | refused | |
-| A reflection twice as bright, 1.5 mm up, over 3 mm | +0.769 | **100 %** | refused | |
+| **A reflection twice as bright, 1.5 mm up, over 3 mm** | **+0.772** | **100 %** | refused | |
 | the same, 0.3 mm up | +0.121 | 0 | refused | |
 | A reflection of 0.6, 0.15 mm up, which merges with the stripe, over 3 mm | +0.032 | 0.7 % | +0.029 | 0 |
 | **the same over the whole piece** | **+0.054** | **100 %** | **+0.054** | **100 %** |
@@ -55,25 +55,29 @@ trial is *refused* when a piece has no fit. *Robust* is a Tukey radius of 0.1 mm
 
 A range over an edge or a ripple makes the residuals large and correlated, and the standard
 deviation grows with them. Points that are wrong together over the whole piece leave no trace:
-nothing in one profile tells a reflection from a surface.
+nothing in one profile tells a reflection from a surface. A reflection brighter than the stripe is taken for it
+([laser guide](../laser.md#how-the-stripe-is-chosen)). 0.5.0 kept the stripe here with its default
+settings only. With the settings tuned for this table it took the reflection too (+0.769 mm over 3 mm). Use
+`robust` and mask such light.
 
 For a gap of 1 mm between sharp edges:
 
 | Condition | Error | Spread | Worst | Above 3 σ | With the allowance |
 |---|---:|---:|---:|---:|---:|
-| none, sheets 0.3 mm apart in height | 0.002 | 0.009 | 0.037 | 0 | 0 |
-| Speckle of contrast 0.3 | 0.015 | 0.043 | **0.298** | 5.7 % | 4.0 % |
-| The same over a floor at −1 mm | 0.007 | 0.039 | **0.276** | 4.3 % | 3.7 % |
-| Overexposed: 600 grey levels, cut at 255 | −0.056 | 0.006 | 0.071 | 100 % | 4.7 % |
+| none, sheets 0.3 mm apart in height | 0.002 | 0.009 | 0.038 | 0 | 0 |
+| Speckle of contrast 0.3 | 0.017 | 0.047 | **0.298** | 8.3 % | 5.7 % |
+| The same over a floor at −1 mm | 0.006 | 0.051 | **0.378** | 8.7 % | 6.3 % |
+| Overexposed: 600 grey levels, cut at 255 | −0.045 | 0.017 | 0.068 | 88 % | 1.7 % |
 | The edges have a radius of 0.3 mm, `end_of_face` | 0.138 | 0.022 | 0.201 | 100 % | 100 % |
 | The edges have a radius of 1 mm, `end_of_face` | 1.135 | 0.039 | 1.248 | 100 % | 100 % |
-| A streak of 0.15 mm, 0.6 times as bright, 0.1 mm beside one edge | 0.007 | 0.016 | 0.090 | 1.0 % | 0 |
+| A streak of 0.15 mm, 0.6 times as bright, 0.1 mm beside one edge | 0.007 | 0.016 | 0.089 | 1.0 % | 0 |
 | The same, 0.2 times as bright | 0.037 | 0.068 | 0.205 | 21 % | 21 % |
 
 Speckle of 0.3 makes a sample dark or moves it by more than the drop, and the face then seems to end
 early. `end_of_face` passes samples of a quarter to half of the brightness, and does not take a drop
 of less than 5 times the scatter: without these two rules 25 % of the gaps were above 3 σ, by up to
-0.74 mm. A darker streak still ends the face.
+0.74 mm. A darker streak still ends the face. Over a floor 0.5.0, with its own `end_of_face` and its settings tuned, had a
+spread of 0.034 mm and 1.5 % above 3 σ at this speckle.
 
 ## Steps
 
@@ -95,10 +99,10 @@ A step of 0.5 mm at 30° over the thickness of the sheet and the speckle:
 | | 0.3 | 0.008 | 1.16 | 0.7 % | 0 % |
 | 0.1 mm | 0 | 0.002 | 0.73 | 12 % | 0 % |
 | | 0.1 | 0.005 | 1.09 | 0.7 % | 0.3 % |
-| | 0.3 | 0.015 | 1.15 | 0.3 % | 0.3 % |
+| | 0.3 | 0.016 | 1.12 | 0.3 % | 0.3 % |
 | 0.2 mm | 0 | 0.003 | 1.57 | 0 % | 0 % |
-| | 0.1 | 0.015 | 1.20 | 0 % | 0 % |
-| | 0.3 | 0.035 | 1.22 | 0 % | 0 % |
+| | 0.1 | 0.016 | 1.15 | 0 % | 0 % |
+| | 0.3 | 0.041 | 1.07 | 0.3 % | 0.3 % |
 
 **Without speckle the stated value is too small.** A level piece crosses no pixel row, so its
 samples share the error of the extractor at one phase, 0.02 to 0.04 px, and their residuals do not
@@ -142,20 +146,20 @@ Sharp edges, by `end_of_face`, with shadows and no light on the floor:
 **A gap with a floor is the usual one.** Both stripes are seen up to the edge, and the blur joins
 them by one or two samples at a height that no surface has. `end_of_face` takes the middle between
 the two levels. The *plain rule* ends the face where the profile leaves it by more than `drop`: it
-puts each end at its last sample, half a sample too far inside.
+puts each end at its last sample, half a sample too far inside. Its two columns were measured with the extractor of 0.5.0.
 
 | Gap, floor below the face, mm | Bias, plain rule | Above 3 σ | Bias | Spread | Stated / observed | Above 3 σ |
 |---|---:|---:|---:|---:|---:|---:|
-| 1, floor at −0.3 | 0.030 | 0 % | −0.008 | 0.011 | 1.84 | 0 % |
-| 1, floor at −0.5 | 0.055 | 37 % | −0.001 | 0.011 | 1.77 | 0 % |
-| 1, floor at −1 | 0.044 | 20 % | 0.001 | 0.010 | 1.96 | 0 % |
-| 1, floor at −3 | 0.053 | 67 % | 0.001 | 0.013 | 1.60 | 0 % |
-| 3, floor at −3 | 0.048 | 65 % | 0.002 | 0.021 | 0.99 | 0 % |
-| 0.4, floor at −1 | 0.044 | 17 % | 0.000 | 0.011 | 1.79 | 0 % |
-| 1, floor at −1, the other sheet 0.5 higher | 0.045 | 27 % | 0.001 | 0.010 | 2.06 | 0 % |
-| 1, floor at −1, half of it in shadow | 0.027 | 8.7 % | 0.005 | 0.016 | 1.01 | 0.3 % |
-| 2, floor at −2, the other sheet 0.3 higher, half of it in shadow | 0.034 | 30 % | 0.010 | 0.018 | 0.93 | 1 % |
-| 1, floor at −1, speckle 0.3 | 0.047 | 17 % | 0.007 | 0.039 | 0.54 | 4.3 % |
+| 1, floor at −0.3 | 0.030 | 0 % | −0.008 | 0.012 | 1.70 | 0 % |
+| 1, floor at −0.5 | 0.055 | 37 % | −0.001 | 0.015 | 1.39 | 0 % |
+| 1, floor at −1 | 0.044 | 20 % | −0.003 | 0.015 | 1.36 | 0 % |
+| 1, floor at −3 | 0.053 | 67 % | −0.002 | 0.015 | 1.40 | 0 % |
+| 3, floor at −3 | 0.048 | 65 % | 0.001 | 0.015 | 1.33 | 0 % |
+| 0.4, floor at −1 | 0.044 | 17 % | −0.001 | 0.016 | 1.25 | 0 % |
+| 1, floor at −1, the other sheet 0.5 higher | 0.045 | 27 % | −0.002 | 0.016 | 1.30 | 0 % |
+| 1, floor at −1, half of it in shadow | 0.027 | 8.7 % | 0.006 | 0.014 | 1.20 | 0 % |
+| 2, floor at −2, the other sheet 0.3 higher, half of it in shadow | 0.034 | 30 % | 0.009 | 0.015 | 1.13 | 0 % |
+| 1, floor at −1, speckle 0.3 | 0.047 | 17 % | 0.006 | 0.051 | 0.41 | 8.7 % |
 
 The stated value here is that of one sample, since the exact place of the jump between two samples
 is not seen.
@@ -178,8 +182,8 @@ Rounded edges, by the circle, with the scatter of a point taken from the face:
 The circle through a short round edge is badly determined, and its gap comes out up to 0.03 mm too
 small. The stated value is up to 1.8 times too large, since the stripe scatters less on a flank. A
 circle that takes its own scatter has none to state in 6 to 41 % of the trials. A radius of 0.5 mm
-has fewer than the 10 samples that a piece needs, and is refused. With speckle of 0.3 the spread at
-a radius of 1 mm is 0.24 mm.
+has fewer than the 10 samples that a piece needs, and is nearly always refused. With speckle of 0.3 the spread at
+a radius of 1 mm is 0.26 mm.
 
 ## Bends and ribbons
 
@@ -198,7 +202,7 @@ Angles in radians, lengths in mm, sections in mm².
 | 120 deg, radius 3: angle | −0.0001 | 0.0013 | 1.18 | 0 % |
 | height of the corner | 0.000 | 0.004 | 1.17 | 0 % |
 | place of the corner along the profile | 0.001 | 0.007 | 1.22 | 0 % |
-| radius | 0.002 | 0.065 | 1.17 | 1 % |
+| radius | 0.002 | 0.065 | 1.18 | 1 % |
 | 150 deg, radius 3: angle | 0.0000 | 0.0013 | 1.17 | 0 % |
 | height of the corner | 0.000 | 0.004 | 1.21 | 0 % |
 | place of the corner along the profile | 0.001 | 0.014 | 1.12 | 0 % |
@@ -216,13 +220,14 @@ A radius needs a long arc: at 150° and 3 mm the arc spans 30°, and the radius 
 
 `Profile::extremum` smooths the profile by a parabola, which gives a number for any shape. *No test*
 is what it gives; *refused* is what the test of the shape and of the fall on both sides leaves out.
+*No test* was measured with the extractor of 0.5.0.
 Lengths in mm, a width of 1 mm, and 2 for the widest ribbon. The range reaches 0.5 mm past the shape.
 
 | Shape | Error, no test | Above 3 σ | Refused | Error | Above 3 σ |
 |---|---:|---:|---:|---:|---:|
 | ribbon of 6 by 1 mm | 0.003 ± 0.007 | 0.7 % | 0 % | 0.003 ± 0.007 | 0.3 % |
-| the same, no samples over 0.2 mm | 0.007 ± 0.036 | 3 % | 12 % | 0.003 ± 0.008 | 0.7 % |
-| the same, no samples over 0.6 mm | 0.081 ± 0.276 | 9.3 % | 100 % | | |
+| the same, no samples over 0.2 mm | 0.007 ± 0.036 | 3 % | 11 % | 0.002 ± 0.008 | 0.3 % |
+| the same, no samples over 0.6 mm | 0.081 ± 0.276 | 9.3 % | 99 % | 0.003 ± 0.027 | 0 % |
 | the same, no samples over 1.6 mm | 0.053 ± 0.428 | 86 % | 100 % | | |
 | the same, no samples over 4 mm | −0.362 ± 0.231 | 96 % | 100 % | | |
 | flat rib, 4 by 1 mm | 0.100 ± 0.007 | 12 % | 100 % | | |
@@ -250,30 +255,31 @@ allowance counts over its area.
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | no dome | 0.000 | 0.013 | 0.88 | 0.87 | 1 % | 0 % | 0.0003 | 0.91 |
 | 0.5 mm high | −0.004 | 0.011 | 1.09 | 1.04 | 0 % | 0 % | 0.0003 | 0.91 |
-| 1.5 mm high | −0.013 | 0.013 | 1.16 | 0.85 | 0.8 % | 0 % | 0.0003 | 0.91 |
-| 1.5 mm, speckle 0.3 | −0.009 | 0.038 | 1.06 | 0.94 | 0.2 % | 0 % | 0.0009 | 1.05 |
+| 1.5 mm high | −0.014 | 0.013 | 1.16 | 0.85 | 1 % | 0 % | 0.0003 | 0.91 |
+| 1.5 mm, speckle 0.3 | −0.016 | 0.041 | 1.00 | 0.94 | 0.5 % | 0 % | 0.0009 | 1.07 |
 | 1.5 mm, a ripple of 0.02 mm, 4 mm long | −0.013 | 0.040 | 4.28 | 4.25 | 0 % | 0 % | 0.0021 | 2.00 |
-| 1.5 mm, jolts of 0.02 mm along the feed and 0.005 mm up | −0.012 | 0.044 | 1.92 | 1.16 | 0 % | 0 % | 0.0008 | 1.56 |
+| 1.5 mm, jolts of 0.02 mm along the feed and 0.005 mm up | −0.013 | 0.044 | 1.92 | 1.16 | 0 % | 0 % | 0.0008 | 1.56 |
 
 The cells on a flank scatter more than those of the plate, since the stripe is wider there. So the
 noise is taken under the mask, with the shape taken out by the third differences of neighbouring
 cells. The column beside it has the value with the noise of the plate, which is too small for a high
-dome. **The spread of 100 maps is uncertain by 7 %**: the four blocks of 100 gave a ratio of 1.06,
-1.14, 1.22 and 1.24 for the dome of 1.5 mm. That dome also reads 0.013 mm³ too small, 0.14 %, which
+dome. It was measured with the extractor of 0.5.0. **The spread of 100 maps is uncertain by 7 %**: the four blocks of 100 gave a ratio of 1.06,
+1.14, 1.22 and 1.24 for the dome of 1.5 mm. That dome also reads 0.014 mm³ too small, 0.14 %, which
 no `sigma` states. The step from the plate to a pad of 0.1 and 0.8 mm has a bias of −0.0001 mm, a
 spread of 0.0009 mm and a ratio of 1.0.
 
 **A cell of one sample leaves holes.** With cells as wide as a sample, 2 % of the cells of the dome
 stayed empty by chance, and the volume was 0.15 mm³ too small, 10 σ. `missing_area` said so. With
-two samples to a cell none was empty.
+two samples to a cell none was empty at a speckle of 0.1. At 0.3 less than 0.1 mm² of the 16.6 mm² under
+the mask is missing in each of the 400 maps.
 
 **Flatness reads the noise.** The mean zone on a plate that is flat:
 
 | Scan | Scatter of a cell | All cells | 99.9 % | 99 % | True |
 |---|---:|---:|---:|---:|---:|
-| speckle 0.1 | 0.012 | 0.100 | 0.085 | 0.065 | 0 |
-| speckle 0.3 | 0.040 | 0.413 | 0.342 | 0.240 | 0 |
-| a ripple of 0.02 mm | 0.019 | 0.123 | 0.109 | 0.088 | 0.04 |
+| speckle 0.1 | 0.012 | 0.099 | 0.085 | 0.065 | 0 |
+| speckle 0.3 | 0.040 | 0.394 | 0.336 | 0.241 | 0 |
+| a ripple of 0.02 mm | 0.019 | 0.124 | 0.110 | 0.088 | 0.04 |
 
 ## One stated standard deviation
 

@@ -84,8 +84,7 @@ def main() -> None:
     rng = np.random.default_rng(7)
     grid = vm.HeightGrid(origin=(-14.0, 0.0), step=(0.1, FEED), width=281, height=IMAGES)
     height_map = vm.HeightMap(grid)
-    settings = vm.LaserExtractConfig(
-        axis="cols", max_width=20.0, max_jump_px=60.0, max_gap_scans=2, min_lead=3.0)
+    settings = vm.LaserExtractConfig(axis="cols", max_width=20.0)
     seams = []
     for k in range(IMAGES):
         line = vm.extract_laser_line(draw(FEED * k, rng), settings)

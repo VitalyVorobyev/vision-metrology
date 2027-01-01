@@ -30,7 +30,7 @@ PIECE_LOSS = 1.4 / T.AXIAL  # mm; 1.4 when it was frozen, with every length √3
 class Data:
     def __init__(self, folder, cache):
         self.rings, self.lines, self.light = {}, {}, {}
-        config = vm.LaserExtractConfig(axis="cols", min_lead=3.0)
+        config = vm.LaserExtractConfig(axis="cols")
         for p in POSES:
             target, laser = T.strip(folder, "target", p), T.strip(folder, "laser", p)
             for c in CAMERAS:

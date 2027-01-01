@@ -1,14 +1,14 @@
 //! Python bindings for `vision_metrology::laser`: subpixel laser stripe extraction.
 
-use crate::error::{ConfigError, value_error};
+use crate::error::value_error;
 use crate::repr::{PyRepr, class_repr};
 use numpy::{IntoPyArray, PyArray2, ndarray};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vision_metrology::laser::{
-    CenterSmoothing, CoarseMethod, ColAccess, LaserExtractConfig as NativeConfig,
-    LaserExtractTuning, LaserExtractor as NativeExtractor, LaserLine as NativeLine,
-    LaserSample as NativeSample, ScanAxis,
+    CenterSmoothing, ColAccess, LaserExtractConfig as NativeConfig, LaserExtractTuning,
+    LaserExtractor as NativeExtractor, LaserLine as NativeLine, LaserSample as NativeSample,
+    ScanAxis,
 };
 use vm_primitives::BorderMode;
 
@@ -32,26 +32,12 @@ pub struct LaserExtractConfig {
     pub max_width: f32,
     /// Gaussian DoG derivative standard deviation in pixels.
     pub sigma: f32,
-    /// Coarse estimator: `"center_of_mass"` (default) or `"max"`.
-    pub coarse: String,
-    /// Half-width in pixels of the window searched about the expected centre.
-    pub roi_half_width: usize,
-    /// Largest distance in pixels of the stripe from its expected centre, which the
-    /// last centre and the slope of the last lines give.
-    pub max_jump_px: f32,
-    /// Maximum consecutive invalid scan lines before the search starts afresh.
-    pub max_gap_scans: usize,
-    /// What an edge pair loses per pixel between it and the expected centre:
-    /// its score is divided by `1 + prior_weight * distance`.
-    pub prior_weight: f32,
+    /// The shortest piece of stripe that counts, in scan lines.
+    pub min_lines: usize,
+    /// The most scan lines in a row on which a piece may be missing.
+    pub max_gap_lines: usize,
     /// Median smoothing half-window (0 disables post-smoothing).
     pub smoothing_half_window: usize,
-    /// How many times as strong as the other pairs of edges on its line a stripe
-    /// must be (0, the default, asks nothing; 3 keeps lines without a stripe empty).
-    pub min_lead: f32,
-    /// Largest distance in pixels of the stripe from the brightest spot of its line, for
-    /// images with a lit target in view. `None`, the default, searches the whole line.
-    pub search_half_width: Option<usize>,
 }
 
 impl Default for LaserExtractConfig {
@@ -63,14 +49,9 @@ impl Default for LaserExtractConfig {
             min_width: d.min_width,
             max_width: d.max_width,
             sigma: d.tuning.edge_cfg.sigma,
-            coarse: "center_of_mass".to_string(),
-            roi_half_width: d.tuning.roi_half_width,
-            max_jump_px: d.tuning.max_jump_px,
-            max_gap_scans: d.tuning.max_gap_scans,
-            prior_weight: d.tuning.prior_weight,
+            min_lines: d.min_lines,
+            max_gap_lines: d.tuning.max_gap_lines,
             smoothing_half_window: 0,
-            min_lead: d.tuning.min_lead,
-            search_half_width: None,
         }
     }
 }
@@ -84,14 +65,9 @@ impl LaserExtractConfig {
         min_width=2.0,
         max_width=10.0,
         sigma=1.2,
-        coarse="center_of_mass",
-        roi_half_width=32,
-        max_jump_px=8.0,
-        max_gap_scans=5,
-        prior_weight=0.02,
-        smoothing_half_window=0,
-        min_lead=0.0,
-        search_half_width=None
+        min_lines=12,
+        max_gap_lines=5,
+        smoothing_half_window=0
     ))]
     #[allow(clippy::too_many_arguments)]
     fn new(
@@ -100,14 +76,9 @@ impl LaserExtractConfig {
         min_width: f32,
         max_width: f32,
         sigma: f32,
-        coarse: &str,
-        roi_half_width: usize,
-        max_jump_px: f32,
-        max_gap_scans: usize,
-        prior_weight: f32,
+        min_lines: usize,
+        max_gap_lines: usize,
         smoothing_half_window: usize,
-        min_lead: f32,
-        search_half_width: Option<usize>,
     ) -> PyResult<Self> {
         let cfg = Self {
             axis: axis.to_string(),
@@ -115,14 +86,9 @@ impl LaserExtractConfig {
             min_width,
             max_width,
             sigma,
-            coarse: coarse.to_string(),
-            roi_half_width,
-            max_jump_px,
-            max_gap_scans,
-            prior_weight,
+            min_lines,
+            max_gap_lines,
             smoothing_half_window,
-            min_lead,
-            search_half_width,
         };
         cfg.to_native()?;
         Ok(cfg)
@@ -139,14 +105,9 @@ class_repr!(LaserExtractConfig(
     min_width,
     max_width,
     sigma,
-    coarse,
-    roi_half_width,
-    max_jump_px,
-    max_gap_scans,
-    prior_weight,
-    min_lead,
-    smoothing_half_window,
-    search_half_width
+    min_lines,
+    max_gap_lines,
+    smoothing_half_window
 ));
 
 impl LaserExtractConfig {
@@ -158,29 +119,8 @@ impl LaserExtractConfig {
             },
             other => return Err(not_one_of("axis", other, &["rows", "cols"])),
         };
-        let coarse = match (self.coarse.as_str(), self.search_half_width) {
-            ("center_of_mass", None) => CoarseMethod::CenterOfMass {
-                half_width: 8,
-                threshold_frac: 0.5,
-            },
-            ("center_of_mass", Some(search_half_width)) => {
-                CoarseMethod::NearBrightest { search_half_width }
-            }
-            ("max", None) => CoarseMethod::Max,
-            ("max", Some(_)) => {
-                return Err(ConfigError::new_err(
-                    "search_half_width needs coarse=\"center_of_mass\"",
-                ));
-            }
-            (other, _) => return Err(not_one_of("coarse", other, &["center_of_mass", "max"])),
-        };
         let mut tuning = LaserExtractTuning {
-            coarse,
-            roi_half_width: self.roi_half_width,
-            max_jump_px: self.max_jump_px,
-            max_gap_scans: self.max_gap_scans,
-            prior_weight: self.prior_weight,
-            min_lead: self.min_lead,
+            max_gap_lines: self.max_gap_lines,
             smoothing: if self.smoothing_half_window > 0 {
                 CenterSmoothing::Median {
                     half_window: self.smoothing_half_window,
@@ -198,6 +138,7 @@ impl LaserExtractConfig {
             min_score: self.min_score,
             min_width: self.min_width,
             max_width: self.max_width,
+            min_lines: self.min_lines,
             tuning,
         })
     }

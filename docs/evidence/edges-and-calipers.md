@@ -25,47 +25,101 @@ with a central difference of an independent `f64` lift.
 The conditioning envelope is held at the resolution of the `f32` undistorted point rather
 than 1.5× the measurement.
 
-## Laser stripes and a lit target
+## Choosing the stripe
 
-`LaserExtractor` on 720 lines of 540 px, with edge thresholds of 4 grey levels and other settings at their
-defaults: false lines, or right within 1 px. Release 0.4.2, which looked near the brightest spot only, is the
-reference, for columns and, in brackets, rows. The new modes give the same for both. The boards are turned by
-0.12 rad with a pitch of 45 px and, except the first, noise of 1 grey level.
+`LaserExtractor` at its defaults on the 726 simulated scenes of `tests/laser_scenes.rs`, 5 images of 200 lines each: lines within 1 px of the
+stripe, and lines with a wrong centre or a false one. 0.5.0 followed the stripe from line to line. The path of
+[ADR-0031](../dev/adr/0031-laser-stripe-path.md) chooses it over all lines.
 
-| Scene | Lines | 0.4.2 | Whole line | Near, 8 px | Near, 32 px |
-|---|---:|---:|---:|---:|---:|
-| Chessboard of 40 and 9 grey levels, no stripe: false | 720 | 18 (56) | 149 | 18 | 18 |
-| Dark rings, radii 10 to 18 px, stripe of 60 on half: false | 360 | 20 (43) | 72 | 3 | 26 |
-| Dark rings, 15.3 to 18 px: false | 360 | 30 (54) | 106 | 13 | 56 |
-| Dark rings, 10 to 22 px: false | 360 | 126 (121) | 287 | 80 | 283 |
-| Chessboard of 120 and 30, stripe of 60: right | 720 | 360 (377) | 614 | 355 | 614 |
-| Stripe of 100 beside an area 140 brighter: right | 720 | 0 (720) | 720 | 0 | 0 |
+| Scene | 0.5.0: right / wrong | Path: right / wrong |
+|---|---:|---:|
+| Mean of the 701 scenes without a brighter reflection | 68.7 / 19.4% | 69.8 / **1.0%** |
+| A reflection 2 to 12 times as bright from line 10 on, 25 scenes | 89.6 / 7.1% | **4.9** / 95.0% |
+| No stripe, even noise of 1 grey level | 67.1% false | **0%** |
+| No stripe, a brightness step of 70 | 66.4% false | **0%** |
+| Stripe at 5 times the noise, 4 px wide | 99.3 / 0.7% | 99.6 / 0.4% |
+| Stripe at 10 times the noise crosses a step of 70 | 86.3 / 8.2% | 90.4 / 2.1% |
+| Stripe of 40, noise 2, dashes of 20 lines, gaps of 10 | 52.5 / 22.6% | 64.9 / 2.7% |
+| The same, gaps of 100 | 8.5 / 58.9% | 10.0 / 0% |
+| Stripe 8 px wide, 6 times the noise, flanks of 1 and 3.5 px | 73.7 / 26.2% | 77.3 / 19.3% |
 
-- **Both halves of the rule are needed.** On the 132 real target images below, a fresh search near the brightest
-  spot alone, within 32 px, leaves 13,575 false columns. A followed stripe held within 8 px of
-  the brightest spot of its window as well gives 6,767, and 4,989 with 8 px for both.
-- **More rings.** Of 432 scenes, with pitches of 30 to 80 px, outer radii of 0.30 to 0.48 of the pitch, three
-  angles and two contrasts, 13% of the lines without a stripe are false on average (0.4.2: 20%, whole
-  line: 39%). In 6, all with filled discs that nearly touch, there are up to 17 of 360 more than with 0.4.2.
-- **Speed.** Against 0.5.0, interleaved: the whole line 0.86 to 1.01, near the brightest spot 0.2 to 1.03. One case is
-  slower: a stripe on a lit chessboard with thresholds of 0, 2.3 to 3.1 times (0.7 to 2.1 ms), because half of
-  the lines have no stripe then and are searched again. At 2448×2048 it is 5.8 times, 2.3 to 13.5 ms. The whole line
-  costs 60 ms on noise of that size.
+- **A faint stripe below the edge thresholds is lost.** Of a stripe of 15 grey levels in noise of 4, with thresholds of 4, 0.5.0 finds 28.6% of the lines
+  and the path none, because only noise lifts some edges over the threshold and the lines are too scattered for a piece. With thresholds of 0,
+  the default, it is 92.7 and 95.4%.
+- **Lines that count little among rivals** (edges about as strong within 100 px) are for uneven noise and texture. Without that rule the mean of wrong
+  lines over the 701 scenes is 2.2%, not 1.0%.
+- **`min_lines` stays at 12.** At 8 the mean is the same, but a crop of 30 px with a brightness step and no stripe has false lines on 62%, not on 26%.
+- **Grooves still count as a stripe where there is none.** The scene with ripples of 15 px and 10 grey levels has no false line, but with another phase of the ripples 98% are false,
+  and 100% with 0.5.0.
 
-**Real images**: the 22 poses of the [laser set](physical.md#laser-set), six cameras of 720×540 px each, once with the
-laser in the dark and once with the lit target and no laser. A column is lit when a pixel within 3 px of
-a parabola through the brightest places (RANSAC, then least squares) has 20 grey levels or more, and a point is on
-the stripe within 3 px of it.
+**Steps, kinks and reflections.** 200 lines, a stripe of 100 grey levels, noise 1, 10 images each: lines within 1.5 px of the stripe, and
+wrong ones. The reflection is 60 px away and unbroken.
 
-| 95,040 columns each | Thresholds 4 | Defaults | `min_lead` 3 |
-|---|---:|---:|---:|
-| Lit target, false: 0.4.2 | 7,095 (7,878) | 60,259 (55,083) | |
-| whole line | 49,076 | 54,808 | 52,394 |
-| near, 8 px | 4,989 | 23,101 | 12,613 |
-| Laser, on the stripe: whole line | 70,902 | 72,555 | 72,532 |
-| of these lost near, 8 px | 0 | 21 | 0 |
-| Off the stripe on lit columns: whole line → near | 14 → 8 | 64 → 56 | 81 → 55 |
-| False on columns without light: whole line → near | 41 → 41 | 1,518 → 1,315 | 1,481 → 1,291 |
+| Scene | 0.5.0: right / wrong | Path: right / wrong |
+|---|---:|---:|
+| 1 to 3 dark lines, or a step of 6 or 20 px; a reflection of 10 to 95% | 97 to 100 / 0% | 100 / 0.1% or less |
+| 12 dark lines in a row, a reflection of 30 or 60% | 45.5 / 54.2% | 99.8 / 5.0% |
+| 6 dark lines in a row, a reflection of 95% | 100 / 0% | 87.6 / 13.2% |
+| Any of these, a reflection of 110% | 0 / 100% | 0 / 100% |
+| V grooves with flanks of 5 to 8 lines | 100 / 0% | 99.5 to 100 / 0% |
+| Ribs 5 px high, 10 lines wide | 100 / 0% | 100 / 0% |
+| Straight, σ 12 px, noise 2, `max_width` 60 | 100 / 0% | 100 / 0% |
+| Slope of 8 px a line, widened to match | 93.8 / 6.2% | **91.4** / 8.6% |
+| Slope of 10 px a line, widened to match | 88.8 / 11.2% | **86.2** / 13.8% |
+
+- **A line pays λ · (1 − *p*/*b*)** for a pair of strength *p* beside light of strength *b*, the strongest on the line. A missing line costs 1.5.
+- **A course may begin again at a jump**, for less than a new piece costs. Without that a groove or a rib shorter than `min_lines` is lost.
+- **Tolerances grow with the width of the stripe**, from 7.5 px on. The edges of a wide stripe lie on flat flanks, where noise moves them further.
+
+**How much brightness counts.** Scans of 300 random stripes with one step of 2 to 12 px beside a reflection of 15 to 70%, read by rows, by columns and bottom-up. Grooves and ribs of 5 to 20 lines beside
+a straight reflection of 60%. And from how many lines on a reflection takes the place of a dim stretch of the stripe, 50 to 140 px away: on the first of 12 images, and on all.
+
+| λ | Random steps lost | Grooves, ribs wrong | Dim 20% beside 80% | 40% beside 80% | 20% beside 30% |
+|---:|---:|---:|---:|---:|---:|
+| 0.5.0 | 0, 0, 0 | 0, 0.1% | over 100 | over 100 | over 100 |
+| 0.75 | 0, 0, 0 | 39, 39% | 24 to 42 lines | 42 to 60 | 72 to 84 |
+| 1 | 0, 0, 0 | 28, 22% | 18 to 29 | 29 to 48 | 54 to 66 |
+| 1.25 | 0, 0, 0 | 6, 6% | 15 to 24 | 24 to 42 | 48 to 54 |
+| 1.35 | 0, 0, 0 | 0, 0% | 14 to 22 | 22 to 36 | 42 to 54 |
+| **1.5** | 0, 0, 0 | 0, 0% | 12 to 19 | 20 to 30 | 42 to 48 |
+
+From 1.35 on every stripe is kept. The smallest value would gain a dim stretch of a few lines, so the factor is the cost of a missing line. The ribs count as 0.5.0 finds them, which leaves
+up to 71% of the lines of some of them empty. On images that took no part in the choice, 1.5 gives the same, and at a reflection of 80% loses 39% of the grooves and 35% of the ribs. The rows other than 1.5 were measured before light on three lines in a row counted ([ADR-0031](../dev/adr/0031-laser-stripe-path.md)).
+
+**A stripe that is not on all lines.** 2,400 random scans of 200 to 1000 lines: the stripe begins late, ends early or is dark for 15 to 60 lines, beside a slanted reflection of 15 to 85%, 40 to 150 px away, that runs along with it.
+Read by rows, by columns, bottom-up and mirrored, none has more than 30% of the stripe's lines on the reflection. Read from its last line, the result differs on up to 4 lines where the path changes from one light to the other.
+A stripe that begins at a slope of 8 px a line is lost in 2 of 10 scans beside a reflection of 80%.
+
+**A reflection brighter than the stripe wins, where 0.5.0 kept the stripe.** That is the one large loss among the scenes: in 25 of the 726 a reflection 2 to 12 times as bright begins 10 lines after the stripe.
+There 4.8% of the lines are right, the first ten of each scan, and 89.6% with 0.5.0. In the other 521 scenes with a stripe the path finds 93.9% of the lines, and 0.5.0 92.5%. 0.5.0, with its defaults, kept it only when the scan began before the reflection did. Of a stripe of 200 lines beside a reflection 2.5 times as
+bright from line 10 on, it finds 100% of the lines from the top and 2% from the bottom. The path finds 5% in both.
+
+**Real images** of a stripe in the dark, from eleven sets of three private heads, cameras of 720×540 px. Columns with a stripe:
+
+| | Thresholds | Columns | 0.5.0 | Path |
+|---|---:|---:|---:|---:|
+| [Laser set](physical.md#laser-set) | 0 | 95,040 | 87,314 | 85,399 |
+| | 4 | 95,040 | 71,696 | 70,776 |
+| Second head | 0 | 86,400 | 79,742 | 78,312 |
+| | 4 | 86,400 | 53,827 | 51,780 |
+| Third head, 9 sets | 0 | 777,600 | 734,820 | 719,435 |
+| | 4 | 777,600 | 445,851 | 417,488 |
+
+The columns that go are dashes shorter than 12 lines, dim ends of the stripe, and stray centres off the stripe, which 0.5.0 counted.
+The constants were tuned on the simulated scenes and two poses of the laser set, and a first prototype was run on
+all poses of that set. The rules for steps, wide stripes and reflections were chosen on drawn scenes and checked on six real images.
+
+**Cost**, in millions of instructions for all columns of 2448×2048 px. Wall-clock time was not measured.
+
+| | Thresholds 4: 0.5.0 | Path | Thresholds 0: 0.5.0 | Path |
+|---|---:|---:|---:|---:|
+| Clean stripe | 23 | 88 | 31 | **707** |
+| Stripe with a reflection | 187 | 101 | 31 | **714** |
+| Noise, no stripe | 517 | 74 | 987 | 692 |
+| Black | 22 | 88 | 24 | 202 |
+
+0.5.0 looked at 64 px about a stripe that it followed. The path needs the edges of whole lines, and with thresholds of 0 every ripple of
+the noise is one. **With thresholds above the noise a clean stripe costs an eighth of that.** In Rust they are `edge_cfg.pos_thresh` and `neg_thresh`.
 
 ## Edges near 45° in noise
 
