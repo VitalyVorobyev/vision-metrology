@@ -229,6 +229,7 @@ it over several profiles before you compare it with a tolerance.
 | An overexposed stripe at a sharp edge: a gap comes out 0.055 mm too small at 2.4 times the full range | No | Lower the exposure |
 | A stain at a sharp edge, darker than a quarter of the face, ends it there | No | Compare gaps of neighbouring profiles |
 | A reflection over the whole piece | **No, and nothing shows it** | Compare with the nominal size |
+| A reflection [brighter than the stripe](laser.md#how-the-stripe-is-chosen) over a part of the piece | Not enough | `robust` refuses it. Mask the reflection |
 | A wrong calibration of the sheet, the camera or the pose | No | Below |
 
 **Add an allowance.** One pixel of the image is `mm_per_px / sin(angle)` of height, with the angle

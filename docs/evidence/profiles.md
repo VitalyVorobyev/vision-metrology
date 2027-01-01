@@ -45,18 +45,19 @@ trial is *refused* when a piece has no fit. *Robust* is a Tukey radius of 0.1 mm
 | 1 mm | −0.118 | 0 | 0.000 | 0 |
 | 2 mm | −0.196 | 0 | 0.000 | 0 |
 | 4 mm | −0.276 | 20 % | refused | |
-| A reflection twice as bright, 1.5 mm up, over 3 mm | 0.000 | 0 | 0.000 | 0 |
+| **A reflection twice as bright, 1.5 mm up, over 3 mm** | **+0.772** | **100 %** | refused | |
 | the same, 0.3 mm up | +0.121 | 0 | refused | |
 | A reflection of 0.6, 0.15 mm up, which merges with the stripe, over 3 mm | +0.032 | 0.7 % | +0.029 | 0 |
 | **the same over the whole piece** | **+0.054** | **100 %** | **+0.054** | **100 %** |
-| A reflection twice as bright, 1.5 mm up, over the whole piece | 0.000 | 0 | 0.000 | 0 |
+| **A reflection twice as bright, 1.5 mm up, over the whole piece** | **+1.500** | **100 %** | **+1.500** | **100 %** |
 | A ripple of 0.02 mm, 8 mm long | 0.001 | 0 | 0.001 | 0 |
 | No light over 2 of 13 mm | 0.000 | 0 | 0.000 | 0 |
 
 A range over an edge or a ripple makes the residuals large and correlated, and the standard
 deviation grows with them. Points that are wrong together over the whole piece leave no trace:
-nothing in one profile tells a reflection from a surface. The bright reflection 1.5 mm up does no harm because it is on fewer lines
-of the scan than the stripe. One on more lines takes its place.
+nothing in one profile tells a reflection from a surface. A reflection brighter than the stripe is taken for it
+([laser guide](../laser.md#how-the-stripe-is-chosen)). 0.5.0 kept the stripe here, since the scan began beside the reflection. Use
+`robust` and mask such light.
 
 For a gap of 1 mm between sharp edges:
 
@@ -64,8 +65,8 @@ For a gap of 1 mm between sharp edges:
 |---|---:|---:|---:|---:|---:|
 | none, sheets 0.3 mm apart in height | 0.002 | 0.009 | 0.038 | 0 | 0 |
 | Speckle of contrast 0.3 | 0.017 | 0.047 | **0.298** | 8.3 % | 5.7 % |
-| The same over a floor at −1 mm | 0.003 | 0.048 | **0.279** | 7.7 % | 5.7 % |
-| Overexposed: 600 grey levels, cut at 255 | −0.045 | 0.016 | 0.068 | 88 % | 1.7 % |
+| The same over a floor at −1 mm | 0.006 | 0.051 | **0.378** | 8.7 % | 6.3 % |
+| Overexposed: 600 grey levels, cut at 255 | −0.045 | 0.017 | 0.068 | 88 % | 1.7 % |
 | The edges have a radius of 0.3 mm, `end_of_face` | 0.138 | 0.022 | 0.201 | 100 % | 100 % |
 | The edges have a radius of 1 mm, `end_of_face` | 1.135 | 0.039 | 1.248 | 100 % | 100 % |
 | A streak of 0.15 mm, 0.6 times as bright, 0.1 mm beside one edge | 0.007 | 0.016 | 0.089 | 1.0 % | 0 |
@@ -99,8 +100,8 @@ A step of 0.5 mm at 30° over the thickness of the sheet and the speckle:
 | | 0.1 | 0.005 | 1.09 | 0.7 % | 0.3 % |
 | | 0.3 | 0.016 | 1.12 | 0.3 % | 0.3 % |
 | 0.2 mm | 0 | 0.003 | 1.57 | 0 % | 0 % |
-| | 0.1 | 0.016 | 1.18 | 0 % | 0 % |
-| | 0.3 | 0.040 | 1.09 | 0 % | 0 % |
+| | 0.1 | 0.016 | 1.15 | 0 % | 0 % |
+| | 0.3 | 0.041 | 1.07 | 0.3 % | 0.3 % |
 
 **Without speckle the stated value is too small.** A level piece crosses no pixel row, so its
 samples share the error of the extractor at one phase, 0.02 to 0.04 px, and their residuals do not
@@ -148,16 +149,16 @@ puts each end at its last sample, half a sample too far inside. Its two columns 
 
 | Gap, floor below the face, mm | Bias, plain rule | Above 3 σ | Bias | Spread | Stated / observed | Above 3 σ |
 |---|---:|---:|---:|---:|---:|---:|
-| 1, floor at −0.3 | 0.030 | 0 % | −0.008 | 0.012 | 1.69 | 0 % |
+| 1, floor at −0.3 | 0.030 | 0 % | −0.008 | 0.012 | 1.70 | 0 % |
 | 1, floor at −0.5 | 0.055 | 37 % | −0.001 | 0.015 | 1.39 | 0 % |
-| 1, floor at −1 | 0.044 | 20 % | −0.004 | 0.016 | 1.31 | 0 % |
+| 1, floor at −1 | 0.044 | 20 % | −0.003 | 0.015 | 1.36 | 0 % |
 | 1, floor at −3 | 0.053 | 67 % | −0.002 | 0.015 | 1.40 | 0 % |
-| 3, floor at −3 | 0.048 | 65 % | 0.000 | 0.015 | 1.37 | 0 % |
-| 0.4, floor at −1 | 0.044 | 17 % | −0.004 | 0.016 | 1.26 | 0 % |
-| 1, floor at −1, the other sheet 0.5 higher | 0.045 | 27 % | −0.002 | 0.016 | 1.25 | 0 % |
-| 1, floor at −1, half of it in shadow | 0.027 | 8.7 % | 0.007 | 0.014 | 1.17 | 0 % |
-| 2, floor at −2, the other sheet 0.3 higher, half of it in shadow | 0.034 | 30 % | 0.010 | 0.015 | 1.13 | 0 % |
-| 1, floor at −1, speckle 0.3 | 0.047 | 17 % | 0.003 | 0.048 | 0.43 | 7.7 % |
+| 3, floor at −3 | 0.048 | 65 % | 0.001 | 0.015 | 1.33 | 0 % |
+| 0.4, floor at −1 | 0.044 | 17 % | −0.001 | 0.016 | 1.25 | 0 % |
+| 1, floor at −1, the other sheet 0.5 higher | 0.045 | 27 % | −0.002 | 0.016 | 1.30 | 0 % |
+| 1, floor at −1, half of it in shadow | 0.027 | 8.7 % | 0.006 | 0.014 | 1.20 | 0 % |
+| 2, floor at −2, the other sheet 0.3 higher, half of it in shadow | 0.034 | 30 % | 0.009 | 0.015 | 1.13 | 0 % |
+| 1, floor at −1, speckle 0.3 | 0.047 | 17 % | 0.006 | 0.051 | 0.41 | 8.7 % |
 
 The stated value here is that of one sample, since the exact place of the jump between two samples
 is not seen.
@@ -181,7 +182,7 @@ The circle through a short round edge is badly determined, and its gap comes out
 small. The stated value is up to 1.8 times too large, since the stripe scatters less on a flank. A
 circle that takes its own scatter has none to state in 6 to 41 % of the trials. A radius of 0.5 mm
 has fewer than the 10 samples that a piece needs, and is nearly always refused. With speckle of 0.3 the spread at
-a radius of 1 mm is 0.25 mm.
+a radius of 1 mm is 0.26 mm.
 
 ## Bends and ribbons
 
@@ -254,7 +255,7 @@ allowance counts over its area.
 | no dome | 0.000 | 0.013 | 0.88 | 0.87 | 1 % | 0 % | 0.0003 | 0.91 |
 | 0.5 mm high | −0.004 | 0.011 | 1.09 | 1.04 | 0 % | 0 % | 0.0003 | 0.91 |
 | 1.5 mm high | −0.014 | 0.013 | 1.16 | 0.85 | 1 % | 0 % | 0.0003 | 0.91 |
-| 1.5 mm, speckle 0.3 | −0.015 | 0.041 | 1.00 | 0.94 | 0.5 % | 0 % | 0.0009 | 1.07 |
+| 1.5 mm, speckle 0.3 | −0.016 | 0.041 | 1.00 | 0.94 | 0.5 % | 0 % | 0.0009 | 1.07 |
 | 1.5 mm, a ripple of 0.02 mm, 4 mm long | −0.013 | 0.040 | 4.28 | 4.25 | 0 % | 0 % | 0.0021 | 2.00 |
 | 1.5 mm, jolts of 0.02 mm along the feed and 0.005 mm up | −0.013 | 0.044 | 1.92 | 1.16 | 0 % | 0 % | 0.0008 | 1.56 |
 
@@ -276,7 +277,7 @@ the mask is missing in each of the 400 maps.
 | Scan | Scatter of a cell | All cells | 99.9 % | 99 % | True |
 |---|---:|---:|---:|---:|---:|
 | speckle 0.1 | 0.012 | 0.099 | 0.085 | 0.065 | 0 |
-| speckle 0.3 | 0.040 | 0.400 | 0.338 | 0.241 | 0 |
+| speckle 0.3 | 0.040 | 0.394 | 0.336 | 0.241 | 0 |
 | a ripple of 0.02 mm | 0.019 | 0.124 | 0.110 | 0.088 | 0.04 |
 
 ## One stated standard deviation
