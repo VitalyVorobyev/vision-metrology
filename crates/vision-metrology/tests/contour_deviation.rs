@@ -244,9 +244,9 @@ fn ranges_outside_the_limits() {
         21 => None,
         _ => Some(0.5),
     };
-    let ranges = |nominal: &Curve, limits: &Tolerance| -> Vec<(f64, f64, f64)> {
+    let ranges = |nominal: &Curve, limits: &Tolerance, unseen: f64| -> Vec<(f64, f64, f64)> {
         let (stations, edges) = probe(nominal, 5.0, d);
-        let got = contour_deviation(nominal, &stations, &edges, &cfg(12.0)).unwrap();
+        let got = contour_deviation(nominal, &stations, &edges, &cfg(unseen)).unwrap();
         let round = |v: f64| (v * 1e3).round() / 1e3;
         (got.outside(limits).unwrap().iter())
             .map(|r| (round(r.s_start), round(r.s_end), round(r.peak)))
@@ -260,14 +260,16 @@ fn ranges_outside_the_limits() {
     ];
     let mut want = vec![(197.5, 7.5, 2.0)];
     want.extend(inner);
-    assert_eq!(ranges(&loop_, &within(1.0)), want);
+    assert_eq!(ranges(&loop_, &within(1.0), 12.0), want);
     want[0] = (2.5, 7.5, 1.5); // 160 long: no station 39
-    assert_eq!(ranges(&open, &within(1.0)), want);
+    assert_eq!(ranges(&open, &within(1.0), 12.0), want);
     let below = Tolerance {
         lower: Some(-1.0),
         upper: None,
     };
-    assert_eq!(ranges(&loop_, &below), inner[..1]);
+    assert_eq!(ranges(&loop_, &below, 12.0), inner[..1]);
+    // Stations further apart than `max_unseen` do not make a range: each of the eight is one.
+    assert_eq!(ranges(&loop_, &within(1.0), 4.0).len(), 8);
 }
 
 /// The distance to the nominal contour, and not to another part of it.
