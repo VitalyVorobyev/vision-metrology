@@ -115,7 +115,7 @@ fn draw(points: &[P], hidden: Option<(P, f64)>) -> Image<f32> {
         }
         cuts.sort_by(f64::total_cmp);
         let row = &mut cover[line / LINES * w..][..w];
-        for cut in cuts.chunks_exact(2) {
+        for cut in cuts.as_chunks::<2>().0 {
             for (x, c) in row.iter_mut().enumerate() {
                 let (left, right) = (x as f64 - 0.5, x as f64 + 0.5);
                 *c += (right.min(cut[1]) - left.max(cut[0])).clamp(0.0, 1.0) / LINES as f64;

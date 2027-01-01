@@ -48,8 +48,8 @@ let found = contour_deviation(&nominal, &stations, &edges, &cfg)?;
 let limits = Tolerance { lower: Some(-2.0), upper: Some(1.0) };
 for range in found.outside(&limits)? {
     println!("{:.0} to {:.0} px along the contour: {:.1} px", range.s_start, range.s_end, range.peak);
-}
-println!("longest stretch not seen: {:.0} px", found.longest_unseen);
+} // 84 to 94 px along the contour: -2.9 px
+println!("longest stretch not seen: {:.0} px", found.longest_unseen); // 18
 assert_eq!(found.check(&limits, 2.0)?, Verdict::Fail);
 
 // With wider limits the bump is allowed, but the stretch under the clamp is still unknown.
@@ -86,8 +86,8 @@ found = vm.contour_deviation(nominal, edge.points, edge.edge, max_unseen=5, poin
 # Up to 2 px too much material, or 1 px too little. The normal points into the plate.
 limits = vm.Tolerance(lower=-2, upper=1)
 for bad in found.outside(limits):
-    print(round(bad.s_start), round(bad.s_end), round(bad.peak, 1))  # 0 0 0
-print(round(found.longest_unseen))  # 0
+    print(round(bad.s_start), round(bad.s_end), round(bad.peak, 1))  # 84 94 -2.9
+print(round(found.longest_unseen))  # 18
 print(found.check(limits, k=2))  # fail
 
 # With wider limits the bump is allowed, but the stretch under the clamp is still unknown.
