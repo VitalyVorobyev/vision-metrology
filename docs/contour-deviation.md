@@ -110,7 +110,7 @@ contour that was thinned out cuts them, and then a good part deviates there.
 **From an image of a good part, take the edge points**, not the boundary of a mask, which goes from pixel to pixel in steps. Use the
 boundary as the prior of the tracker, and the edges that it finds, in order, as the nominal contour. A second image of the same drawn
 part then reads at most 0.18 px off, 0.03 rms. Against the mask's boundary it is 0.44 px, and against the smoothed `curve` of one
-pass, which keeps some of the steps, 0.56. A curve [tracked twice](edge-tracker.md#closed-priors) is as good as the edge points, at 0.16.
+pass, which keeps some of the steps, 0.56. A curve [tracked twice](edge-tracker.md#closed-priors) is nearly as good as the edge points: 0.16 px, 0.06 rms.
 
 ## Too much or too little material
 
@@ -130,7 +130,7 @@ area is `lower: Some(-0.3), upper: Some(0.1)`.
 |---|---|
 | `stations` | At each station its arc length `s`, and the signed `deviation`, or `None` where nothing was seen |
 | `smallest`, `largest` | The extremes, as `Measured` |
-| `zone` | `2 · max |d|`: the width of the zone, centred on the nominal contour, that holds all points |
+| `zone` | Twice the largest distance: the width of the zone, centred on the nominal contour, that holds all points |
 | `rms` | The root-mean-square deviation |
 | `seen`, `longest_unseen` | The share of the contour that was seen, and the longest stretch that was not |
 | `motion` | With a best fit, how the points were moved |
@@ -143,7 +143,7 @@ area is `lower: Some(-0.3), upper: Some(0.1)`.
 
 ## What was not seen
 
-**An unseen stretch never passes.** One longer than `max_unseen` makes the verdict `Uncertain` where it would be a pass,
+**With an unseen stretch longer than `max_unseen` a part never passes.** The verdict is `Uncertain` where it would be a pass,
 whatever `k` is. This includes the two ends of an open contour and the stretch across the first point of a closed one. A
 deviation that was found elsewhere still fails the part.
 
@@ -187,7 +187,7 @@ Each is the middle of 20 images with noise; the ranges are in the [evidence](evi
 
 - `motion.shift` is how far the centre of the points was moved, and `motion.transform` the whole motion. The part itself is off in the
   opposite direction.
-- Along a straight line, or round a circle, the contour does not say where the part is, and the points are not moved.
+- Along a straight line, or round a circle, the contour does not say how far the part is along it, and the points are not moved that way.
 - A fail after a best fit does not prove that no position would pass: least squares does not look for the smallest largest
   deviation.
 - A pose from `ShapeMatcher` is already a fit to the outline, and hides a shift in the same way. To check the place, take
