@@ -142,18 +142,20 @@ impl Course {
         // Of two flat flanks each moves on its own, so the width needs more room still.
         let room = WIDTH_JITTER * scale * scale.sqrt();
         let width = ((pair.width() - self.width) / room).powi(2);
-        if self.again {
+        let (position, strength) = if self.again {
             // Otherwise a jump would be cheaper in two steps.
-            return JUMP_COST * d.abs() / scale + width + self.change_cost(pair);
-        }
-        let position = if self.points == 1.0 {
-            (d.abs() / (FIRST_SLOPE * lines)).min(1.0)
+            (JUMP_COST * d.abs() / scale, self.change_cost(pair))
         } else {
-            (d / (JITTER * scale)).powi(2)
+            let position = if self.points == 1.0 {
+                (d.abs() / (FIRST_SLOPE * lines)).min(1.0)
+            } else {
+                (d / (JITTER * scale)).powi(2)
+            };
+            let (a, b) = (pair.strength, self.strength);
+            let strength = (a.max(b) / a.min(b) - 1.0).powi(2);
+            (position, strength.min(STRENGTH_COST))
         };
         let shape = position + width;
-        let (a, b) = (pair.strength, self.strength);
-        let strength = (a.max(b) / a.min(b) - 1.0).powi(2).min(STRENGTH_COST);
         (shape + strength - FREE_COST).max(NOISE_COST * shape.min(1.0))
     }
 

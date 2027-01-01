@@ -401,6 +401,20 @@ fn a_stripe_with_kinks_and_a_wide_one_are_followed() {
     }
 }
 
+/// A tight curve is followed: a sine with a slope of up to 6.4 px a line, which changes by up to 2 px.
+#[test]
+fn a_tight_curve_is_followed() {
+    let truth = |y: usize| 100.0 + 20.3 * (0.314 * y as f64).sin();
+    for seed in 1..4 {
+        let img = scene(seed, |x, y| stripe(x, truth(y), 100.0));
+        let (right, wrong) = right_and_wrong(&extract_default(&img), truth);
+        assert!(
+            10 * right >= 9 * H && wrong <= 2,
+            "{right} right, {wrong} wrong"
+        );
+    }
+}
+
 /// The edges are those that keep the width of the stripe, where a glow has others as strong about the
 /// same centre. A line on which the stripe is dim and wide is passed over, and keeps its sample.
 #[test]
