@@ -645,6 +645,23 @@ fn a_hot_pixel_does_not_lose_the_stripe() {
     }
 }
 
+/// Where a strip of the line is noisier than the rest, its noise is no stripe.
+#[test]
+fn noise_on_a_part_of_the_line_is_no_stripe() {
+    for seed in 1..4 {
+        let mut noise = Noise(seed);
+        let img: Image<f32> = Image::from_fn(W, H, |x, _| {
+            let sigma = if (90..105).contains(&x) { 1.0 } else { 0.1 };
+            (20.0 + sigma * noise.normal()) as f32
+        });
+        let found = extract_default(&img)
+            .iter()
+            .filter(|s| s.stripe.is_some())
+            .count();
+        assert_eq!(found, 0, "image {seed}");
+    }
+}
+
 /// Read from its last line to its first, an image gives the same stripe.
 #[test]
 fn the_order_of_the_lines_does_not_matter() {
