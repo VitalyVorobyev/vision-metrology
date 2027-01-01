@@ -27,8 +27,12 @@ pub enum ContourAlignment {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ContourDeviationConfig {
     /// The longest stretch of the nominal contour that may lie between two measured stations.
-    /// With a longer one the result never passes. It has no default: it says how wide a defect
-    /// may be and stay unseen. Take several station spacings, since one is always unseen.
+    /// With a longer one the result never passes.
+    ///
+    /// It has no default, because **a shorter defect can be lost and the part still pass**: a
+    /// tracker may find no edge on a steep burr. Take a quarter of the narrowest defect's width
+    /// as the spacing of the stations, and 2.5 spacings here. Then one station without an edge is
+    /// accepted, and two in a row are not.
     pub max_unseen: f64,
     /// The standard deviation of one measured point across the contour, with what you allow for
     /// the light, the focus and the calibration. `None`, the default, when it is not known.
@@ -140,7 +144,8 @@ pub struct ContourDeviation {
 /// conformity to ISO 1101.**
 ///
 /// # What it does not show
-/// - A defect between two stations, or one narrower than a few spacings, which is read too small.
+/// - A defect shorter than [`max_unseen`](ContourDeviationConfig::max_unseen), or narrower than about 4
+///   station spacings, which is read too small.
 /// - The corner that the blur of the image rounds, which reads as a deviation.
 /// - Where a part that was moved by [`ContourAlignment::BestFit`] really lies.
 ///

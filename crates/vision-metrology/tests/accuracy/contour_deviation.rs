@@ -18,6 +18,7 @@ use vision_metrology::vm_primitives::gaussian;
 use vision_metrology::{Image, Point2f};
 
 use super::uncertainty::Normal;
+use super::{Measured, mean_std};
 
 type P = (f64, f64);
 
@@ -25,8 +26,9 @@ const SIZE: (usize, usize) = (480, 400);
 /// Rotation in degrees and centre of the nominal contour.
 const POSE: (f64, P) = (12.3, (239.37, 199.81));
 const SEEDS: u64 = 20;
-/// The longest stretch that may stay unseen.
-const MAX_UNSEEN: f64 = 10.0;
+/// The longest stretch that may stay unseen, in station spacings: one station without an edge is
+/// accepted, and two in a row are not.
+const MAX_UNSEEN: f64 = 2.5;
 
 /// What is wrong with a part.
 #[derive(Clone, Copy)]
@@ -166,9 +168,33 @@ fn deviation(edge: &TrackedEdge, prior: &Curve, alignment: ContourAlignment) -> 
     let cfg = ContourDeviationConfig {
         point_sigma: Some(sigma),
         alignment,
-        ..ContourDeviationConfig::new(MAX_UNSEEN)
+        ..ContourDeviationConfig::new(MAX_UNSEEN * f64::from(edge.spacing))
     };
     contour_deviation(prior, &stations, &edges, &cfg).expect("edges")
+}
+
+/// The peak of a bump, of a dent and of a corner made with a radius, less the drawn one.
+pub(crate) fn peak() -> Measured {
+    let prior = nominal(POSE);
+    let defects = [
+        (Defect::Bump(10.0, 3.0, 30.0), 3.0),
+        (Defect::Bump(10.0, -3.0, 30.0), 3.0),
+        (
+            Defect::Radius(10.0),
+            10.0 * (2f64.sqrt() - 1.0) / 2f64.sqrt(),
+        ),
+    ];
+    Measured::worst_of(defects.into_iter().map(|(defect, drawn)| {
+        let clean = draw(&place(&outline(defect, 0.25), POSE), None);
+        let errors: Vec<f32> = (0..SEEDS)
+            .map(|seed| {
+                let edge = track(&noisy(&clean, seed), &prior, 2.0);
+                let got = deviation(&edge, &prior, ContourAlignment::AsPlaced);
+                (0.5 * got.zone.value - drawn) as f32
+            })
+            .collect();
+        mean_std(&errors)
+    }))
 }
 
 /// Lowest and highest of some values.
@@ -237,7 +263,7 @@ fn drawn_parts_deviate_as_drawn() {
             POSE,
             40.0,
             0.0,
-            1.1,
+            0.7,
             Verdict::Uncertain,
         ),
     ] {
@@ -336,25 +362,47 @@ fn a_perfect_part_deviates_at_its_sharp_corner_only() {
     assert!(rest < 0.2, "{rest} elsewhere");
 }
 
-/// The rule for the spacing: at a quarter of a defect's width it is read at 80 % of its height or
-/// more, and at half the width at half of it, wherever the stations fall.
+/// The rule for the spacing. With stations a quarter of a defect's width apart, and two and a half
+/// spacings that may stay unseen, a defect is read at half of its height or more, or the result is
+/// not a pass, wherever the stations fall. At 10 px wide or more it is read at 80 %.
+///
+/// On the steep burr of 5 px the tracker misses up to three stations in a row: 3.8 px, which a
+/// larger `max_unseen` accepts.
 #[test]
 fn a_narrow_defect_needs_close_stations() {
     let prior = nominal(POSE);
-    for width in [5.0, 10.0, 20.0] {
-        for (spacing, share) in [(width / 4.0, 0.8), (width / 2.0, 0.5), (width, 0.0)] {
-            let reads = (0..8).map(|i| {
-                let at = 10.0 + spacing * f64::from(i) / 8.0;
-                let part = place(&outline(Defect::Bump(at, 3.0, width), 0.25), POSE);
-                let edge = track(&noisy(&draw(&part, None), i as u64), &prior, spacing as f32);
-                let got = deviation(&edge, &prior, ContourAlignment::AsPlaced);
-                -got.smallest.value / 3.0
-            });
-            let (lo, hi) = span(reads);
-            println!("bump {width} px wide, stations {spacing} px apart: {lo:.2} to {hi:.2}");
-            assert!(lo >= share, "{width} px at {spacing} px: {lo}");
+    let mut lost = 0;
+    for (width, spacing, share) in [
+        (5.0, 1.25, 0.5),
+        (10.0, 2.5, 0.8),
+        (20.0, 5.0, 0.8),
+        (10.0, 5.0, 0.5),
+        (20.0, 10.0, 0.5),
+    ] {
+        let mut reads = Vec::new();
+        for i in 0..16 {
+            let at = 10.0 + spacing * f64::from(i) / 16.0;
+            let part = place(&outline(Defect::Bump(at, 3.0, width), 0.25), POSE);
+            let edge = track(&noisy(&draw(&part, None), i as u64), &prior, spacing as f32);
+            let got = deviation(&edge, &prior, ContourAlignment::AsPlaced);
+            let read = -got.smallest.value / 3.0;
+            if got.longest_unseen > MAX_UNSEEN * spacing {
+                lost += usize::from(read < 0.5);
+                continue;
+            }
+            assert!(read >= share, "{width} px at {spacing} px: {read}");
+            reads.push(read);
         }
+        let n = reads.len();
+        let (lo, hi) = span(reads);
+        println!(
+            "bump {width} px wide, stations {spacing} px apart: {lo:.2} to {hi:.2}, {n} of 16 seen"
+        );
     }
+    assert!(
+        lost > 0,
+        "the burr that the tracker loses is the reason for the limit"
+    );
 }
 
 /// The largest `|d|` of a perfect contour, in standard deviations of a point, as the documentation
@@ -363,7 +411,7 @@ fn a_narrow_defect_needs_close_stations() {
 fn the_extreme_of_many_points_lies_above_their_noise() {
     let line = Curve::open(vec![Point2f::new(0.0, 0.0), Point2f::new(1e3, 0.0)]).expect("a line");
     let mut rng = Normal::new(3);
-    for (n, mean, most) in [(100, 2.75, 3.66), (1000, 3.44, 4.20)] {
+    for (n, mean, most) in [(100, 2.75, 3.89), (1000, 3.44, 4.42)] {
         let mut largest: Vec<f64> = (0..2000)
             .map(|_| {
                 let at = |i: usize| (i as f32 + 0.5) * 1e3 / n as f32;
@@ -381,6 +429,6 @@ fn the_extreme_of_many_points_lies_above_their_noise() {
         let high = largest[1980];
         println!("{n} stations: {got:.2} on average, 1 in 100 above {high:.2}");
         assert!((got - mean).abs() < 0.05, "{n}: {got}");
-        assert!((high - most).abs() < 0.3, "{n}: {high}");
+        assert!((high - most).abs() < 0.15, "{n}: {high}");
     }
 }

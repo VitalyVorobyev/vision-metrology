@@ -2239,6 +2239,12 @@ const ROWS: &[Row] = &[
         bias_envelope: 0.0005,
         sigma_envelope: 0.001,
     },
+    Row {
+        name: "contour_deviation",
+        measure: contour_deviation::peak,
+        bias_envelope: 0.1,
+        sigma_envelope: 0.03,
+    },
 ];
 
 #[test]

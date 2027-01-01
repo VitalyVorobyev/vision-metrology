@@ -4797,8 +4797,9 @@ def contour_deviation(
     statement of conformity to ISO 1101.
 
     `max_unseen` is the longest stretch of the nominal contour that may lie between two measured
-    stations: with a longer one the result never passes. Take several spacings. `point_sigma` is
-    the standard deviation of one measured point. `alignment` is "as_placed", or "best_fit" for
+    stations: with a longer one the result never passes, and **a shorter defect can be lost and the
+    part still pass**. Take a quarter of the narrowest defect's width as the spacing of the stations,
+    and 2.5 spacings here. `point_sigma` is the standard deviation of one measured point. `alignment` is "as_placed", or "best_fit" for
     the rotation and shift with the smallest sum of squared distances: **it hides that the part is
     shifted or turned**, by `ContourDeviation.motion`.
 

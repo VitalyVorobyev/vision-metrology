@@ -21,7 +21,7 @@ Quick lookup mapping every algorithm family to its **Rust** module and Cargo fea
 | Robust Line / Circle / Ellipse Fitting, Pose from Point Pairs | `vision_metrology::fit` | `fit` | `Fitter`, `FitConfig`, `fit_line`, `fit_circle`, `fit_ellipse`, `fit_rect`, `fit_slot`, `fit_plane`, `fit_rigid`, `fit_similarity`, `PoseFit` |
 | Line Segment Detector (LSD) | `vision_metrology::lsd` | `lsd` | `LsdDetector`, `LsdConfig`, `detect_line_segments` |
 | Calipers, Metrology Models & Ribbon Tracking | `vision_metrology::measure` | `measure` | `Caliper.rect`, `Caliper.arc`, `Caliper.radial`, `Caliper.strip`, `MetrologyModel`, `RibbonTracker`, `RibbonConfig`, `RibbonCapper`, `EdgeTracker`, `EdgeTrackConfig` |
-| Dimensions & Tolerances | `vision_metrology::relate` | `relate` | `Measured`, `gap`, `point_line_distance`, `concentricity`, `parallelism`, `Tolerance` |
+| Dimensions & Tolerances | `vision_metrology::relate` | `relate` | `Measured`, `gap`, `point_line_distance`, `concentricity`, `parallelism`, `contour_deviation`, `Tolerance` |
 | Planar Curve Geometry | `vision_metrology::curve` | `curve` (+ `metric` for `to_plane`) | `Curve`, `CurveFrames`, `CurvePoint`, `NearestPoint`, `OffsetCurve`, `OffsetDefect` |
 | Laser Stripe Extraction | `vision_metrology::laser` | `laser` | `LaserExtractor`, `LaserExtractConfig`, `LaserLine`, `LaserSample`, `extract_laser_line` |
 | Image Warping | `vision_metrology::warp` | `warp` | `Map` |
