@@ -32,7 +32,7 @@ The scene is dark apart from the laser. Images with other light in view are out 
 - **What costs is a deviation from the course**, a line fitted to the last 6 points, and a change of width or strength. Small
   deviations are free, since they are noise. All tolerances grow with the width of the stripe from 7.5 px on, since noise moves the edges on flat flanks further.
 - **A line earns less among rivals**, edges about as strong within 100 px. Uneven noise, texture and short lines need this:
-  without it 3.4% of the lines of 726 simulated scenes are wrong, and 1.1% with it.
+  without it 2.2% of the lines of 701 simulated scenes are wrong, and 1.0% with it.
 - **An own search, not `LayeredPath`** ([ADR-0020](0020-shared-path-and-smoother-cores.md)). Its cost of a step is a sum over the dimensions of a
   grid, and "the next position follows the slope" couples two of them. A line has a few candidates and no grid. Nothing
   of `measure` is moved or shared, and `laser` builds alone.
@@ -56,7 +56,7 @@ The scene is dark apart from the laser. Images with other light in view are out 
 
 ## Open
 
-- **The default thresholds of 0 are slow on a clean stripe**: 25 times the instructions of 0.5.0, and 3.8 times with
+- **The default thresholds of 0 are slow on a clean stripe**: 22 times the instructions of 0.5.0, and 3.8 times with
   thresholds of 4 ([evidence](../../evidence/edges-and-calipers.md#choosing-the-stripe)).
 - **Grooves as smooth as a stripe** count as one where there is none.
 

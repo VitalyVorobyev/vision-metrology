@@ -33,20 +33,21 @@ stripe, and lines with a wrong centre or a false one. 0.5.0 followed the stripe 
 
 | Scene | 0.5.0: right / wrong | Path: right / wrong |
 |---|---:|---:|
-| Mean of all scenes | 69.2 / 19.1% | 70.7 / **1.1%** |
-| No stripe, even noise of 1 grey level | 68.6% false | **0%** |
-| No stripe, a brightness step of 70 | 65.8% false | **0%** |
-| Stripe at 5 times the noise, 4 px wide | 99.2 / 0.8% | 99.5 / 0.4% |
-| Stripe at 10 times the noise crosses a step of 70 | 86.3 / 7.8% | 90.8 / 3.0% |
-| Stripe of 40, noise 2, dashes of 20 lines, gaps of 10 | 53.7 / 25.8% | 65.0 / 2.3% |
-| The same, gaps of 100 | 7.4 / 61.6% | 10.0 / 0% |
-| Stripe 8 px wide, 6 times the noise, flanks of 1 and 3.5 px | 70.5 / 29.5% | 76.4 / 19.7% |
+| Mean of the 701 scenes without a brighter reflection | 68.7 / 19.4% | 69.8 / **1.0%** |
+| A reflection 2 to 12 times as bright from line 10 on, 25 scenes | 89.6 / 7.1% | **4.9** / 95.0% |
+| No stripe, even noise of 1 grey level | 67.1% false | **0%** |
+| No stripe, a brightness step of 70 | 66.4% false | **0%** |
+| Stripe at 5 times the noise, 4 px wide | 99.3 / 0.7% | 99.6 / 0.4% |
+| Stripe at 10 times the noise crosses a step of 70 | 86.3 / 8.2% | 90.4 / 2.1% |
+| Stripe of 40, noise 2, dashes of 20 lines, gaps of 10 | 52.5 / 22.6% | 64.9 / 2.7% |
+| The same, gaps of 100 | 8.5 / 58.9% | 10.0 / 0% |
+| Stripe 8 px wide, 6 times the noise, flanks of 1 and 3.5 px | 73.7 / 26.2% | 77.3 / 19.3% |
 
 - **A faint stripe below the edge thresholds is lost.** Of a stripe of 15 grey levels in noise of 4, with thresholds of 4, 0.5.0 finds 28.6% of the lines
   and the path none, because only noise lifts some edges over the threshold and the lines are too scattered for a piece. With thresholds of 0,
   the default, it is 92.7 and 95.4%.
 - **Lines that count little among rivals** (edges about as strong within 100 px) are for uneven noise and texture. Without that rule the mean of wrong
-  lines is 3.4%.
+  lines over the 701 scenes is 2.2%, not 1.0%.
 - **`min_lines` stays at 12.** At 8 a stripe of 60 lines beside bands of brightness gets worse, and the mean of wrong lines is 1.3%.
 - **Grooves still count as a stripe where there is none.** The scene with ripples of 15 px and 10 grey levels has no false line, but with another phase of the ripples 98% are false,
   and 100% with 0.5.0.
@@ -56,14 +57,15 @@ wrong ones. The reflection is 60 px away and unbroken.
 
 | Scene | 0.5.0: right / wrong | Path: right / wrong |
 |---|---:|---:|
-| 1 to 3 dark lines, or a step of 20 px; a reflection of 10 to 95% | 97 to 100 / 0% | 100 / 0.1% or less |
-| 12 dark lines in a row, a reflection of 30% | 42.6 / 57.0% | 81.6 / 18.4% |
+| 1 to 3 dark lines, or a step of 6 or 20 px; a reflection of 10 to 95% | 97 to 100 / 0% | 100 / 0.1% or less |
+| 12 dark lines in a row, a reflection of 30 or 60% | 43.5 / 56.1% | 98.5 / 6.4% |
+| 6 dark lines in a row, a reflection of 95% | 100 / 0% | 96.7 / 3.9% |
 | Any of these, a reflection of 110% | 0 / 100% | 0 / 100% |
 | V grooves with flanks of 5 to 8 lines | 100 / 0% | 99.5 to 100 / 0% |
 | Ribs 5 px high, 10 lines wide | 100 / 0% | 100 / 0% |
 | Straight, σ 12 px, noise 2, `max_width` 60 | 100 / 0% | 100 / 0% |
-| Slope of 8 px a line, widened to match | 94.0 / 6.0% | **92.5** / 7.5% |
-| Slope of 10 px a line, widened to match | 88.3 / 11.7% | **85.7** / 14.3% |
+| Slope of 8 px a line, widened to match | 93.8 / 6.2% | **91.4** / 8.6% |
+| Slope of 10 px a line, widened to match | 88.8 / 11.2% | **86.2** / 13.8% |
 
 - **A line pays λ · (1 − *p*/*b*)** for a pair of strength *p* beside light of strength *b*, the strongest on the line. A missing line costs 1.5.
 - **A course may begin again at a jump**, for less than a new piece costs. Without that a groove or a rib shorter than `min_lines` is lost.
@@ -107,10 +109,10 @@ all poses of that set. The rules for steps, wide stripes and reflections were ch
 
 | | Thresholds 4: 0.5.0 | Path | Thresholds 0: 0.5.0 | Path |
 |---|---:|---:|---:|---:|
-| Clean stripe | 23 | 88 | 30 | **753** |
-| Stripe with a reflection | 186 | 101 | 31 | **760** |
-| Noise, no stripe | 518 | 74 | 987 | 757 |
-| Black | 22 | 88 | 23 | 202 |
+| Clean stripe | 23 | 87 | 31 | **692** |
+| Stripe with a reflection | 187 | 100 | 31 | **698** |
+| Noise, no stripe | 517 | 74 | 987 | 688 |
+| Black | 22 | 87 | 24 | 201 |
 
 0.5.0 looked at 64 px about a stripe that it followed. The path needs the edges of whole lines, and with thresholds of 0 every ripple of
 the noise is one. **With thresholds above the noise a clean stripe costs an eighth of that.** In Rust they are `edge_cfg.pos_thresh` and `neg_thresh`.
