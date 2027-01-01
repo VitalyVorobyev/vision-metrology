@@ -443,7 +443,7 @@ fn a_dim_stretch_beside_a_reflection_is_followed() {
             let img = noisy_scene(seed, sigma, |x, y| {
                 let is_dim = (60..70).contains(&y);
                 let peak = if is_dim { dimmed } else { contrast };
-                stripe(x, 60.0, peak) + stripe(x, 140.0, 0.8 * contrast)
+                stripe(x, 60.0, peak) + stripe(x, 110.0, 0.8 * contrast)
             });
             for samples in extract_as_every_type(&img) {
                 let (right, wrong) = right_and_wrong(&samples, |_| 60.0);
