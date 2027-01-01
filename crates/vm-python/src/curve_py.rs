@@ -269,6 +269,12 @@ pub struct Curve {
     inner: curve::Curve,
 }
 
+impl Curve {
+    pub(crate) fn native(&self) -> &curve::Curve {
+        &self.inner
+    }
+}
+
 impl From<curve::Curve> for Curve {
     fn from(inner: curve::Curve) -> Self {
         Self { inner }

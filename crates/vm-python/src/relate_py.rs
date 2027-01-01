@@ -273,6 +273,15 @@ pub struct Tolerance {
 
 class_repr!(Tolerance(lower, upper));
 
+impl Tolerance {
+    pub(crate) fn native(&self) -> native::Tolerance {
+        native::Tolerance {
+            lower: self.lower,
+            upper: self.upper,
+        }
+    }
+}
+
 #[pymethods]
 impl Tolerance {
     #[new]
@@ -283,11 +292,7 @@ impl Tolerance {
 
     /// Compare a measured value with the limits: `"pass"`, `"fail"` or `"uncertain"`.
     fn check(&self, measured: Measured, k: f64) -> PyResult<&'static str> {
-        let limits = native::Tolerance {
-            lower: self.lower,
-            upper: self.upper,
-        };
-        limits
+        self.native()
             .check(measured.inner, k)
             .map(native::Verdict::as_str)
             .map_err(value_error)

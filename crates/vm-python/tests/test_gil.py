@@ -805,6 +805,15 @@ def curve_methods(name):
     return dict(call=lambda: method(*args), read=read)
 
 
+@gil("contour_deviation")
+def contour_deviations(_):
+    nominal = vm.Curve(long_polyline()[:5000])
+    stations = nominal.points
+    edges = stations + np.array([0.3, 0.2], np.float32)
+    return dict(call=lambda: vm.contour_deviation(nominal, stations, edges, 50.0),
+                arrays=[stations, edges], read=lambda d: d.deviation)
+
+
 @gil("laser_line_to_profile")
 def laser_to_profile(_):
     line = vm.extract_laser_line(big(stripe(), (1, 40)), vm.LaserExtractConfig(axis="cols"))

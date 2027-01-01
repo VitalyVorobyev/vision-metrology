@@ -96,6 +96,8 @@ and [Python bindings](crates/vm-python).
   metrology model, reading `RejectReason`, and tracing a failure with `explain`.
 - [Dimensions and tolerances](docs/dimensions.md): slot widths, diameters and squareness in
   millimetres, each with its standard deviation, and a pass or fail.
+- [Comparing an outline with a drawing](docs/contour-deviation.md): the signed deviation along a
+  contour, where it is outside the limits, and what was not seen.
 - [Tracking a ribbon](docs/ribbon.md): the width and centre of a band along a rough path, when to
   trust them, the settings, the ends, and following the ribbon from frame to frame.
 - [Tracking an edge](docs/edge-tracker.md): one boundary followed along an open or closed

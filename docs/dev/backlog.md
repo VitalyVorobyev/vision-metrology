@@ -53,6 +53,8 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **A caliper that lies wholly outside the image also names `full_scale`** in its hint. It read only border fill, so
   the reason is its place, not the threshold.
 - **`RibbonCapper` gives `weak` without a hint on an image of 0 to 1.** Calipers and trackers name `full_scale` there.
+- **`contour_deviation` searches the whole nominal contour for every station**, by `Curve::nearest`, so its time grows with the
+  square of their number: 2.7 s for 20,000 points. Stations come in order, so each search could start at the last one.
 - **A caliper reads a small round edge too far inside**, by about σ²/2r of the smoothing: 0.02 px at a
   radius of 30 px. It is known, so it could be corrected or stated.
 - **Translation's default bias floor is a tolerance, not a calibration.** On the private

@@ -39,6 +39,24 @@ impl Verdict {
 }
 
 impl Tolerance {
+    /// Both limits, infinite where there is none, or the error of [`check`](Self::check).
+    pub(super) fn limits(&self) -> Result<(f64, f64), Error> {
+        let limits = [self.lower, self.upper];
+        if limits == [None; 2] {
+            return Err(Error::InvalidConfig("tolerance: no limit is set"));
+        }
+        let ordered = self.lower.zip(self.upper).is_none_or(|(lo, hi)| lo <= hi);
+        if !(limits.iter().flatten().all(|l| l.is_finite()) && ordered) {
+            return Err(Error::InvalidConfig(
+                "tolerance: the limits must be finite, and the lower not above the upper",
+            ));
+        }
+        Ok((
+            self.lower.unwrap_or(f64::NEG_INFINITY),
+            self.upper.unwrap_or(f64::INFINITY),
+        ))
+    }
+
     /// Compare `measured` with the limits, and leave out the zone of `k` standard deviations on
     /// either side of each limit, where the verdict is [`Verdict::Uncertain`].
     ///
@@ -69,16 +87,7 @@ impl Tolerance {
                 "tolerance: k must be finite and not negative",
             ));
         }
-        let limits = [self.lower, self.upper];
-        if limits == [None; 2] {
-            return Err(Error::InvalidConfig("tolerance: no limit is set"));
-        }
-        let ordered = self.lower.zip(self.upper).is_none_or(|(lo, hi)| lo <= hi);
-        if !(limits.iter().flatten().all(|l| l.is_finite()) && ordered) {
-            return Err(Error::InvalidConfig(
-                "tolerance: the limits must be finite, and the lower not above the upper",
-            ));
-        }
+        let (lower, upper) = self.limits()?;
         let value = measured.value;
         if !value.is_finite() {
             return Err(Error::Degenerate(
@@ -97,8 +106,6 @@ impl Tolerance {
         } else {
             0.0
         };
-        let lower = self.lower.unwrap_or(f64::NEG_INFINITY);
-        let upper = self.upper.unwrap_or(f64::INFINITY);
         Ok(if value < lower - guard || value > upper + guard {
             Verdict::Fail
         } else if value >= lower + guard && value <= upper - guard {

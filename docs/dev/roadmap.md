@@ -76,7 +76,7 @@ conditions. *Limited* means that a specific missing check matters to real use.
 |---|---|---|
 | Edges and contours | 1-D and 2-D edges, contour graph, line and arc segments, LSD | Topology measured on reflective parts |
 | Location | Shape matching, on several threads if wanted, scale, cross-correlation, registration | — |
-| Dimensions | Calipers; line, circle, ellipse, rectangle and slot objects; fits with a covariance; distance, angle, gap, orientation and concentricity between them, and a tolerance check; ribbon and edge trackers | Errors that dimensions from one edge have in common; bias in the stated uncertainty |
+| Dimensions | Calipers; line, circle, ellipse, rectangle and slot objects; fits with a covariance; distance, angle, gap, orientation and concentricity between them, and a tolerance check; the deviation of an outline from a nominal contour; ribbon and edge trackers | Errors that dimensions from one edge have in common; bias in the stated uncertainty |
 | Regions | Otsu, adaptive (`u8`), band, hysteresis and local-contrast thresholds, binary morphology, distance transforms, mask operations and hole filling, labelling and selection, shape and grey-value features, inscribed circles, boundaries, watershed | — |
 | Surface | Comparison with a reference learned from good parts; local mean and deviation; top-hat, black-hat, median, box mean (`u8`) | A detector of thin lines such as scratches, which [waits for data](#waiting-for-something-outside-the-code) |
 | Preparation | Filters, warp, undistortion, bicubic sampling, arithmetic, lookup tables, histograms, shading correction, colour planes and luma, exposure and sharpness checks | — |

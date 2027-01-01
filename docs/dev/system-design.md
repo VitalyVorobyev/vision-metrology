@@ -188,3 +188,4 @@ update its status and date. Do not append a contradicting one.
 | [0028](adr/0028-surface-inspection.md) | Surface inspection compares with a mean and a spread learned per pixel |
 | [0029](adr/0029-laser-profiles-and-height-maps.md) | Laser profiles and height maps: what a step, a gap, an area, a flatness and a volume are, and what correlated samples do to their `sigma` |
 | [0031](adr/0031-laser-stripe-path.md) | The laser stripe is one path over all scan lines, with an absent state |
+| [0032](adr/0032-deviation-from-a-nominal-contour.md) | The deviation from a nominal contour is a relation between points, as placed by default; an unseen stretch never passes |

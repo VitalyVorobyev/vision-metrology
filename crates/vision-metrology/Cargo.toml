@@ -80,8 +80,9 @@ metric = ["dep:serde", "dep:serde_json", "warp"]
 ## rectifies into a canonical crop via `warp::Map`, so this implies `warp`.
 matching = ["warp"]
 ## Dimensions between fitted features (distances, gaps, angles, orientation), each with
-## its standard deviation, and their check against a tolerance.
-relate = ["fit"]
+## its standard deviation, the deviation of an outline from a nominal one, and their check
+## against a tolerance.
+relate = ["curve", "fit"]
 ## Measuring on laser profiles in millimetres (step, gap and flush, corner, area) and height
 ## maps made of them (plane, flatness, volume). Its features are fits and `relate` dimensions,
 ## so this implies `relate`.
@@ -365,6 +366,10 @@ required-features = ["fit", "measure"]
 
 [[test]]
 name = "relate"
+required-features = ["relate"]
+
+[[test]]
+name = "contour_deviation"
 required-features = ["relate"]
 
 [[test]]

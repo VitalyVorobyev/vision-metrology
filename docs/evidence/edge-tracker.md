@@ -142,3 +142,58 @@ texture of 6 px blocks and on 25 DN of noise:
   the noise it is unchanged at 0.248.
 - **The path was one solve on all six**, and is exact whatever it takes
   ([the ring's worst case](speed.md#speed)).
+
+## An outline against its nominal contour
+
+`contour_deviation` on the edges that `EdgeTracker` finds (`tests/accuracy/contour_deviation.rs`). The part is a drawn plate
+of 320 × 200 px, turned by 12.3°, with three corners of radius 24 px and a sharp one, 130 grey levels of contrast, a blur of
+σ 0.7 px and a Gaussian noise of σ 2 grey levels. Every pixel is the share of its area that the part covers. Stations are 2 px apart,
+`max_unseen` is 5 px and the limits are ±2 px at `k = 2`. Each row is the range over 20 seeds of the noise.
+
+| Part | Largest deviation drawn, px | As placed, px | After a best fit, px | Moved by the best fit, px | Verdict, as placed |
+|---|---:|---|---|---|---|
+| good | 0 | 0.53 to 0.63 | 0.53 to 0.62 | 0.003 to 0.017 | pass |
+| bump, 3 px high and 30 wide | −3.00 | −2.96 to −2.89 | 2.82 to 2.89 | 0.071 to 0.081 | fail |
+| dent of the same size | 3.00 | 2.91 to 2.98 | 2.83 to 2.91 | 0.084 to 0.098 | fail |
+| sharp corner made with a radius of 10 px | 2.93 | 2.95 to 3.00 | 2.92 to 2.97 | 0.042 to 0.052 | fail |
+| shifted by 2.00 px | 2.00 | 2.02 to 2.07 | 0.26 to 0.35 | 2.000 to 2.010 | uncertain |
+| turned by 0.6° about its centre | −1.67 | −1.68 to −1.60 | 0.31 to 0.38 | 1.964 to 1.977 | pass |
+| square tab, 14 px high and 20 wide | not seen | 0.53 to 0.63 | 0.53 to 0.62 | 0.003 to 0.016 | uncertain |
+| the dent, hidden by a disc of radius 40 px | not seen | 0.53 to 0.63 | 0.53 to 0.62 | 0.004 to 0.019 | uncertain |
+
+- **A good part is off at its sharp corner only**, by up to 0.67 px over 12 places and angles and stations 1, 2 and 4 px apart. Elsewhere
+  it is off by at most 0.14 px.
+- **The ends of the bump and the dent**, where they cross 1 px, are within 4 px of the drawn ones.
+- **A perfect disc** reads inside its contour by 0.041 px at a radius of 24 px, 0.098 at 10, 0.190 at 5 and 0.278 at 3, on average over
+  8 places with stations 1 px apart. The rounded corners are the cause of the 0.14 px.
+- **A nominal contour from an image of the good part**, and a second image of it with other noise. The largest deviation is 0.436 px from
+  the boundary of the mask (rms 0.180), 0.564 from the curve tracked along it once (0.212), 0.163 from the curve tracked
+  twice (0.056), and 0.179 from the edge points of the first pass (0.027).
+- **The largest of many points.** On 2000 perfect contours with independent noise, the largest `|d|` is on average 2.74 standard
+  deviations of a point for 100 stations and 3.44 for 1000. One contour in 100 is above 3.87 and 4.32.
+
+### How narrow a defect can hide
+
+The same plate with its noise of σ 2 grey levels, limits of ±1 px at `k = 2` with a `point_sigma` of 0.05 px, and `max_unseen` at 2.5 spacings. The width is that where
+the defect crosses the limit, and no shape here is narrower below it. The [guide](../contour-deviation.md#how-narrow-a-defect-can-hide) gives the rule and its conditions. For each strip and each whole width of 3 to 16 px there are 360 defects: rectangles, triangles
+and cosines, 2, 3, 5, 10, 25 and 40 px high and as deep, each at 10 positions between the pixels and the stations.
+
+Of the 360, how many pass:
+
+| Spacing, `half_width`, `threshold` | 3 px | 4 px | 5 px | 6 px | 7 px | 8 to 16 px | `w` of the rule |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 px, 1 px, default | 227 | 188 | 100 | 0 | 0 | 0 | 9.4 px |
+| 2 px, 1 px, default | 250 | 229 | 189 | 139 | 31 | 0 | 11.9 px |
+| 0.5 px, 0, a quarter of the edge's `strength` | 33 | 0 | 0 | 0 | 0 | 0 | 3.7 px |
+
+The rule is wider than the defects that passed, because it allows for an edge of a higher contrast and for a defect that lies worst between the
+stations.
+
+- **With noise.** Burrs and dents of the width `w` and 5 to 25 px height, limits of ±2 px, spacing 0.5 px, `half_width` 0 and a `threshold` of a quarter of the
+  `strength`, at a contrast of 40, 80, 130 and 200 grey levels. Of 1500 each, 28 to 37 passed with the threshold equal to the noise, 0 to 4 at 1.5 times the noise and
+  none at 2 and 3 times. The good part passed 60 of 60 times in all of them.
+- **A wide head on a narrow stem.** A burr or a dent as wide as the rule says, on a stem of 0.4 of that width up to the limit, passed limits of ±1, ±2 and ±3 px in 30, 48
+  and 48 of 48 positions, with the default strip 1 px apart. With a stem of the full width none did, for a head of 0.4, 1 and 1.6 times the width.
+- **The blur from the strength.** `contrast / (2.507 · strength)` over `√(sigma² + blur²)` at `sigma` 1 px, for 4 angles, 8 places within a pixel and a `half_width` of 0, 1
+  and 2 px: 0.83 to 0.96 at a blur of 0.5 px, 0.88 to 0.98 at 0.7, 0.91 to 0.98 at 1 and 0.95 to 0.99 at 1.5.
+- **A missing tab** of 4 × 6 px reads 1.53 to 1.99 px, over 10 positions.

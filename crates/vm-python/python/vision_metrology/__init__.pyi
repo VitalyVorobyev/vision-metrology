@@ -1207,6 +1207,93 @@ class Tolerance:
         finite, and with `k` above 0 for a `sigma` that is missing. Neither passes."""
 
 @final
+class ContourRange:
+    """A stretch of a contour outside its limits, from `ContourDeviation.outside`: the arc lengths
+    of its first and last station on the nominal contour, and the signed deviation furthest from
+    zero. Across the first vertex of a closed contour `s_start` is above `s_end`. The stretch
+    itself reaches up to one spacing further on either side."""
+
+    s_start: float
+    s_end: float
+    peak: float
+
+@final
+class ContourMotion:
+    """The motion that `alignment="best_fit"` took out: from the measured points to where they fit
+    the nominal contour best. The part itself is displaced the other way."""
+
+    @property
+    def angle(self) -> float:
+        """Rotation in radians."""
+    @property
+    def shift(self) -> Tuple[float, float]:
+        """How far the centre of the measured points was moved."""
+    @property
+    def largest(self) -> float:
+        """The longest way that a measured point was moved."""
+    def matrix(self) -> ArrayF64:
+        """The (3, 3) transform from the measured points onto the nominal contour."""
+
+@final
+class ContourDeviation:
+    """The deviation of an outline from a nominal contour, from `contour_deviation`, in the unit
+    of the points.
+
+    **The sign is that of `Curve`:** positive on the side of the normal `n = (-t_y, t_x)`, which is the
+    inside of a closed contour of positive `Curve.signed_area()`. For an outer contour,
+    `-deviation * np.sign(signed_area)` is positive where there is too much material. For a hole,
+    `deviation * np.sign(signed_area)` is.
+
+    `sigma` of the extremes is that of one point. On a perfect contour the largest `|d|` of
+    independent points is about 2.7 `point_sigma` for 100 stations and 3.4 for 1000, so a good
+    part reads too large, and with `k` at 4 a "fail" is rarely the work of noise alone."""
+
+    @property
+    def s(self) -> ArrayF64:
+        """(N,): the arc length of each station on the nominal contour, NaN for a NaN station."""
+    @property
+    def deviation(self) -> ArrayF64:
+        """(N,): the signed deviation at each station, NaN where nothing was measured."""
+    @property
+    def smallest(self) -> Measured:
+        """The smallest signed deviation."""
+    @property
+    def largest(self) -> Measured:
+        """The largest signed deviation."""
+    @property
+    def zone(self) -> Measured:
+        """Twice the largest distance from the nominal contour, on either side: the width of the
+        smallest zone with the nominal contour in its middle that holds all measured points. A
+        drawing that tolerances the profile of a line limits this one."""
+    @property
+    def rms(self) -> float: ...
+    @property
+    def seen(self) -> float:
+        """The share of the nominal contour that was seen, 0 to 1. A station stands for the contour
+        half-way to its neighbours, and an unseen one is missing with that stretch. Nothing counts
+        as seen where stations are further apart than `max_unseen`. It does not say how the unseen
+        stations lie: whether a defect can hide is the question of `longest_unseen`, which alone
+        decides on the status."""
+    @property
+    def longest_unseen(self) -> float:
+        """The longest stretch of the nominal contour between two measured stations, or between
+        one and an end of an open contour. Never 0: nothing is seen between two stations."""
+    @property
+    def motion(self) -> Optional[ContourMotion]:
+        """The motion that was taken out, with `alignment="best_fit"`."""
+    def outside(self, limits: Tolerance) -> List[ContourRange]:
+        """The stretches outside `limits`, in the order of their arc length. The limits are those
+        of the signed deviation, compared without `sigma`. A station without an edge ends a
+        stretch, and so does a gap longer than `max_unseen`. While there is a stretch, `check` with
+        the same limits does not pass. None does not mean that it passes: see `longest_unseen`.
+        Raises `ConfigError` for limits that `Tolerance.check` refuses."""
+    def check(self, limits: Tolerance, k: float) -> str:
+        """Compare every station with `limits` by `Tolerance.check`: of `smallest` and `largest`,
+        the worse of "pass", "uncertain" and "fail". It is never "pass" while `outside` finds a
+        stretch, or while `longest_unseen` is above `max_unseen`, whatever `k` is. After a best
+        fit a "fail" is not proof that no other position of the part lies within the limits."""
+
+@final
 class PoseFit:
     """A rigid or similarity transform fitted to point pairs: `dst ≈ T · src`.
 
@@ -4690,6 +4777,47 @@ def parallelism(measured: Line, reference: Line, length: float) -> Orientation:
     lets a bad part pass. Raises `ConfigError` when it is not positive and finite."""
 def perpendicularity(measured: Line, reference: Line, length: float) -> Orientation:
     """How far `measured` is from square to `reference`. Otherwise as `parallelism`."""
+def contour_deviation(
+    nominal: Curve,
+    stations: PointsIn,
+    measured: PointsIn,
+    max_unseen: float,
+    point_sigma: Optional[float] = None,
+    alignment: str = "as_placed",
+) -> ContourDeviation:
+    """The signed deviation of measured edge points from a nominal contour.
+
+    `nominal` is the contour from a drawing or a good part, placed where the part should be.
+    `stations` (N, 2) are the places on it where an edge was looked for, and `measured` (N, 2)
+    the edges found there, such as `TrackedEdge.points` and `TrackedEdge.edge`. A NaN row means
+    that nothing was seen there, which is never taken for good. All three are in one unit.
+
+    The deviation is the distance to the nominal contour, not the offset along the scan. The
+    nearest point is looked for no further from the station along the contour than twice the
+    distance from the station to the edge. This is the zone of a profile of a line, and not a
+    statement of conformity to ISO 1101.
+
+    `max_unseen` is the longest stretch of the nominal contour that may lie between two measured
+    stations: with a longer one the result never passes. **A narrow defect can hide, however high it
+    is**, because beside a flank a strip still sees the nominal edge. Take 2.5 station spacings: one
+    station without an edge is then accepted, and two in a row are not.
+
+    With an `EdgeTracker`, a defect of at least
+    `max_unseen + 2 * half_width + 4 * sqrt(sigma**2 + blur**2)` pixels does not pass **if** it is that
+    wide everywhere from the nominal contour to the limit, and at least twice as high as the limit, and
+    the `threshold` of its `EdgeCaliper` is at least twice the noise of the image and a fortieth of the
+    edge's `strength`, and `sigma` is at least 1 px, and this is 2.5 spacings. `half_width` and `sigma` are the caliper's, `blur` is
+    the sigma of the image's own blur. The guide "Compare an outline with a drawing" explains each
+    condition, how to get the blur, and the settings for narrower defects.
+
+    `point_sigma` is the standard deviation of one measured point. `alignment` is "as_placed", or
+    "best_fit" for the rotation and shift with the smallest sum of squared distances: **it hides that
+    the part is shifted or turned**, by `ContourDeviation.motion`.
+
+    Raises `ConfigError` for a `max_unseen` that is not positive and finite, a `point_sigma` that
+    is negative or not finite, and another `alignment`; `ValueError` for arrays of different
+    length, for an infinite coordinate, when no station saw an edge, most often because the tracker
+    had the wrong polarity, and for a best fit of fewer than 4 points."""
 def fit_rigid(
     src: PointsIn,
     dst: PointsIn,

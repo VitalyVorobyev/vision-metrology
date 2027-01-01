@@ -28,6 +28,7 @@ it would remove a known defect.
 | Line segments | [`lsd`](../../crates/vision-metrology/src/lsd): LSD 2010 | Dated, still competitive | ELSED [E4]: faster, and it jumps gaps. Learned detectors [E5] are out of scope |
 | Calipers | [`measure`](../../crates/vision-metrology/src/measure) | Current | σ of each edge from the noise, compared with the bound on edge location [E6] |
 | Fits | [`fit`](../../crates/vision-metrology/src/fit): algebraic start, geometric refinement, covariance | Current | Covariance for correlated points. Hyper-accurate algebraic fits differ from it very little [E7, E8] |
+| Deviation from a nominal contour | [`relate`](../../crates/vision-metrology/src/relate): distance to the contour, as placed or after least squares | Current as placed | A minimum-zone fit: metrology software takes it without datums [E10], where least squares overstates the zone. An unconstrained fit understates local deviations [E11] |
 | Two-wall and single-edge tracking | [`numeric/minpath.rs`](../../crates/vision-metrology/src/measure/numeric/minpath.rs): exact path with max-marginals | Current, given a prior | Paths that penalise curvature [E9]: smoother through gaps. No figure found |
 
 - **[E1]** von Gioi, Randall, *Unsupervised Smooth Contour Detection*, IPOL 2016 [abstract]; code AGPL-3.0: <https://www.ipol.im/pub/art/2016/175/>
@@ -39,6 +40,8 @@ it would remove a known defect.
 - **[E7]** Kanatani, Rangarajan, *Hyper least squares fitting of circles and ellipses*, 2011 [part]: <https://iim.cs.tut.ac.jp/member/kanatani/papers/csdellipse3.pdf>
 - **[E8]** Szpak et al., *Guaranteed ellipse fitting with a confidence region*, 2015 [part]: <https://zygmuntszpak.github.io/assets/pages/publications/ellipsefit_journal.pdf>
 - **[E9]** Chen et al., *Finsler elastica minimal paths*, 2016 [abstract]: <https://arxiv.org/abs/1612.00343>
+- **[E10]** ISO 1101:2012, 18.5 and 18.6, in a [reproduction](https://www.slideshare.net/slideshow/profile-toleranceiso-1101-2012/60253206) [part]: the zone of a line profile. The 2017 edition was not read. PC-DMIS, *Profile of a line* [full]: <https://docs.hexagonmi.com/pcdmis/2023.1/en/helpcenter/mergedprojects/core/geometric_tolerances/Profile_of_a_Line.htm>
+- **[E11]** Decker, Wang, Huang, *Efficiently registering scan point clouds of 3D printed parts for shape accuracy assessment and modeling*, 2020 [part]: <https://doi.org/10.1016/j.jmsy.2020.04.001>
 
 ### Matching and registration
 
