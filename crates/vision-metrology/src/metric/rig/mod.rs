@@ -1,6 +1,8 @@
 //! Planar rig substrate pose: one rigid SE(2) pose per frame for a planar substrate
 //! moving under several fixed views, from one measured translation per view and step.
 //!
+//! **Experimental:** may change in any minor release ([what that means](crate#experimental)).
+//!
 //! Each [`RigView`] has a plane→image homography. Each step gives each view at most one
 //! [`ViewShift`]: a translation in native pixels with its covariance, its acceptance, the
 //! centroid of the region it was measured on and an optional closure error. The result

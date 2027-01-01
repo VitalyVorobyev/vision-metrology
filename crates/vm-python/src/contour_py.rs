@@ -294,12 +294,6 @@ pub struct ContourGraph {
     inner: NativeContourGraph,
 }
 
-impl ContourGraph {
-    pub(crate) fn native(&self) -> &NativeContourGraph {
-        &self.inner
-    }
-}
-
 #[pymethods]
 impl ContourGraph {
     #[getter]

@@ -223,11 +223,11 @@ def on_two_images(name):
     return dict(call=call, arrays=[a, b])
 
 
-@gil("Contrast.resolve_for")
-def resolve_for(_):
+@gil("Contrast.resolve_for", "Contrast.resolve_slope_for")
+def resolve_for(name):
     img = u8_noise()
-    contrast = vm.Contrast.fraction_of_range(0.1)
-    return dict(call=lambda: contrast.resolve_for(img), arrays=[img])
+    resolve = getattr(vm.Contrast.fraction_of_range(0.1), name.split(".")[1])
+    return dict(call=lambda: resolve(img), arrays=[img])
 
 
 @gil("Edge2DDetector.detect", "LsdDetector.detect")
@@ -346,13 +346,6 @@ def watershed(name):
     relief = np.abs(np.gradient(big(bracket()).astype(np.float32), axis=1)).astype(np.float32)
     function = vm.watershed if name == "watershed" else vm.Segmenter().watershed
     return dict(call=lambda: function(relief, [(10, 10), (100, 60)]), arrays=[relief])
-
-
-@gil("grow_regions", "Segmenter.grow_regions")
-def grow_regions(name):
-    graph = vm.build_contour_graph(big(bracket(), (2, 2)))
-    function = vm.grow_regions if name == "grow_regions" else vm.Segmenter().grow_regions
-    return dict(call=lambda: function(graph))
 
 
 def long_signal():
@@ -513,7 +506,7 @@ def shape_matcher(_):
 def find_shape_model(_):
     model_image, scene = bracket(), bracket(cx=112.0, cy=72.0)
     mask = keep_mask((160, 200), (slice(30, 75), slice(95, 150)))
-    return dict(call=lambda: vm.find_shape_model(model_image, ROI, scene, model_mask=mask),
+    return dict(call=lambda: vm.find_shape_model(scene, model_image, ROI, model_mask=mask),
                 arrays=[model_image, scene, mask])
 
 
@@ -548,7 +541,7 @@ def scale(name):
         "find_scale_invariant_center": ((70.0, 90.0),),
     }[name]
     function = getattr(vm, name)
-    return dict(call=lambda: function(model, scene, *args), arrays=[scene])
+    return dict(call=lambda: function(scene, model, *args), arrays=[scene])
 
 
 RECT = (60.0, 40.0, 50.0, 40.0)
@@ -560,7 +553,7 @@ def corr_template(_):
     scene = bracket(cx=112.0, cy=72.0)
     cfg = vm.CorrTemplateConfig(rotation=True)
     return dict(call=lambda: vm.CorrTemplate(img, RECT, cfg), arrays=[img],
-                read=lambda template: vm.find(template, scene))
+                read=lambda template: vm.find(scene, template))
 
 
 @gil("find", "find_topk")
@@ -569,7 +562,7 @@ def corr_find(name):
     scene = big(bracket(cx=112.0, cy=72.0), (2, 2))
     extra = () if name == "find" else (2,)
     function = getattr(vm, name)
-    return dict(call=lambda: function(template, scene, *extra), arrays=[scene])
+    return dict(call=lambda: function(scene, template, *extra), arrays=[scene])
 
 
 @gil("displacement")

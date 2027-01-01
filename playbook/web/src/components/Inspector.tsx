@@ -215,7 +215,7 @@ export const Inspector: React.FC<InspectorProps> = ({
                       <td className="py-1 pr-3">
                         ({m.x.toFixed(2)}, {m.y.toFixed(2)})
                       </td>
-                      <td className="py-1 pr-3">{m.angle_deg.toFixed(2)}°</td>
+                      <td className="py-1 pr-3">{((m.angle * 180) / Math.PI).toFixed(2)}°</td>
                       <td className="py-1">{m.support}</td>
                     </tr>
                   ))}

@@ -115,7 +115,7 @@ export const App: React.FC = () => {
   const [maxLineDev, setMaxLineDev] = useState(0.75);
   const [maxArcDev, setMaxArcDev] = useState(0.75);
 
-  const [blobMode, setBlobMode] = useState<"otsu" | "adaptive" | "edge_regions">("adaptive");
+  const [blobMode, setBlobMode] = useState<"otsu" | "adaptive">("adaptive");
   const [adaptRadius, setAdaptRadius] = useState(45);
   const [adaptOffset, setAdaptOffset] = useState(12);
   const [morphOp, setMorphOp] = useState("open");
@@ -269,7 +269,7 @@ export const App: React.FC = () => {
           JSON.stringify({
             half_width: calHalfWidth,
             sigma: calSigma,
-            threshold: calThreshold,
+            threshold: { gray_levels: calThreshold },
             polarity: calPolarity,
             derivative:
               calDeriv === "dog"
@@ -630,11 +630,10 @@ export const App: React.FC = () => {
                 <Select
                   label="Segmentation Mode"
                   value={blobMode}
-                  onChange={(v) => setBlobMode(v as "otsu" | "adaptive" | "edge_regions")}
+                  onChange={(v) => setBlobMode(v as "otsu" | "adaptive")}
                   options={[
                     ["adaptive", "adaptive_threshold"],
                     ["otsu", "otsu_threshold"],
-                    ["edge_regions", "grow_regions (edgels)"],
                   ]}
                 />
                 {blobMode === "adaptive" && (

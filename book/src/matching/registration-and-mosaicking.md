@@ -81,7 +81,8 @@ to its own principal point. Nothing is blended:
   <figcaption>Illustration: a calibration target seen by two cameras, rectified onto a shared millimeter plane and composed by `mosaic`, without blending.</figcaption>
 </figure>
 
-1. Refine a stepped rig's trajectory with `RigPoseEstimator`: `estimate` it from the measured shifts, then
+1. Refine a stepped rig's trajectory with `RigPoseEstimator`, which is
+   [experimental](https://docs.rs/vision-metrology/latest/vision_metrology/#experimental): `estimate` it from the measured shifts, then
    `smooth` it.
 2. Draw the frames on one grid with `mosaic`. For a plane other than $z = 0$, multiply each pose by
    `Plane3::reference_from_plane`.

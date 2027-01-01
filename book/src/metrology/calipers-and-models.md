@@ -55,6 +55,8 @@ failed feature does not hide the others. A `MetrologyResult` holds:
 - `fit`: a `MetrologyFit` of the same kind in image coordinates, with `rms()`, `max_dev()`
   and `n_used()`.
 - `hits`: the `MeasureEdge` of every caliper that found an edge.
+- `n_placed`: how many calipers there were. When the fit used less than `min_share` of them, by default
+  half, `status()` is `FitStatus::LowCoverage`.
 
 To see why a caliper found nothing, call `measure::diagnostics::explain_model` with the same scene and pose. It
 gives each caliper's `RejectReason`, such as `OffImage`, `LowContrast`, `WrongPolarity` or
@@ -74,7 +76,7 @@ model.add(MetrologyObject {
         radius: 40.0,
         arc: None,
     })
-});
+}).expect("an object that can be measured");
 
 // A dark disc of radius 41 px on a bright background.
 let scene = Image::<u8>::from_fn(256, 256, |x, y| {

@@ -6,7 +6,9 @@ use pyo3::prelude::*;
 use vision_metrology::segment::{self, Foreground, GrayFeatureConfig, LocalContrastConfig, MaskOp};
 use vm_primitives::Image;
 
-use crate::convert::{In2, any_image_from_numpy, image_from_numpy, image_to_numpy, with_any_image};
+use crate::convert::{
+    In2, MaskIn, any_image_from_numpy, image_to_numpy, mask_from_numpy, with_any_image,
+};
 use crate::error::{ConfigError, value_error};
 use crate::repr::opt;
 use crate::segment::{LabelsAndCount, labels_from_numpy, labels_to_py, parse_connectivity};
@@ -79,9 +81,9 @@ pub fn threshold_local_contrast<'py>(
 #[pyfunction]
 pub fn combine_masks<'py>(
     py: Python<'py>,
-    a: In2<'py, u8>,
+    a: MaskIn<'py>,
     op: &str,
-    b: In2<'py, u8>,
+    b: MaskIn<'py>,
 ) -> PyResult<Mask<'py>> {
     let op = match op {
         "intersect" => MaskOp::Intersect,
@@ -94,15 +96,15 @@ pub fn combine_masks<'py>(
             )));
         }
     };
-    let (a, b) = (image_from_numpy(py, &a)?, image_from_numpy(py, &b)?);
+    let (a, b) = (mask_from_numpy(&a)?, mask_from_numpy(&b)?);
     let out = py.detach(|| segment::combine_masks(&a, op, &b));
     image_to_numpy(py, out.map_err(value_error)?)
 }
 
 /// 255 where a mask is 0, and 0 elsewhere.
 #[pyfunction]
-pub fn invert_mask<'py>(py: Python<'py>, mask: In2<'py, u8>) -> PyResult<Mask<'py>> {
-    let mask = image_from_numpy(py, &mask)?;
+pub fn invert_mask<'py>(py: Python<'py>, mask: MaskIn<'py>) -> PyResult<Mask<'py>> {
+    let mask = mask_from_numpy(&mask)?;
     let out: Image<u8> = py.detach(|| segment::invert_mask(&mask));
     image_to_numpy(py, out)
 }
@@ -112,11 +114,11 @@ pub fn invert_mask<'py>(py: Python<'py>, mask: In2<'py, u8>) -> PyResult<Mask<'p
 #[pyo3(signature = (mask, max_area=None, connectivity=8))]
 pub fn fill_holes<'py>(
     py: Python<'py>,
-    mask: In2<'py, u8>,
+    mask: MaskIn<'py>,
     max_area: Option<u32>,
     connectivity: u8,
 ) -> PyResult<Mask<'py>> {
-    let mask = image_from_numpy(py, &mask)?;
+    let mask = mask_from_numpy(&mask)?;
     let connectivity = parse_connectivity(connectivity)?;
     let out = py.detach(|| segment::fill_holes(&mask, max_area, connectivity));
     image_to_numpy(py, out)

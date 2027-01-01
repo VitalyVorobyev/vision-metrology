@@ -35,8 +35,8 @@ export type PrimitiveDto =
       cx: number;
       cy: number;
       radius: number;
-      start_angle_deg: number;
-      sweep_angle_deg: number;
+      start_angle: number;
+      sweep_angle: number;
       p0: [number, number];
       p1: [number, number];
       rms: number;
@@ -148,7 +148,8 @@ export interface RibbonResult {
 export interface MatchDto {
   x: number;
   y: number;
-  angle_deg: number;
+  /** Radians. */
+  angle: number;
   scale?: number;
   score: number;
   support: number;

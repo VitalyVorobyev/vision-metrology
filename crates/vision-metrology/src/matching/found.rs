@@ -8,13 +8,22 @@ use super::constraint::PoseConstraint;
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct ShapeMatch {
-    /// Maps reference-image coordinates to scene coordinates.
-    ///
-    /// The model origin is baked in, so a point measured in the reference image
-    /// — a fiducial, a measurement ROI corner — maps into the scene with
-    /// `pose * p` and no offset bookkeeping:
+    /// Maps coordinates of the model frame, those of
+    /// [`model_geometry`](super::ShapeModel::model_geometry), to scene coordinates:
     /// `Translation(position) ∘ sR ∘ Translation(−model.origin())`.
+    ///
+    /// The model frame is the reference image, unless the model has a
+    /// [`reference_angle`](super::ShapeModel::reference_angle) or comes from
+    /// [`resample_at`](super::ShapeModel::resample_at).
     pub pose: Similarity2f,
+    /// Maps coordinates of the reference image to scene coordinates, for any model.
+    ///
+    /// A point measured in the image the model was taught from, such as a hole beside the edges
+    /// that are matched, maps into the scene with `reference_pose * p`. It is what
+    /// [`MetrologyModel::apply`](crate::measure::MetrologyModel::apply) takes for objects drawn
+    /// in that image. A model from `resample_at` that was stored before format 6 does not know
+    /// its reference image: resample it again.
+    pub reference_pose: Similarity2f,
     /// Where the model's reference point landed, in level-0 image coordinates.
     pub position: Point2f,
     /// Similarity score in `[0, 1]`; roughly `1 − occluded_fraction`.
@@ -39,7 +48,8 @@ pub struct ShapeMatch {
 impl ShapeMatch {
     /// A match from its stored values, or one made up for a test. The arguments are the
     /// fields, `constraint` is `None`, and nothing is checked: `position` must be where `pose`
-    /// takes the model's [`origin`](super::ShapeModel::origin).
+    /// takes the model's [`origin`](super::ShapeModel::origin). `reference_pose` is `pose`: set
+    /// the field for a model whose frame is not that of its reference image.
     pub fn new(
         pose: Similarity2f,
         position: Point2f,
@@ -49,6 +59,7 @@ impl ShapeMatch {
     ) -> Self {
         Self {
             pose,
+            reference_pose: pose,
             position,
             score,
             support,

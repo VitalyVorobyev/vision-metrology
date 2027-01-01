@@ -31,6 +31,7 @@ use std::time::Instant;
 use image::DynamicImage;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
+use vision_metrology::Contrast;
 use vision_metrology::measure::diagnostics::explain;
 use vision_metrology::measure::{
     Caliper, Derivative, EdgeSelect, EdgeSequence, Locate, MeasureConfig, MeasureStrip, OffImage,
@@ -470,11 +471,11 @@ impl Runner {
             }),
         };
         MeasureConfig {
-            threshold: p.min_response as f32,
+            threshold: Contrast::Raw(p.min_response as f32),
             polarity: PolaritySelect::Any,
             select,
             locate,
-            max_obliquity_deg: 180.0,
+            max_obliquity: std::f32::consts::PI,
             profile: ProfileConfig {
                 sigma: p.sigma as f32 * spacing,
                 derivative,

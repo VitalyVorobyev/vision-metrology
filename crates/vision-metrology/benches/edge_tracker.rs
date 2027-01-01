@@ -162,7 +162,7 @@ fn bench_track_gaps(c: &mut Criterion) {
     let prior = prior(&ribbon);
     let cfg = config(&prior, 300, EdgeSelection::default(), false);
     let mut tracker = EdgeTracker::new(cfg).expect("valid");
-    let got = tracker.track(view, &prior, Some(&mask)).expect("tracked");
+    let got = tracker.track(view, &prior, Some(mask)).expect("tracked");
     assert!(
         got.summary.support > 0.6 && got.summary.support < 0.75,
         "support {}",
@@ -172,7 +172,7 @@ fn bench_track_gaps(c: &mut Criterion) {
         "edge_track_1280x1024_300poses_coupled_continuous_gaps_mask",
         |b| {
             b.iter(|| {
-                let edge = tracker.track(black_box(&view), black_box(&prior), Some(&mask));
+                let edge = tracker.track(black_box(&view), black_box(&prior), Some(mask));
                 black_box(edge.expect("tracked").stations.len());
             });
         },

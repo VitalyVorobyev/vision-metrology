@@ -9,7 +9,7 @@ use super::Profile;
 use super::correlation::{assumed, correlation};
 use super::piece::check_range;
 use super::step::rightward;
-use crate::fit::Fit;
+use crate::fit::{Fit, FitStatus};
 use crate::relate::Measured;
 
 /// Which extreme [`Profile::extremum`] looks for.
@@ -215,7 +215,11 @@ impl Profile {
         let of_datum = datum.map_or(Some(0.0), |d| d.variance(s, 1.0));
         Ok(Ok(Extremum {
             point: Point2f::new(place.x as f32, place.y as f32),
-            height: Measured::new(height, of_datum.map(|v| v + noise * local.leverage)),
+            height: Measured::new(
+                height,
+                of_datum.map(|v| v + noise * local.leverage),
+                datum.map_or(FitStatus::Converged, |d| d.status),
+            ),
         }))
     }
 }

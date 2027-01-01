@@ -1,6 +1,6 @@
 //! Python binding for `vm_primitives::edge::ProfileSampler`.
 
-use crate::convert::{Coords, In1, In2};
+use crate::convert::{Coords, In1, MaskIn, any_image_from_numpy, optional_mask, with_any_image};
 use crate::error::{ConfigError, value_error};
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyArray2};
@@ -9,7 +9,6 @@ use pyo3::prelude::*;
 use vm_primitives::edge::{ProfileSampler as NativeSampler, ProfileSamplerConfig, ProfileStation};
 use vm_primitives::{Point2f, Vec2f};
 
-use crate::convert::{any_image_from_numpy, image_from_numpy, with_any_image};
 use crate::shared::Shared;
 
 /// The three `(N, M)` arrays `ProfileSampler.sample` returns.
@@ -74,7 +73,7 @@ impl ProfileSampler {
         points: Coords<'py>,
         normals: Coords<'py>,
         offsets: In1<'py, f32>,
-        mask: Option<In2<'py, u8>>,
+        mask: Option<MaskIn<'py>>,
     ) -> PyResult<Profiles<'py>> {
         let p = points.rows::<2>("points")?;
         let n = normals.rows::<2>("normals")?;
@@ -94,7 +93,7 @@ impl ProfileSampler {
             })
             .collect();
         let offsets = offsets.row_major()?;
-        let mask = mask.map(|m| image_from_numpy(py, &m)).transpose()?;
+        let mask = optional_mask(mask)?;
         let any = any_image_from_numpy(py, img)?;
         let out = self
             .state
@@ -103,7 +102,7 @@ impl ProfileSampler {
                 let mut out = vec![None; stations.len() * offsets.len()];
                 with_any_image!(any, view => sampler.sample(
                     view,
-                    mask.as_ref().map(|m| m.as_view()).as_ref(),
+                    mask.as_ref().map(|m| m.as_view()),
                     &stations,
                     &offsets,
                     &cfg,

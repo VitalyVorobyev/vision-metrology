@@ -5,6 +5,8 @@
 #[path = "../examples/common/laser_scene.rs"]
 mod laser_scene;
 
+use std::f32::consts::FRAC_PI_2;
+
 use laser_scene::Layout;
 use vision_metrology::laser::{ColAccess, LaserLine, LaserSample, LaserStripe, ScanAxis};
 use vision_metrology::metric::{
@@ -207,9 +209,7 @@ fn grazing_and_behind_rays_are_rejected() {
         ]
     );
     // A looser limit accepts the 2.9° ray; zero still rejects the parallel one.
-    let zero = LaserProfileConfig {
-        min_incidence_deg: 0.0,
-    };
+    let zero = LaserProfileConfig { min_incidence: 0.0 };
     let p = laser_line_to_profile(&cam, &plane, &l, None, &zero).unwrap();
     assert_eq!(p.samples()[0].outcome, Err(LaserProfileReject::GrazingRay));
     let hit = p.samples()[1]
@@ -252,9 +252,9 @@ fn invalid_planes_and_configs_are_errors() {
     }
     let cam = laser_scene::camera();
     let l = line(ScanAxis::Rows, vec![sample(10, 440.0, true)]);
-    for deg in [-1.0, 90.0, f32::NAN] {
+    for angle in [-0.1, FRAC_PI_2, 5.0, f32::NAN] {
         let cfg = LaserProfileConfig {
-            min_incidence_deg: deg,
+            min_incidence: angle,
         };
         assert!(matches!(
             laser_line_to_profile(&cam, &sheet(Layout::Rows), &l, None, &cfg),

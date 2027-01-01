@@ -149,8 +149,8 @@ export const Viewport: React.FC<ViewportProps> = ({
                       pr.cx,
                       pr.cy,
                       pr.radius,
-                      (pr.start_angle_deg * Math.PI) / 180,
-                      ((pr.start_angle_deg + pr.sweep_angle_deg) * Math.PI) / 180
+                      pr.start_angle,
+                      pr.start_angle + pr.sweep_angle
                     )}
                     fill="none"
                     stroke="#f59e0b"
@@ -391,7 +391,7 @@ export const Viewport: React.FC<ViewportProps> = ({
                   ))}
                   <circle cx={m.x} cy={m.y} r={3} fill="#38bdf8" />
                   <text x={m.x + 6} y={m.y - 6} fontSize={9} fontWeight={700} fill="#38bdf8">
-                    {(m.score * 100).toFixed(1)}% ({m.angle_deg.toFixed(1)}°)
+                    {(m.score * 100).toFixed(1)}% ({((m.angle * 180) / Math.PI).toFixed(1)}°)
                   </text>
                 </g>
               ))}

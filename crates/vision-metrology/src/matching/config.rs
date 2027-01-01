@@ -2,7 +2,9 @@
 
 use core::num::NonZeroUsize;
 
-use vm_primitives::{AsImageView, Edge2DConfig, ImageView, Pixel, Point2f, PreSmooth, Rect2f};
+use vm_primitives::{Edge2DConfig, Point2f, PreSmooth, Rect2f};
+
+use crate::Contrast;
 
 /// How the sign of the gradient direction is treated when scoring.
 ///
@@ -54,117 +56,6 @@ pub enum Refinement {
     /// or scale is genuinely unobservable. The scale is measured even when the
     /// search range fixes it.
     LeastSquares,
-}
-
-/// A gradient-magnitude floor, and the unit it is expressed in.
-///
-/// A bare `f32` in **Scharr response units on the input pixel scale** would
-/// silently change meaning with the pixel type: a threshold of 10 sits just
-/// above 8-bit sensor noise and admits essentially everything in a `u16`
-/// frame, where the same physical contrast produces a response 257× larger.
-/// The enum makes the unit part of the value.
-///
-/// [`FractionOfRange`](Self::FractionOfRange) states the threshold relative to
-/// the image itself and therefore transfers across pixel types unchanged.
-#[derive(Debug, Clone, Copy, PartialEq)]
-#[non_exhaustive]
-pub enum Contrast {
-    /// Absolute Scharr response units on the input pixel scale.
-    ///
-    /// Exact and cheap — nothing is measured from the image — but tied to the
-    /// pixel type it was tuned on.
-    Raw(f32),
-    /// A fraction of the response an ideal step across the image's full
-    /// dynamic range would produce.
-    ///
-    /// The unsmoothed Scharr operator answers such a step with
-    /// `16 · (max − min)` of the image, so `FractionOfRange(f)` resolves to
-    /// `f · 16 · (max − min)`. The default binomial pre-smooth lowers the
-    /// response to three quarters of that, and optical blur lowers it further.
-    ///
-    /// No value suits every part and light. For a search, `f = 0.0025` is
-    /// `Raw(10.0)` on full-range `u8`, and values up to about 0.04 work on most
-    /// images. For a model, choose `f` for each setup by looking at the points
-    /// it keeps, and check the poses it finds on other images.
-    ///
-    /// Costs one min/max pass over the image per call.
-    FractionOfRange(f32),
-}
-
-impl Default for Contrast {
-    /// `Raw(0.0)` — accept everything the edge detector produced.
-    fn default() -> Self {
-        Contrast::Raw(0.0)
-    }
-}
-
-/// Scharr's response to an ideal unit-amplitude step: `3 + 10 + 3` on each side.
-const SCHARR_FULL_STEP_GAIN: f32 = 16.0;
-
-impl Contrast {
-    /// Resolve to Scharr response units, measuring `img` only if needed.
-    ///
-    /// Public because reproducing the model builder's own gradient floor is
-    /// the only way to preview *exactly* the points a build will keep: a tool
-    /// that shows a caller which edges are about to become model points has to
-    /// threshold them the same way, and `FractionOfRange` is measured against
-    /// the ROI crop rather than the whole frame, so the caller cannot derive
-    /// the number without this.
-    ///
-    /// [`ShapeModelBuilder::build`](super::ShapeModelBuilder::build) resolves
-    /// against the ROI crop; pass the same crop here.
-    ///
-    /// A setting of NaN, which no search or model accepts, comes back as NaN.
-    pub fn resolve_for<P: Pixel>(self, img: impl AsImageView<Pixel = P>) -> f32 {
-        self.resolve(img.as_view())
-    }
-
-    /// Resolve to Scharr response units, measuring `img` only if needed.
-    pub(crate) fn resolve<P: Pixel>(self, img: impl AsImageView<Pixel = P>) -> f32 {
-        let img = img.as_view();
-        match self {
-            Contrast::Raw(v) => v,
-            Contrast::FractionOfRange(f) => {
-                let floor = f * SCHARR_FULL_STEP_GAIN * dynamic_range(&img);
-                // An infinite fraction of no range, or none of an infinite one: no floor.
-                if floor.is_nan() && !f.is_nan() {
-                    0.0
-                } else {
-                    floor
-                }
-            }
-        }
-    }
-
-    pub(crate) fn is_nan(self) -> bool {
-        match self {
-            Contrast::Raw(v) | Contrast::FractionOfRange(v) => v.is_nan(),
-        }
-    }
-
-    /// Resolve without an image. `None` when the variant needs one.
-    pub(crate) fn resolve_raw(self) -> Option<f32> {
-        match self {
-            Contrast::Raw(v) => Some(v),
-            Contrast::FractionOfRange(_) => None,
-        }
-    }
-}
-
-/// `max − min` over the finite pixels of the view, in the pixel type's own `f32` units.
-fn dynamic_range<P: Pixel>(img: &ImageView<'_, P>) -> f32 {
-    let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
-    for y in 0..img.height() {
-        for &v in img.row(y) {
-            let v = v.to_f32();
-            // `min` and `max` drop a NaN by themselves.
-            if v.abs() != f32::INFINITY {
-                lo = lo.min(v);
-                hi = hi.max(v);
-            }
-        }
-    }
-    if hi > lo { hi - lo } else { 0.0 }
 }
 
 /// Parameters for building a [`ShapeModel`](super::ShapeModel).
@@ -417,8 +308,8 @@ impl Default for ShapeSearchTuning {
 mod tests {
     use core::num::NonZeroUsize;
 
-    use super::{Contrast, Polarity, Refinement, ShapeModelConfig, ShapeSearchConfig};
-    use vm_primitives::{Image, ImageView};
+    use super::{Polarity, Refinement, ShapeModelConfig, ShapeSearchConfig};
+    use crate::Contrast;
 
     #[test]
     fn defaults_are_the_documented_ones() {
@@ -438,33 +329,5 @@ mod tests {
         assert_eq!(s.refinement, Refinement::SingleFit);
         assert_eq!(s.tuning.last_level, 0);
         assert_eq!(s.min_contrast, Contrast::Raw(10.0));
-    }
-
-    /// The whole point of `FractionOfRange`: the same number on `u8` and `u16`
-    /// data of the same physical contrast resolves proportionally, so a value
-    /// tuned on one transfers to the other.
-    #[test]
-    fn fraction_of_range_scales_with_the_pixel_type() {
-        let img8 = Image::from_vec(2, 1, vec![0u8, 200]).expect("valid image");
-        let img16 = Image::from_vec(2, 1, vec![0u16, 200 * 257]).expect("valid image");
-
-        let c = Contrast::FractionOfRange(0.1);
-        assert_eq!(c.resolve(img8.as_view()), 0.1 * 16.0 * 200.0);
-        assert_eq!(c.resolve(img16.as_view()), 0.1 * 16.0 * 200.0 * 257.0);
-
-        // Raw is untouched by the image, which is what makes it the default.
-        let r = Contrast::Raw(10.0);
-        assert_eq!(r.resolve(img8.as_view()), 10.0);
-        assert_eq!(r.resolve(img16.as_view()), 10.0);
-    }
-
-    /// A flat image has no range, so no threshold can be derived from it.
-    #[test]
-    fn a_flat_image_has_zero_range() {
-        let flat = Image::new_fill(4, 4, 128u8);
-        let v: ImageView<'_, u8> = flat.as_view();
-        assert_eq!(Contrast::FractionOfRange(0.5).resolve(v), 0.0);
-        assert_eq!(Contrast::FractionOfRange(f32::INFINITY).resolve(v), 0.0);
-        assert!(Contrast::FractionOfRange(f32::NAN).resolve(v).is_nan());
     }
 }

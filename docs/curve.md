@@ -152,6 +152,9 @@ segment, counts as `Positive` past the last vertex and `Negative` before the fir
 
 ## Offsets
 
+> **Experimental:** may change in any minor release
+> ([what that means](../crates/vision-metrology/README.md#experimental)).
+
 `offset(distance, &cfg)` shifts the curve by a signed distance along its normal: positive
 towards `+n`, the `Side::Positive` side, in the curve's unit. A tool path 5 mm inside a
 closed outline of positive area is `offset(5.0, …)`; 5 mm outside is `offset(-5.0, …)`.

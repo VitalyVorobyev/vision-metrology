@@ -7,6 +7,7 @@ import os
 import re
 import signal
 import time
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -40,6 +41,8 @@ def stubbed_defaults():
         given = dict(zip(names[len(names) - len(a.defaults):], a.defaults))
         given.update((k.arg, d) for k, d in zip(a.kwonlyargs, a.kw_defaults) if d is not None)
         names += [k.arg for k in a.kwonlyargs]
+        if any(ast.unparse(d) == "overload" for d in fn.decorator_list):
+            names = [n for n in names if n in given]  # one form may require what another leaves out
         yield name, obj, [n for n in names if n not in ("self", "cls")], given
 
 
@@ -50,24 +53,11 @@ def setting(factory, *args):
     return call
 
 
-def on_metrology_model(method):
-    def call(_, **k):
-        model = vm.MetrologyModel()
-        model.add(vm.MetrologyObject(vm.MetrologyShape.line((30.0, 20.0), (30.0, 90.0))))
-        image = () if method == "layout" else (bracket(),)
-        out = getattr(model, method)(*image, 0.0, 0.0, **k)
-        return out[0].result if method == "explain" else out
-    return call
-
-
 # PyO3 prints a default that is not a simple literal as `...`, which neither a comparison nor
 # `stubtest` can read: these pass the stubbed value. `stubtest-allowlist.txt` names them too.
 UNPRINTED = {
     "Curve.offset": lambda _, **k: vm.Curve(polyline()).offset(3.0, **k).points,
     "Locate.half_contrast": setting(vm.Locate.half_contrast),
-    "MetrologyModel.apply": on_metrology_model("apply"),
-    "MetrologyModel.explain": on_metrology_model("explain"),
-    "MetrologyModel.layout": on_metrology_model("layout"),
     "EdgeTrackConfig.__init__": setting(vm.EdgeTrackConfig, "rising"),
     "DisplacementConfig.__init__": setting(vm.DisplacementConfig, (4.0, 4.0, 40.0, 40.0)),
     **{f"{c}.__init__": setting(CLASSES[c]) for c in [
@@ -111,6 +101,20 @@ def test_defaults_that_are_none_in_the_signature():
         (vm.ShapeSearchConfig().max_matches, 1), (vm.ShapeSearchConfig().min_score, 0.5),
     ]:
         assert got == want
+
+
+def test_experimental_names_say_so():
+    """`scale`, `profile`, `metric::rig` and the offsets, wherever the stubs name them."""
+    text = (Path(vm.__file__).parent / "__init__.pyi").read_text()
+    nodes = [n for n in ast.walk(ast.parse(text)) if isinstance(n, (ast.ClassDef, ast.FunctionDef))]
+    marked = {n.name for n in nodes if "Experimental: may change in any minor release." in (ast.get_docstring(n) or "")}
+    assert marked == set("""
+        estimate_scale_moments estimate_scale_logpolar find_scale_invariant_roi find_scale_invariant_center
+        ScaleEstimate MomentScaleConfig LogPolarScaleConfig ScaleInvariantConfig
+        Profile ProfileFrame PieceConfig LinePiece CirclePiece Extremum Area step Step corner Corner seam Seam Sheet
+        HeightGrid HeightMap plane_step PlaneStep offset OffsetCurve OffsetDefect
+        RigPoseEstimator RigPoseConfig RigPoseTuning RigSmootherConfig RigTrajectory RigSmoothed MotionNoise
+    """.split())
 
 
 # ---------------------------------------------------------------------------
@@ -169,7 +173,8 @@ def other_values(value):
         str: lambda: [n for n in NAMES if n != value],
         tuple: lambda: [tuple(v + 1 if isinstance(v, int) else v + 0.123456789 for v in value)],
         list: lambda: [["rising", "either"]],
-        vm.Contrast: lambda: [vm.Contrast.fraction_of_range(0.123456789)],
+        vm.Contrast: lambda: [make(0.123456789) for make in (
+            vm.Contrast.raw, vm.Contrast.gray_levels, vm.Contrast.fraction_of_range)],
         vm.Refine: lambda: [vm.Refine.lucas_kanade(7), vm.Refine.none()],
         vm.Locate: lambda: [vm.Locate.midpoint_crossing(5, 0.123456789),
                             vm.Locate.gradient_peak("centroid", 4)],
@@ -253,7 +258,7 @@ def shape_search(config):
 
 
 def correlate(template=None, search=None):
-    return vm.find(vm.CorrTemplate(bracket(), RECT, template), bracket(), search)
+    return vm.find(bracket(), vm.CorrTemplate(bracket(), RECT, template), search)
 
 
 def track_ribbon(**k):
@@ -303,11 +308,11 @@ USED_BY = {
     "InspectConfig": lambda c: vm.SurfaceInspector(learned(), c),
     "LaserExtractConfig": lambda c: vm.extract_laser_line(stripe(), c),
     "LogPolarScaleConfig": lambda c: vm.estimate_scale_logpolar(
-        vm.ShapeModel(bracket(), ROI), bracket(), (100.0, 80.0), c),
+        bracket(), vm.ShapeModel(bracket(), ROI), (100.0, 80.0), c),
     "LsdConfig": lambda c: vm.detect_line_segments(bracket(), c),
     "MeasureConfig": lambda c: vm.Caliper.rect((99.0, 62.0), 0.1, 20.0, 10.0, config=c),
     "MomentScaleConfig": lambda c: vm.estimate_scale_moments(
-        vm.ShapeModel(bracket(), ROI), bracket(), ROI, c),
+        bracket(), vm.ShapeModel(bracket(), ROI), ROI, c),
     "MotionNoise": lambda c: smooth_rig(vm.RigSmootherConfig(motion_noise=c)),
     "PieceConfig": lambda c: vm.Profile(section()[8:, ::2].copy()).line((0.0, 3.0), c),
     "RegionCheck": lambda c: register(region_check=c),
@@ -325,8 +330,7 @@ USED_BY = {
 WORDS = {
     "RibbonTuning.loss_scale": "loss constant", "EdgeTrackTuning.loss_scale": "loss constant",
     "ContourSegmentConfig": "contour segmentation limits", "CorrSearchTuning.min_var_i": "min_variance",
-    "CorrTemplateTuning": "rotation steps", "Edge1DConfig.neg_thresh": "edge thresholds",
-    "Edge1DConfig.pos_thresh": "edge thresholds", "Edge2DConfig.low_thresh": "hysteresis",
+    "Edge1DConfig.neg_thresh": "edge thresholds", "Edge1DConfig.pos_thresh": "edge thresholds", "Edge2DConfig.low_thresh": "hysteresis",
     "Edge2DConfig.high_thresh": "hysteresis", "LsdConfig": "LSD setting",
     "MotionNoise": "motion noise",
     "RegionCheck": "translation configuration", "ShapeModelConfig.angle_max": "angle_range",
@@ -347,10 +351,11 @@ UNCHECKED = """RibbonCaliper.border_constant RibbonCaliper.kernel_radius_px Ribb
     LsdConfig.downscale_levels
     MeasureConfig.border_constant MeasureConfig.kernel_radius_px MeasureConfig.locate
     MeasureConfig.sequence MomentScaleConfig.min_area PieceConfig.min_points RigPoseConfig.anchor
-    ShapeModelConfig.max_points ShapeModelConfig.min_contrast
-    ShapeModelConfig.min_points_per_level ShapeSearchConfig.min_contrast
+    ShapeModelConfig.max_points
+    ShapeModelConfig.min_points_per_level
     ShapeSearchTuning.last_level ShapeSearchTuning.max_candidates""".split()
-BAD_VALUES = [NAN, -1.0, 0.0, INF, -1, 0, "zz", (NAN, 1.0), (1.0, -1.0), (NAN,) * 4, (-5, -5)]
+BAD_VALUES = [NAN, -1.0, 0.0, INF, -1, 0, "zz", (NAN, 1.0), (1.0, -1.0), (NAN,) * 4, (-5, -5),
+              vm.Contrast.raw(NAN), vm.Contrast.gray_levels(-1.0)]
 
 
 def refusals(name, field):

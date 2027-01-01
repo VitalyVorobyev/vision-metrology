@@ -145,15 +145,15 @@ pub enum PrimitiveDto {
         rms: f32,
         max_dev: f32,
     },
-    /// Angles are from the +x axis towards +y (down), degrees.
+    /// Angles are from the +x axis towards +y (down), radians.
     Arc {
         polyline: usize,
         cx: f32,
         cy: f32,
         radius: f32,
-        start_angle_deg: f32,
-        /// Signed; `±360` for a full circle.
-        sweep_angle_deg: f32,
+        start_angle: f32,
+        /// Signed; `±2π` for a full circle.
+        sweep_angle: f32,
         p0: [f32; 2],
         p1: [f32; 2],
         rms: f32,
@@ -244,8 +244,8 @@ pub fn run_with_edgels(
                     cx: a.circle.center.x,
                     cy: a.circle.center.y,
                     radius: a.circle.radius,
-                    start_angle_deg: a.start_angle.to_degrees(),
-                    sweep_angle_deg: a.sweep_angle.to_degrees(),
+                    start_angle: a.start_angle,
+                    sweep_angle: a.sweep_angle,
                     p0: xy(a.start),
                     p1: xy(a.end),
                     rms: a.rms,

@@ -17,6 +17,7 @@ use crate::curve::stations::{V2, perp, station_count};
 use crate::curve::uniform::{
     arc_lengths, chord_tangents, chord_tangents_closed, curvature, curvature_closed, resample,
 };
+use crate::measure::below::AllBelow;
 use crate::measure::stations::{
     Penalty, SolveScratch, longest_run_missing, longest_run_missing_closed, offset_window,
     solve_offsets,
@@ -151,7 +152,7 @@ fn masked(
 /// What the candidates of one station are filtered and scored with.
 struct Filter<'a, 'm> {
     cfg: &'a EdgeTrackConfig,
-    mask: Option<&'a ImageView<'m, u8>>,
+    mask: Option<ImageView<'m, u8>>,
     /// The image's last column and row.
     last: (f32, f32),
     /// How far, in pixels, a masked pixel spoils an edge: the derivative kernel's reach,
@@ -192,7 +193,7 @@ impl Filter<'_, '_> {
             let (g, across) = (self.guard, self.half_width + self.guard);
             if self
                 .mask
-                .is_some_and(|m| masked(m, p, frame, (-g, g), across))
+                .is_some_and(|m| masked(&m, p, frame, (-g, g), across))
             {
                 hidden = true;
                 continue;
@@ -206,7 +207,7 @@ impl Filter<'_, '_> {
                 edge: *e,
                 offset,
                 strength,
-                cost: -sat(strength, self.cfg.saturation) + loss as f32,
+                cost: -sat(strength, self.cfg.saturation.value()) + loss as f32,
             });
         }
         if cands.len() > start {
@@ -221,14 +222,14 @@ impl Filter<'_, '_> {
     }
 }
 
-/// Track the edge on `img` along `prior`.
+/// Track the edge on `img` along `prior`, with the thresholds of `cfg` resolved for it.
 pub(super) fn run<P: Pixel, R: Probe>(
     cfg: &EdgeTrackConfig,
     cal: &mut Caliper,
     s: &mut Scratch,
     img: &ImageView<'_, P>,
     prior: &Curve,
-    mask: Option<&ImageView<'_, u8>>,
+    mask: Option<ImageView<'_, u8>>,
     probe: &mut R,
 ) -> Result<TrackedEdge, Error> {
     let closed = prior.is_closed();
@@ -294,6 +295,7 @@ pub(super) fn run<P: Pixel, R: Probe>(
     s.empty.clear();
     // Holds nothing for the quiet probe, so it does not allocate.
     let mut seen = Vec::with_capacity(n);
+    let mut below = AllBelow::default();
     for i in 0..n {
         let (point, tangent) = (s.pts[i], s.tan[i]);
         let normal = perp(tangent);
@@ -301,6 +303,7 @@ pub(super) fn run<P: Pixel, R: Probe>(
         let strip = spec.place(point, normal);
         cal.set_placed_strip(strip);
         let (measured, sn) = probe.measure(cal, img, &mut s.edges);
+        below.add(cal);
         seen.push(sn);
         let start = s.cands.len();
         let frame = (normal, tangent);
@@ -318,7 +321,7 @@ pub(super) fn run<P: Pixel, R: Probe>(
         // A station that found nothing with excluded pixels in its window is masked,
         // whatever its strip made of what was left.
         let empty = empty.map(|r| match mask {
-            Some(m) if masked(m, point, frame, window, filter.half_width) => EdgeReject::Masked,
+            Some(m) if masked(&m, point, frame, window, filter.half_width) => EdgeReject::Masked,
             _ => r,
         });
         s.runs.push((start, s.cands.len()));
@@ -342,7 +345,7 @@ pub(super) fn run<P: Pixel, R: Probe>(
             &s.windows,
             &setup,
             c,
-            -sat(c.absent_level, cfg.saturation),
+            -sat(c.absent_level.value(), cfg.saturation.value()),
         ),
     }
 
@@ -457,6 +460,7 @@ pub(super) fn run<P: Pixel, R: Probe>(
             irls_iters: solved.map_or(0, |v| v.irls_iters),
             rejects: tally.to_vec(),
             reject,
+            below_threshold: below.get(),
         },
     })
 }

@@ -4,6 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use vision_metrology::fit::FitStatus;
 use vision_metrology::relate::{Measured, Tolerance};
 
 use crate::error::{AppError, AppResult};
@@ -465,6 +466,7 @@ fn check_dimension(d: &mut DimensionIn, objects: &[MeasureObjectIn]) -> AppResul
     let nominal = Measured {
         value: d.nominal,
         sigma: Some(0.0),
+        status: FitStatus::Converged,
     };
     if let Err(e) = d.limits().check(nominal, d.k) {
         return refused(e.to_string());

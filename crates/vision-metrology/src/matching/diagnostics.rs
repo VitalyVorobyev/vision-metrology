@@ -13,10 +13,11 @@
 
 use vm_primitives::{AsImageView, DirectionField, Error, Image, Pixel};
 
-use super::config::{Contrast, Polarity};
+use super::config::Polarity;
 use super::found::ShapeMatch;
 pub use super::model::LevelInfo;
 use super::model::ShapeModel;
+use crate::Contrast;
 
 /// Individual score terms of every level-0 model point at `m`'s pose.
 ///
@@ -41,7 +42,7 @@ pub fn match_point_scores<P: Pixel>(
     m: &ShapeMatch,
     min_contrast: Contrast,
 ) -> Result<Vec<f32>, Error> {
-    if min_contrast.is_nan() {
+    if min_contrast.checked_value()?.is_nan() {
         return Err(Error::InvalidConfig(
             "match_point_scores: min_contrast must not be NaN",
         ));
@@ -60,7 +61,7 @@ pub fn match_point_scores<P: Pixel>(
     if points.is_empty() {
         return Ok(Vec::new());
     }
-    let min_contrast = min_contrast.resolve(scene);
+    let min_contrast = min_contrast.resolve_for(scene);
 
     // Level-0 field, built lazily only around the match.
     let (w, h) = (scene.width(), scene.height());

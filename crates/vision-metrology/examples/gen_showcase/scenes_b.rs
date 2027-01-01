@@ -2,6 +2,7 @@
 
 use anyhow::{Context, Result};
 use image::{Rgb, RgbImage};
+use vision_metrology::Contrast;
 use vision_metrology::corr::TranslationStatus;
 use vision_metrology::laser::{ColAccess, LaserExtractConfig, LaserExtractor, ScanAxis};
 use vision_metrology::measure::RibbonPolarity;
@@ -146,9 +147,9 @@ pub fn run_ribbon_tracking(clock: &Clock) -> Result<TaskBenchmark> {
         ..Default::default()
     };
     cfg.track.max_offset = 18.0;
-    cfg.track.threshold = 3.0;
-    cfg.measure.threshold = 3.0;
-    cfg.measure.max_obliquity_deg = 180.0;
+    cfg.track.threshold = Contrast::Raw(3.0);
+    cfg.measure.threshold = Contrast::Raw(3.0);
+    cfg.measure.max_obliquity = std::f32::consts::PI;
 
     let mut tracker = RibbonTracker::new(cfg)?;
     let time = clock.time("ribbon", 2, 12, || {
@@ -352,11 +353,11 @@ pub fn run_registration(clock: &Clock) -> Result<TaskBenchmark> {
     let mut est = TranslationEstimator::new();
     let mv = mask.as_view();
     let time = clock.time("registration", 2, 10, || {
-        est.estimate(&ref_crop, &cur_shifted, Some(&mv), Some(&mv), None, &cfg)
+        est.estimate(&ref_crop, &cur_shifted, Some(mv), Some(mv), None, &cfg)
             .unwrap()
             .shift
     });
-    let res = est.estimate(&ref_crop, &cur_shifted, Some(&mv), Some(&mv), None, &cfg)?;
+    let res = est.estimate(&ref_crop, &cur_shifted, Some(mv), Some(mv), None, &cfg)?;
     let got = res.shift.unwrap_or(Vec2f::new(0.0, 0.0));
     let err = ((got.x - true_dx).powi(2) + (got.y - true_dy).powi(2)).sqrt();
     let score = res.score.unwrap_or(0.0);

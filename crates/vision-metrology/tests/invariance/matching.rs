@@ -1,5 +1,6 @@
 //! Shape models, the search for them, and the scale of a part against its model.
 
+use vision_metrology::Contrast;
 use vision_metrology::matching::*;
 use vision_metrology::scale::*;
 use vision_metrology::warp::Interp;
@@ -101,7 +102,7 @@ fn built(i: &Raster, f: &Frame, half: bool) -> Reading {
         u8::from(f.unmap([x as f64, y as f64])[1] < 50.0)
     });
     let mask = mask.as_view();
-    let mask = half.then_some(&mask);
+    let mask = half.then_some(mask);
     on_any_depth!(i, |v| geometry(
         ShapeModelBuilder::new().build_with_mask(v, roi, mask, &cfg)
     ))
@@ -183,8 +184,8 @@ fn moments(i: &Raster, f: &Frame) -> Reading {
         height: (c.y + r).min(h) - y,
     };
     scale_only(estimate_scale_moments(
-        &taught(f, (1.0, 1.0)).0,
         i.u8(),
+        &taught(f, (1.0, 1.0)).0,
         roi,
         &MomentScaleConfig {
             polarity: BlobPolarity::BrightOnDark,
@@ -195,8 +196,8 @@ fn moments(i: &Raster, f: &Frame) -> Reading {
 fn logpolar(i: &Raster, f: &Frame) -> Reading {
     let c = f.at(ORIGIN.0, ORIGIN.1);
     scale_only(estimate_scale_logpolar(
-        &taught(f, (1.0, 1.0)).0,
         i.u8(),
+        &taught(f, (1.0, 1.0)).0,
         c,
         &LogPolarScaleConfig::default(),
     ))
@@ -208,7 +209,7 @@ fn any_scale(i: &Raster, f: &Frame) -> Reading {
         ..Default::default()
     };
     let hint = ScaleHint::Center(f.at(ORIGIN.0, ORIGIN.1));
-    find_scale_invariant(&model, i.u8(), hint, &cfg).map_or_else(Reading::refused, |all| {
+    find_scale_invariant(i.u8(), &model, hint, &cfg).map_or_else(Reading::refused, |all| {
         Reading::of(all.iter().map(|m| placed(m, origin, f)))
     })
 }
@@ -592,8 +593,8 @@ fn with_search(scale_search: (f32, f32)) -> Reading {
         ..Default::default()
     };
     scale_only(estimate_scale_logpolar(
-        &taught(&STILL, (1.0, 1.0)).0,
         image.u8(),
+        &taught(&STILL, (1.0, 1.0)).0,
         Point2f::new(52.0, 48.0),
         &cfg,
     ))
@@ -601,8 +602,8 @@ fn with_search(scale_search: (f32, f32)) -> Reading {
 fn centred(v: f32) -> Reading {
     let image = Raster::new(&PART.render(&STILL, PART.w, PART.h), Depth::U8, 0);
     scale_only(estimate_scale_logpolar(
-        &taught(&STILL, (1.0, 1.0)).0,
         image.u8(),
+        &taught(&STILL, (1.0, 1.0)).0,
         Point2f::new(v, 48.0),
         &LogPolarScaleConfig::default(),
     ))
@@ -650,7 +651,7 @@ fn a_scale_is_read_at_any_size_of_the_model() {
         for scale in [0.7, 1.0, 1.4] {
             let (scene, centre) = at(size * scale);
             let cfg = LogPolarScaleConfig::default();
-            let got = estimate_scale_logpolar(&model, scene.u8(), centre, &cfg)
+            let got = estimate_scale_logpolar(scene.u8(), &model, centre, &cfg)
                 .expect("a valid config")
                 .expect("edges")
                 .scale;

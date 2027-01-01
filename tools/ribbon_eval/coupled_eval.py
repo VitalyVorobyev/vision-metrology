@@ -104,10 +104,10 @@ RUST_KEYS = ("track_step", "measure_step", "passes", "clearance")
 SPLIT_FILE = pathlib.Path(__file__).resolve().parents[1] / "datasets" / "splits" / "damsegment.json"
 
 
-def rust_tracker(base, rust_kw: dict):
-    """`base`, a `vm.RibbonConfig`, with coupled pairing and `rust_kw`'s overrides. The
-    stages' thresholds are per profile sample, so a stage whose step changes keeps its
-    threshold per px."""
+def rust_tracker(base, rust_kw: dict, threshold: float):
+    """`base`, a `vm.RibbonConfig` made with `threshold`, with coupled pairing and `rust_kw`'s
+    overrides. The stages' thresholds are per profile sample, so a stage whose step changes
+    keeps its threshold per px."""
     import vision_metrology as vm
 
     kw = dict(rust_kw)
@@ -115,7 +115,7 @@ def rust_tracker(base, rust_kw: dict):
     for name, st in stages.items():
         step = kw.pop(f"{name}_step", None)
         if step is not None:
-            st.threshold = st.threshold / st.step * step
+            st.threshold = vm.Contrast.raw(threshold / st.step * step)
             st.step = step
     tuning = base.tuning
     if "passes" in kw:
@@ -124,7 +124,7 @@ def rust_tracker(base, rust_kw: dict):
     cfg = vm.RibbonConfig(
         polarity=base.polarity, min_width=base.min_width, max_width=base.max_width, spacing=base.spacing,
         clearance=clearance if clearance and clearance > 0 else None,
-        track=stages["track"], measure=stages["measure"], tuning=tuning, pairing=vm.RibbonCoupling(**kw),
+        track=stages["track"], measure=stages["measure"], tuning=tuning, pairing=vm.RibbonCoupling(**common.coupling_settings(kw)),
     )
     return vm.RibbonTracker(cfg)
 
@@ -200,7 +200,7 @@ def dam_image(job: tuple) -> list[dict]:
             "sigma": args.sigma, "threshold": args.threshold, **cfg_kw,
         })
         tracker = vm.RibbonTracker(common.ribbon_config("dark", lo, hi, args))
-        rust = rust_tracker(common.ribbon_config("dark", lo, hi, args), rust_kw) if "rust" in args.methods else None
+        rust = rust_tracker(common.ribbon_config("dark", lo, hi, args), rust_kw, args.threshold) if "rust" in args.methods else None
         anchors: dict = {}
         anchor_ok: dict = {}
         first_row = len(rows)
@@ -296,7 +296,7 @@ def synth_scene(job: tuple) -> list[dict]:
     track.max_offset = 8.0
     bcfg.track = track
     tracker = vm.RibbonTracker(bcfg)
-    rust = rust_tracker(bcfg, rust_kw) if "rust" in args.methods else None
+    rust = rust_tracker(bcfg, rust_kw, 5.0) if "rust" in args.methods else None
     rows = []
     for name, prior in synthetic.priors(truth):
         res = {}

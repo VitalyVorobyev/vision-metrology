@@ -11,7 +11,7 @@
 //! 1. Compute the directed level-line field and drop gradients too weak to have a
 //!    direction (`field`).
 //! 2. Visit pixels by decreasing gradient magnitude. From each free one, grow a region of
-//!    pixels whose level lines agree within `ang_th` (`region`).
+//!    pixels whose level lines agree within a tolerance (`region`).
 //! 3. Fit a rectangle weighted by magnitude, and refine a region that does not fill it.
 //! 4. Count the aligned pixels among *all* pixels of the rectangle and accept it when
 //!    noise would give fewer than `10^log_eps` such rectangles per image (`rect`, `nfa`).
@@ -93,13 +93,14 @@ pub struct LsdConfig {
     /// coherent gradients. Default [`PreSmooth::Binomial121`].
     pub pre_smooth: PreSmooth,
 
-    /// Gradient-angle tolerance in **degrees**.
+    /// Gradient-angle tolerance, in radians.
     ///
     /// Neighbours are added to a growing region when their level line differs from
-    /// the region's mean direction by at most `ang_th`. It also sets the weakest usable
-    /// gradient, `q / sin(ang_th)` with `q` at 2/255 of the image's intensity range.
-    /// Values are clamped to 0.1–89°. Default: `22.5°` (π/8).
-    pub ang_th: f32,
+    /// the region's mean direction by at most this. It also sets the weakest usable
+    /// gradient, `q / sin(angle_tolerance)` with `q` at 2/255 of the image's intensity range.
+    /// A value above π/2 is an error, so that one in degrees is not taken for radians. Others
+    /// are clamped to the range from 0.1° to 89°. Default: π/8, 22.5°.
+    pub angle_tolerance: f32,
 
     /// NFA acceptance threshold in log₁₀ domain.
     ///
@@ -130,7 +131,7 @@ impl Default for LsdConfig {
         Self {
             downscale_levels: 1,
             pre_smooth: PreSmooth::Binomial121,
-            ang_th: 22.5,
+            angle_tolerance: core::f32::consts::FRAC_PI_8,
             log_eps: 0.0,
             density_th: 0.7,
             n_bins: 1024,
@@ -158,9 +159,12 @@ pub struct LsdDetector {
     bin_starts: Vec<u32>,
 }
 
-/// `ang_th` is kept inside this range, in degrees: a tolerance of 90° or more would align
+/// `angle_tolerance` is kept inside this range, 0.1° to 89°: a tolerance of 90° or more would align
 /// every pixel with every line.
-const ANGLE_RANGE: (f32, f32) = (0.1, 89.0);
+const ANGLE_RANGE: (f64, f64) = (0.1 * PI / 180.0, 89.0 * PI / 180.0);
+
+/// The largest `angle_tolerance` that is no error: π/2, and the rounding of a conversion of 90°.
+const MAX_ANGLE: f32 = core::f32::consts::FRAC_PI_2 + 1e-6;
 
 /// The rectangle variants tried per position and width; see `Validator::improve`.
 const VARIANTS: f64 = 11.0;
@@ -185,16 +189,24 @@ impl LsdDetector {
     /// reduced [`LsdConfig::downscale_levels`] times.
     ///
     /// # Errors
-    /// [`Error::InvalidConfig`] when a number in `cfg` is NaN or `n_bins` is 0.
+    /// [`Error::InvalidConfig`] when a number in `cfg` is NaN, `angle_tolerance` is above π/2 or
+    /// not finite, or `n_bins` is 0.
     pub fn detect<P: Pixel>(
         &mut self,
         img: impl AsImageView<Pixel = P>,
         cfg: &LsdConfig,
     ) -> Result<Vec<LineSegment2f>, Error> {
         let img = img.as_view();
-        let gates = [cfg.ang_th, cfg.log_eps, cfg.density_th, cfg.min_length];
-        if gates.iter().any(|v| v.is_nan()) {
+        if [cfg.log_eps, cfg.density_th, cfg.min_length]
+            .iter()
+            .any(|v| v.is_nan())
+        {
             return Err(Error::InvalidConfig("an LSD setting is NaN"));
+        }
+        if !(cfg.angle_tolerance.is_finite() && cfg.angle_tolerance <= MAX_ANGLE) {
+            return Err(Error::InvalidConfig(
+                "LSD angle_tolerance must be finite and at most pi/2 radians, not in degrees",
+            ));
         }
         if cfg.n_bins == 0 {
             return Err(Error::InvalidConfig("LSD n_bins must be at least 1"));
@@ -218,11 +230,13 @@ impl LsdDetector {
             return Ok(Vec::new());
         };
         let (w, h) = (src.width(), src.height());
-        let ang_th = f64::from(cfg.ang_th.clamp(ANGLE_RANGE.0, ANGLE_RANGE.1)).to_radians();
-        let max_mag = self.field.compute(src.data(), w, h, ang_th as f32);
+        // As a share of π, so that π/8 in `f32` is an eighth to the last bit.
+        let share = f64::from(cfg.angle_tolerance / core::f32::consts::PI);
+        let tolerance = (share * PI).clamp(ANGLE_RANGE.0, ANGLE_RANGE.1);
+        let max_mag = self.field.compute(src.data(), w, h, tolerance as f32);
         self.sort_seeds(max_mag, cfg.n_bins);
         self.grower.reset(w * h);
-        Ok(self.run(cfg, ang_th))
+        Ok(self.run(cfg, tolerance))
     }
 
     /// Counting sort of the pixels with a direction into `n_bins` magnitude bins,
@@ -249,14 +263,14 @@ impl LsdDetector {
         }
     }
 
-    fn run(&mut self, cfg: &LsdConfig, ang_th: f64) -> Vec<LineSegment2f> {
+    fn run(&mut self, cfg: &LsdConfig, tolerance: f64) -> Vec<LineSegment2f> {
         let (w, h) = (self.field.w as f64, self.field.h as f64);
         // Endpoints anywhere and widths up to the image size: (w·h)^(5/2) rectangles.
         let validator = Validator {
             log10_tests: 2.5 * (w * h).log10() + VARIANTS.log10(),
             log_eps: f64::from(cfg.log_eps),
         };
-        let p = ang_th / PI;
+        let p = tolerance / PI;
         // A smaller region cannot pass the test even when every pixel is aligned.
         let min_size =
             (((validator.log_eps - validator.log10_tests) / p.log10()).ceil()).max(2.0) as usize;
@@ -268,7 +282,7 @@ impl LsdDetector {
             if self.grower.is_used(seed) {
                 continue;
             }
-            self.grower.grow(&self.field, seed, ang_th.cos());
+            self.grower.grow(&self.field, seed, tolerance.cos());
             if self.grower.region.len() < min_size {
                 continue;
             }

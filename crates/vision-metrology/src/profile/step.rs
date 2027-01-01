@@ -63,7 +63,8 @@ pub(super) fn height_at(datum: &Edge, other: &Edge, s: f64) -> Measured {
     let of_other = other.variance(run / (cos * cos), 1.0 / cos);
     // A turn of the datum moves the place as well as the height.
     let of_datum = datum.variance(s + height * sin / cos, 1.0);
-    Measured::new(height, of_other.zip(of_datum).map(|(a, b)| a + b))
+    let variance = of_other.zip(of_datum).map(|(a, b)| a + b);
+    Measured::new(height, variance, datum.status.and(other.status))
 }
 
 pub(super) fn check_angle(max_angle: f64) -> Result<(), Error> {
@@ -98,6 +99,7 @@ pub fn step(datum: &Fit<Line2f>, other: &Fit<Line2f>, max_angle: f64) -> Result<
         a.variance(1.0, 0.0)
             .zip(b.variance(1.0, 0.0))
             .map(|(a, b)| a + b),
+        a.status.and(b.status),
     );
     let height = if angle.value.abs() <= max_angle {
         between(&a, &b)
@@ -150,6 +152,6 @@ pub fn corner(a: &Fit<Line2f>, b: &Fit<Line2f>) -> Option<Corner> {
         .map(|(a, b)| a + b);
     Some(Corner {
         point,
-        angle: Measured::new(angle, variance),
+        angle: Measured::new(angle, variance, a.status.and(b.status)),
     })
 }

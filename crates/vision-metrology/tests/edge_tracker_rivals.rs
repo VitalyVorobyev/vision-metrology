@@ -11,6 +11,7 @@
 //!   whatever the profile's step.
 //! - **The mask.** One excluded pixel on the edge is found at any orientation.
 
+use vision_metrology::Contrast;
 use vision_metrology::curve::Curve;
 use vision_metrology::measure::{
     Derivative, EdgeReject, EdgeSelection, EdgeTrackConfig, EdgeTracker, PolaritySelect,
@@ -225,7 +226,7 @@ fn the_threshold_and_the_strength_are_per_pixel_at_any_step() {
             let mut cfg = falling();
             cfg.caliper.profile.derivative = derivative;
             cfg.caliper.profile.step = step;
-            cfg.caliper.threshold = threshold;
+            cfg.caliper.threshold = Contrast::Raw(threshold);
             cfg
         };
         let strength = |step: f32| {
@@ -294,7 +295,7 @@ fn one_masked_pixel_on_an_oblique_edge_is_found() {
             mask[py * w + px] = 0;
             let mask = Image::from_vec(w, h, mask).expect("sized");
             let edge = tracker
-                .track(&img, &prior, Some(&mask.as_view()))
+                .track(&img, &prior, Some(mask.as_view()))
                 .expect("tracked");
             let mut hidden = 0;
             for st in &edge.stations {

@@ -11,6 +11,7 @@ use vision_metrology::measure::{
 };
 use vm_primitives::{BorderMode, SubpixRefine};
 
+use super::Contrast;
 use super::{BORDER_MODES, check_name, not_one_of, parse_border, positive};
 
 /// How a caliper locates an edge on its profile — construct with
@@ -346,7 +347,7 @@ pub struct MeasureConfig {
     /// Minimum `|derivative response|` for an edge to be reported (unused by
     /// `Locate.midpoint_crossing`).
     #[pyo3(set)]
-    pub threshold: f32,
+    pub threshold: Contrast,
     /// "any", "rising" or "falling".
     pub polarity: String,
     /// "all", "first", "last", "strongest" or "in_order".
@@ -357,10 +358,10 @@ pub struct MeasureConfig {
     /// Profile sampling step along the scan axis, in pixels.
     #[pyo3(set)]
     pub step: f32,
-    /// Maximum angle, in degrees, between scan direction and image gradient.
-    /// `180.0` disables the obliquity gate.
+    /// Maximum angle, in radians, between scan direction and image gradient. Pi disables the
+    /// obliquity gate.
     #[pyo3(set)]
-    pub max_obliquity_deg: f32,
+    pub max_obliquity: f32,
     /// "clamp", "reflect101" or "constant".
     pub border_mode: String,
     #[pyo3(set)]
@@ -377,7 +378,7 @@ pub struct MeasureConfig {
     pub locate: Locate,
     /// "fill" (default) measures a caliper that overhangs the image, sampling the outside
     /// with `border_mode`, and reports "off_image" only when no edge is found; "reject"
-    /// raises `MeasureRejected("off_image")` before looking for edges whenever any sample
+    /// rejects as "off_image" before looking for edges whenever any sample
     /// lies outside `[0, w - 1] x [0, h - 1]`.
     pub off_image: String,
 }
@@ -393,7 +394,7 @@ impl MeasureConfig {
         select=None,
         sequence=None,
         step=None,
-        max_obliquity_deg=None,
+        max_obliquity=None,
         border_mode=None,
         border_constant=None,
         derivative=None,
@@ -403,12 +404,12 @@ impl MeasureConfig {
     ))]
     pub fn new(
         sigma: Option<f32>,
-        threshold: Option<f32>,
+        threshold: Option<Contrast>,
         polarity: Option<String>,
         select: Option<String>,
         sequence: Option<Vec<String>>,
         step: Option<f32>,
-        max_obliquity_deg: Option<f32>,
+        max_obliquity: Option<f32>,
         border_mode: Option<String>,
         border_constant: Option<f32>,
         derivative: Option<String>,
@@ -444,7 +445,7 @@ impl MeasureConfig {
             select,
             sequence,
             step: step.unwrap_or(d.step),
-            max_obliquity_deg: max_obliquity_deg.unwrap_or(d.max_obliquity_deg),
+            max_obliquity: max_obliquity.unwrap_or(d.max_obliquity),
             border_mode: border_mode.unwrap_or(d.border_mode),
             border_constant: border_constant.unwrap_or(d.border_constant),
             derivative: derivative.unwrap_or(d.derivative),
@@ -515,7 +516,7 @@ class_repr!(MeasureConfig(
     select,
     sequence,
     step,
-    max_obliquity_deg,
+    max_obliquity,
     border_mode,
     border_constant,
     derivative,
@@ -529,12 +530,12 @@ impl Default for MeasureConfig {
         let n = NativeMeasureConfig::default();
         Self {
             sigma: n.profile.sigma,
-            threshold: n.threshold,
+            threshold: n.threshold.into(),
             polarity: "any".to_string(),
             select: "all".to_string(),
             sequence: Vec::new(),
             step: n.profile.step,
-            max_obliquity_deg: n.max_obliquity_deg,
+            max_obliquity: n.max_obliquity,
             border_mode: "clamp".to_string(),
             border_constant: 0.0,
             derivative: "derivative_of_gaussian".to_string(),
@@ -551,7 +552,7 @@ impl MeasureConfig {
     pub fn to_native(&self) -> PyResult<NativeMeasureConfig> {
         check_name("polarity", &self.polarity, EDGE_POLARITIES)?;
         Ok(NativeMeasureConfig {
-            threshold: self.threshold,
+            threshold: self.threshold.into(),
             polarity: polarity_from(&self.polarity)?,
             select: match self.select.as_str() {
                 "all" => NativeEdgeSelect::All,
@@ -564,7 +565,7 @@ impl MeasureConfig {
                 other => return Err(not_one_of("select", other, SELECTS)),
             },
             locate: self.locate.to_native()?,
-            max_obliquity_deg: self.max_obliquity_deg,
+            max_obliquity: self.max_obliquity,
             profile: Profile {
                 sigma: self.sigma,
                 step: self.step,

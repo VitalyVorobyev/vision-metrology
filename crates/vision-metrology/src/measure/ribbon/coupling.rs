@@ -4,6 +4,7 @@
 use vm_primitives::Error;
 
 use super::config::{RibbonConfig, non_negative, positive};
+use crate::Contrast;
 
 /// How a [`RibbonTracker`](super::RibbonTracker) stage chooses the ribbon's walls.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -44,12 +45,12 @@ pub enum RibbonPairing {
 /// smoothly.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RibbonCoupling {
-    /// `s`, the response at which a wall's evidence reaches half its ceiling, in input
-    /// units per pixel: re-tune for `u16` and `f32` images.
-    pub saturation: f32,
-    /// The response, in input units per pixel, above which the path prefers measuring a
+    /// `s`, the response at which a wall's evidence reaches half its ceiling, in pixel
+    /// values per pixel of length.
+    pub saturation: Contrast,
+    /// The response, in pixel values per pixel of length, above which the path prefers measuring a
     /// wall to calling it absent.
-    pub absent_level: f32,
+    pub absent_level: Contrast,
     /// `κ`, the stiffness of each wall's position along the curve; dimensionless.
     pub wall_stiffness: f32,
     /// `κ_w`, the extra stiffness of the width; dimensionless.
@@ -80,8 +81,8 @@ pub struct RibbonCoupling {
 impl Default for RibbonCoupling {
     fn default() -> Self {
         Self {
-            saturation: 10.0,
-            absent_level: 4.0,
+            saturation: Contrast::gray_levels(10.0),
+            absent_level: Contrast::gray_levels(4.0),
             wall_stiffness: 0.2,
             width_stiffness: 0.5,
             max_wall_slope: 1.0,
@@ -109,12 +110,12 @@ pub(super) fn validate_pairing(cfg: &RibbonConfig) -> Result<(), Error> {
         ));
     }
     positive(
-        c.saturation,
+        c.saturation.checked_value()?,
         "ribbon coupling saturation must be finite and positive",
     )?;
     for (v, what) in [
         (
-            c.absent_level,
+            c.absent_level.checked_value()?,
             "ribbon coupling absent_level must be finite and non-negative",
         ),
         (

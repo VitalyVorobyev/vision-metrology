@@ -17,7 +17,7 @@ let valid = Image::new_fill(64, 48, 1u8);
 let mut estimator = TranslationEstimator::new();
 let result = estimator.estimate(
     &previous.as_view(), &current.as_view(),
-    Some(&valid.as_view()), Some(&valid.as_view()),
+    Some(valid.as_view()), Some(valid.as_view()),
     None, &TranslationConfig::default(),
 )?;
 if result.status == TranslationStatus::Accepted {

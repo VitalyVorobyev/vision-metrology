@@ -75,6 +75,7 @@ fn short_pieces() {
                     x: f64::from(length) / 2.0,
                     y: z0 + 0.005 * f64::from(length),
                     covariance: Some(nalgebra::Matrix2::zeros()),
+                    status: FitStatus::Converged,
                 };
                 let mut d = point_line_distance(truth, &l);
                 let over = f64::from(l.model.p.y) - z0 - 0.01 * f64::from(l.model.p.x);
@@ -175,6 +176,7 @@ fn wrong_steps() {
                         x: 0.0,
                         y: -50.0,
                         covariance: Some(nalgebra::Matrix2::zeros()),
+                        status: FitStatus::Converged,
                     };
                     point_line_distance(origin, l)
                 };
@@ -184,6 +186,7 @@ fn wrong_steps() {
                     Measured {
                         value: b.value - a.value,
                         sigma,
+                        status: FitStatus::Converged,
                     },
                     0.5,
                 ))

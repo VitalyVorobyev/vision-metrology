@@ -245,6 +245,11 @@ def test_a_tolerance():
     wider = vm.Measured(10.0, 0.03).with_allowance(0.04)
     assert (wider.value, wider.sigma) == (10.0, pytest.approx(0.05))
     assert vm.Measured(10.0).with_allowance(0.04).sigma is None
+    loose = vm.Measured(10.0, 0.01, status="not_converged")
+    assert repr(loose) == "Measured(value=10.0, sigma=0.01, status='not_converged')"
+    assert limits.check(loose, k=2.0) == "uncertain"
+    with pytest.raises(vm.ConfigError):
+        vm.Measured(10.0, status="fine")
     with pytest.raises(vm.ConfigError):
         wider.with_allowance(-0.1)
     for measured in (vm.Measured(10.0), vm.Measured(NAN, 0.01)):

@@ -3,6 +3,7 @@
 use vm_primitives::Error;
 
 use super::Measured;
+use crate::fit::FitStatus;
 
 /// The limits of a dimension, in its units. A limit is itself allowed.
 ///
@@ -22,7 +23,7 @@ pub enum Verdict {
     Pass,
     /// Outside a limit, by more than `k` standard deviations.
     Fail,
-    /// Too near a limit for this measurement to tell.
+    /// Too near a limit for this measurement to tell, or from a fit that is not converged.
     Uncertain,
 }
 
@@ -53,6 +54,9 @@ impl Tolerance {
     /// A `sigma` of 0, which points without noise state, leaves no zone at all.
     ///
     /// With `k = 0` it is a plain comparison, and `sigma` is not read.
+    ///
+    /// A value whose [`status`](Measured::status) is not converged is `Uncertain` where it would
+    /// pass, at any `k`: `sigma` does not hold the error of such a fit. A `Fail` stays one.
     ///
     /// # Errors
     /// - [`Error::InvalidConfig`] for a negative or non-finite `k`, for limits that are not
@@ -98,7 +102,11 @@ impl Tolerance {
         Ok(if value < lower - guard || value > upper + guard {
             Verdict::Fail
         } else if value >= lower + guard && value <= upper - guard {
-            Verdict::Pass
+            if measured.status == FitStatus::Converged {
+                Verdict::Pass
+            } else {
+                Verdict::Uncertain
+            }
         } else {
             Verdict::Uncertain
         })

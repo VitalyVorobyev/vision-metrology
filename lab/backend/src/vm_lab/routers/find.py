@@ -160,13 +160,13 @@ async def find_scale(req: ScaleFindRequest) -> ScaleFindResponse:
 
         t0 = time.perf_counter()
         if req.method == "logpolar":
-            est = vm.estimate_scale_logpolar(model, img, center, logpolar_cfg)
+            est = vm.estimate_scale_logpolar(img, model, center, logpolar_cfg)
             matches = (
-                vm.find_scale_invariant_center(model, img, center, inv_cfg) if req.verify else []
+                vm.find_scale_invariant_center(img, model, center, inv_cfg) if req.verify else []
             )
         else:
-            est = vm.estimate_scale_moments(model, img, roi, moments_cfg)
-            matches = vm.find_scale_invariant_roi(model, img, roi, inv_cfg) if req.verify else []
+            est = vm.estimate_scale_moments(img, model, roi, moments_cfg)
+            matches = vm.find_scale_invariant_roi(img, model, roi, inv_cfg) if req.verify else []
     if est is None:
         raise HTTPException(422, "found nothing to estimate the scale from")
     elapsed_ms = (time.perf_counter() - t0) * 1000.0

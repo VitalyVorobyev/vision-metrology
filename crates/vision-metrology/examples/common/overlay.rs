@@ -56,12 +56,12 @@ pub fn overview(
 
     for m in matches {
         for p in model.reference_points() {
-            let q = m.pose * nalgebra::Point2::new(p.x, p.y);
+            let q = m.reference_pose * nalgebra::Point2::new(p.x, p.y);
             dot(&mut canvas, q.x, q.y, w, GREEN);
         }
         for (a, b) in rect_edges(roi) {
-            let pa = m.pose * nalgebra::Point2::new(a.x, a.y);
-            let pb = m.pose * nalgebra::Point2::new(b.x, b.y);
+            let pa = m.reference_pose * nalgebra::Point2::new(a.x, a.y);
+            let pb = m.reference_pose * nalgebra::Point2::new(b.x, b.y);
             line(&mut canvas, pa.x, pa.y, pb.x, pb.y, w, YELLOW);
         }
         axes_arrow(&mut canvas, m, w);
@@ -190,7 +190,7 @@ pub fn diagnostic(
     // Panel 3: per-point contributions.
     let pts = model.reference_points();
     for (p, &t) in pts.iter().zip(terms.iter()) {
-        let q = m.pose * nalgebra::Point2::new(p.x, p.y);
+        let q = m.reference_pose * nalgebra::Point2::new(p.x, p.y);
         let pp = to_panel(Point2f::new(q.x, q.y));
         let c = term_color(t);
         for dy in 0..2i32 {

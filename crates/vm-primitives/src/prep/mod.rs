@@ -43,7 +43,7 @@ fn check_same_size<A, B>(a: &ImageView<'_, A>, b: &ImageView<'_, B>) -> Result<(
 #[inline(always)]
 fn for_each_masked<P: Copy>(
     img: &ImageView<'_, P>,
-    mask: Option<&ImageView<'_, u8>>,
+    mask: Option<ImageView<'_, u8>>,
     mut f: impl FnMut(P),
 ) {
     for y in 0..img.height() {

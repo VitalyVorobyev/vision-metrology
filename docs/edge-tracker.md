@@ -77,8 +77,8 @@ first call at a given size, `track` allocates only its result.
 | `polarity` | none: required | The edge's polarity along the scan |
 | `spacing` | 4 px | Station spacing along the prior |
 | `max_offset` | 10 px | Search half-width along the normal |
-| `caliper` | half-width 1 px, threshold 5 per px, continuous profile, σ 1 px | The strip caliper of every station |
-| `saturation` | 10 per px | The derivative response at which an edge's score is half its ceiling |
+| `caliper` | half-width 1 px, threshold 5 grey levels per px, continuous profile, σ 1 px | The strip caliper of every station |
+| `saturation` | 10 grey levels per px | The derivative response at which an edge's score is half its ceiling |
 | `expected` | on the prior, width 7 px, weight 1 | The expected offset and its scoring width |
 | `selection` | `Coupled` | How one candidate per station is chosen |
 | `tuning` | bending 4 px, Huber 1 px, `min_support` 0.2 | The smoothing and the run-level rejection |
@@ -86,9 +86,10 @@ first call at a given size, `track` allocates only its result.
 `EdgeTrackConfig::new(polarity)` fills in every other field. `EdgeTracker::new` returns
 `Error::InvalidConfig` for a value out of range.
 
-The threshold, the saturation and the absent level are derivative responses in input
-units per pixel of scan, whatever the profile's `step`. Re-tune all three for `u16` and
-`f32` images.
+The threshold, the saturation and the absent level are derivative responses
+per pixel of scan, whatever the profile's `step`. Each is a
+[`Contrast`](measure.md#measureconfig), by default in grey levels of an 8-bit image, so the
+defaults also fit `u16` and `f32` images.
 
 ### Selection
 

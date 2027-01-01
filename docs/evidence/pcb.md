@@ -321,7 +321,7 @@ image decoding, Python conversion and overlay rendering.
 | Fit primitives on graph edges | 16.4 ms | 16.3–16.4 ms |
 | Detect, build and fit together | 26.5 ms | 26.5–26.5 ms |
 
-**The last two rows are from 0.5.0's fits.** The new choice of pieces has not been timed on a quiet machine. It takes more
+**The last two rows were timed at commit 70b7ba00, after 0.5.0 and before the present choice of pieces,** which has not been timed on a quiet machine. It takes more
 processor instructions, in millions. Each count is the difference between runs with more and with fewer passes over the same contours, so
 start-up and loading are not in it:
 

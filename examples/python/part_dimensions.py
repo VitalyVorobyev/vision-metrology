@@ -105,9 +105,7 @@ def main():
     )
 
     # 3. Measure edge points in the image.
-    measured = features.apply(
-        image, part.x, part.y, part.angle, part.scale, origin=shape.origin
-    )
+    measured = features.apply(image, part)
 
     # 4. Convert them to millimetres, and fit there. The radius of the loss and `tol` are lengths too.
     points = []

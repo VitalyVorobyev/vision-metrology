@@ -1,6 +1,8 @@
 //! Scale estimation for [`crate::matching`] — "estimate, then verify", not a
 //! wider scan.
 //!
+//! **Experimental:** may change in any minor release ([what that means](crate#experimental)).
+//!
 //! # Why estimate instead of scanning wider
 //!
 //! `matching::ShapeSearchConfig::scale_range` already searches scale: a

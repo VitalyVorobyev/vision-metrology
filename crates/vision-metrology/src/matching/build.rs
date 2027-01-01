@@ -7,6 +7,7 @@ use vm_primitives::{
 
 use super::config::ShapeModelConfig;
 use super::model::{ModelPoint, ShapeModel, ShapeModelLevel, TeachPoint};
+use crate::Contrast;
 
 /// Hard ceiling on automatically chosen pyramid levels.
 const MAX_AUTO_LEVELS: usize = 5;
@@ -163,7 +164,7 @@ impl ShapeModelBuilder {
         &mut self,
         img: impl AsImageView<Pixel = P>,
         roi: Rect2f,
-        mask: Option<&ImageView<'_, u8>>,
+        mask: Option<ImageView<'_, u8>>,
         cfg: &ShapeModelConfig,
     ) -> Result<ShapeModel, Error> {
         let img = img.as_view();
@@ -180,7 +181,7 @@ impl ShapeModelBuilder {
         // A fractional `min_contrast` is measured against the ROI, not the
         // whole frame: the background the part sits on is not the contrast the
         // model is made of.
-        let min_contrast = cfg.min_contrast.resolve(sub);
+        let min_contrast = cfg.min_contrast.resolve_for(sub);
         self.pyr.build_with(
             sub,
             crop.levels,
@@ -195,7 +196,7 @@ impl ShapeModelBuilder {
         &mut self,
         crop: Crop,
         roi: Rect2f,
-        mask: Option<&ImageView<'_, u8>>,
+        mask: Option<ImageView<'_, u8>>,
         cfg: &ShapeModelConfig,
         min_contrast: f32,
     ) -> Result<ShapeModel, Error> {
@@ -240,7 +241,7 @@ impl ShapeModelBuilder {
                     continue;
                 }
                 if let Some(m) = mask
-                    && !mask_allows(m, to_base(p.x, level), to_base(p.y, level))
+                    && !mask_allows(&m, to_base(p.x, level), to_base(p.y, level))
                 {
                     continue;
                 }
@@ -303,9 +304,11 @@ impl ShapeModel {
         // There is no image here to measure a range against, and inventing one
         // from the edgel strengths would make the threshold depend on the very
         // points it is meant to filter.
-        let min_contrast = cfg.min_contrast.resolve_raw().ok_or(Error::InvalidConfig(
-            "min_contrast: FractionOfRange needs an image; use Contrast::Raw with from_edgels",
-        ))?;
+        let Contrast::Raw(min_contrast) = cfg.min_contrast else {
+            return Err(Error::InvalidConfig(
+                "min_contrast: from_edgels has no image to measure; use Contrast::Raw",
+            ));
+        };
         ensure_finite(edgels.iter().flat_map(|e| [e.p.coords, e.n]))?;
         let pts: Vec<RawPoint> = edgels
             .iter()
@@ -495,7 +498,7 @@ fn check_config(cfg: &ShapeModelConfig) -> Result<(), Error> {
     if !cfg.reference_angle.is_finite() {
         return Err(Error::InvalidConfig("reference_angle must be finite"));
     }
-    if cfg.min_contrast.is_nan() {
+    if cfg.min_contrast.checked_value()?.is_nan() {
         return Err(Error::InvalidConfig("min_contrast must not be NaN"));
     }
     Ok(())
@@ -884,7 +887,7 @@ mod tests {
         };
         let mask = mask.map(Image::as_view);
         ShapeModelBuilder::new()
-            .build_with_mask(img, roi, mask.as_ref(), cfg)
+            .build_with_mask(img, roi, mask, cfg)
             .expect("the model builds")
     }
 
@@ -913,7 +916,7 @@ mod tests {
         };
         let cfg = ShapeModelConfig::default();
         let refused =
-            ShapeModelBuilder::new().build_with_mask(&img, whole, Some(&half.as_view()), &cfg);
+            ShapeModelBuilder::new().build_with_mask(&img, whole, Some(half.as_view()), &cfg);
         assert!(matches!(refused, Err(Error::SizeMismatch { .. })));
     }
 

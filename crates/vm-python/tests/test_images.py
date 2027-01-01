@@ -351,7 +351,7 @@ def test_masks_and_selection():
 # ---------------------------------------------------------------------------
 
 
-def test_watershed_and_grown_regions():
+def test_watershed():
     ridge = np.zeros((32, 40), np.float32)
     ridge[:, 16] = 100.0
     labels, n = vm.watershed(ridge, [(28, 6), (4, 20)])  # (x, y)
@@ -359,15 +359,6 @@ def test_watershed_and_grown_regions():
     for markers in ([(99, 0)], [(3, 3), (3, 3)]):
         with pytest.raises(ValueError, match="marker"):
             vm.watershed(ridge, markers)
-
-    box = np.zeros((64, 70), np.uint8)
-    box[16:49, 16:49] = 200
-    graph = vm.build_contour_graph(box)
-    regions, n = vm.grow_regions(graph, max_gap=2.0, min_area=20)
-    assert regions.shape == box.shape and n == regions.max() == 2
-    assert vm.grow_regions(graph, min_area=2000)[1] == 1
-    with pytest.raises(vm.ConfigError):
-        vm.grow_regions(graph, max_gap=-1.0)
 
 
 def test_region_features_land_in_their_fields():

@@ -42,6 +42,14 @@ def test_edges_and_segments_of_a_step(dtype):
     lines.set_config(vm.LsdConfig(min_length=70.0))
     assert lines.config().min_length == 70.0 and lines.detect(img) == []
 
+    # Degrees, as the third position of 0.5.0 took them.
+    named = vm.LsdConfig()
+    named.angle_tolerance = 22.5
+    for degrees in (vm.LsdConfig(1, "binomial121", 22.5), vm.LsdConfig(angle_tolerance=2.0), named):
+        with pytest.raises(vm.ConfigError, match="angle_tolerance .* radians"):
+            vm.detect_line_segments(img, degrees)
+    assert vm.detect_line_segments(img, vm.LsdConfig(angle_tolerance=np.pi / 2))
+
 
 def test_presmooth_modes():
     for mode in ("none", "binomial121", "binomial5", "binomial7", "binomial_order:8"):

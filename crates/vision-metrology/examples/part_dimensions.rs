@@ -62,7 +62,7 @@ fn main() -> Result<(), Error> {
     );
 
     // 3. Measure edge points in the image.
-    let measured = features.apply(&image, &part.pose);
+    let measured = features.apply(&image, &part.reference_pose);
 
     // 4. Convert them to millimetres, and fit there. The radius of the loss and `tol` are lengths too.
     let mut points = Vec::new();

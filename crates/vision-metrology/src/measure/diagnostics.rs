@@ -12,14 +12,17 @@
 
 use vm_primitives::{AsImageView, Error, LevelEdge, Pixel, Similarity2f};
 
+use crate::contrast::ImageScale;
+
+use super::below::AllBelow;
 pub use super::edge_track::{EdgeStationTrace, EdgeTrace, explain_edge};
 use super::layout::caliper_placements;
 pub use super::model::CaliperShape;
-use super::model::measure_placed;
+use super::model::{measure_placed, on_image};
 pub use super::ribbon::{
     RibbonCapTrace, RibbonPassTrace, RibbonStationTrace, RibbonTrace, explain_ribbon,
 };
-use super::{Caliper, MeasureEdge, MetrologyModel, MetrologyResult, RejectReason};
+use super::{BelowThreshold, Caliper, MeasureEdge, MetrologyModel, MetrologyResult, RejectReason};
 
 /// Everything one caliper measurement computed, from the sampled profile to the result.
 ///
@@ -36,8 +39,8 @@ pub struct CaliperTrace {
     pub samples: usize,
     /// Number of lines averaged across the scan into each sample.
     pub across: usize,
-    /// [`MeasureConfig::threshold`](super::MeasureConfig::threshold): the response an
-    /// edge needed to be a candidate.
+    /// The response an edge needed to be a candidate, in the unit of `response`:
+    /// [`MeasureConfig::threshold`](super::MeasureConfig::threshold) on this image.
     pub threshold: f32,
     /// The averaged profile.
     pub profile: Vec<f32>,
@@ -56,6 +59,8 @@ pub struct CaliperTrace {
     pub edges: Vec<MeasureEdge>,
     /// Why [`Caliper::measure`] rejected, if it did.
     pub reject: Option<RejectReason>,
+    /// [`Caliper::below_threshold`]: no edge could pass `threshold` in what was read.
+    pub below_threshold: Option<BelowThreshold>,
 }
 
 /// Measure with `cal` and keep every intermediate: the profile, its smoothed version and
@@ -107,12 +112,13 @@ pub(super) fn explain_input<P: Pixel>(
         Ok(edges) => (edges.to_vec(), None),
         Err(reason) => (Vec::new(), Some(reason)),
     };
+    let below_threshold = cal.below_threshold();
     let (smoothed, response) = cal.smoothed_and_response();
     CaliperTrace {
         spacing: cal.spacing(),
         samples: cal.profile().len(),
         across: cal.across(),
-        threshold: cal.config().threshold,
+        threshold: cal.threshold(),
         profile: cal.profile().to_vec(),
         smoothed,
         response,
@@ -120,6 +126,7 @@ pub(super) fn explain_input<P: Pixel>(
         levels: cal.levels().to_vec(),
         edges,
         reject,
+        below_threshold,
     }
 }
 
@@ -137,6 +144,8 @@ pub struct ObjectTrace {
     /// the object cannot be measured on any image: fewer than 2 calipers, a shape or a
     /// caliper without a length, or settings that [`Caliper::set_config`] refuses.
     pub calipers: Vec<CaliperDiagnostics>,
+    /// [`MetrologyModel::below_threshold`] of this object.
+    pub below_threshold: Option<BelowThreshold>,
 }
 
 /// One caliper of an [`ObjectTrace`]: its placement and its trace.
@@ -180,7 +189,7 @@ pub struct CaliperDiagnostics {
 ///     center: Point2f::new(64.0, 64.0),
 ///     radius: 30.0,
 ///     arc: None,
-/// }));
+/// })).expect("an object that can be measured");
 /// let traces = explain_model(&model, &img.as_view(), &Similarity2f::identity());
 /// let object = &traces[0];
 /// assert_eq!(object.calipers.len(), 32);
@@ -195,22 +204,26 @@ pub fn explain_model<P: Pixel>(
     let img = img.as_view();
     let mut cal: Option<Caliper> = None;
     let mut points = Vec::new();
+    let mut scale = ImageScale::default();
     model
         .objects()
         .iter()
         .map(|obj| {
+            let obj = &on_image(obj, &img, &mut scale);
             let placements = match caliper_placements(obj, fixture) {
                 Ok(placements) => placements,
                 Err(e) => {
                     return ObjectTrace {
                         result: Err(e),
                         calipers: Vec::new(),
+                        below_threshold: None,
                     };
                 }
             };
             let cal = cal.get_or_insert_with(Caliper::idle);
             let mut traces = Vec::with_capacity(placements.len());
-            let result = measure_placed(cal, obj, &placements, &mut points, |cal| {
+            let mut below = AllBelow::default();
+            let result = measure_placed(cal, obj, &placements, &mut points, &mut below, |cal| {
                 let trace = explain(cal, img);
                 let hit = trace.edges.first().copied();
                 traces.push(trace);
@@ -221,7 +234,11 @@ pub fn explain_model<P: Pixel>(
                 .zip(traces)
                 .map(|(placement, trace)| CaliperDiagnostics { placement, trace })
                 .collect();
-            ObjectTrace { result, calipers }
+            ObjectTrace {
+                result,
+                calipers,
+                below_threshold: below.get(),
+            }
         })
         .collect()
 }
@@ -243,7 +260,7 @@ pub struct CaliperPlacement {
 
 /// Every caliper placement for `model`'s objects, mapped through `fixture`.
 ///
-/// `fixture` is normally `ShapeMatch::pose` — the same value
+/// `fixture` is normally `ShapeMatch::reference_pose` — the same value
 /// [`MetrologyModel::apply`] takes. There is one entry per object, in the order of
 /// [`MetrologyModel::objects`], with its placements in caliper order.
 /// `layout(..).into_iter().flatten().flatten()` runs over the calipers of all objects that
@@ -265,7 +282,7 @@ pub struct CaliperPlacement {
 ///     center: Point2f::new(0.0, 0.0),
 ///     radius: 20.0,
 ///     arc: None,
-/// }));
+/// })).expect("an object that can be measured");
 ///
 /// let placements = layout(&model, &Similarity2f::identity());
 /// assert_eq!(placements.len(), 1);
@@ -366,7 +383,7 @@ mod explain_tests {
     fn configs() -> Vec<MeasureConfig> {
         let nz = |n| NonZeroUsize::new(n).expect("nonzero");
         let central = MeasureConfig {
-            max_obliquity_deg: 40.0,
+            max_obliquity: 40f32.to_radians(),
             profile: ProfileConfig {
                 derivative: Derivative::SmoothThenCentral { radius_px: 3.0 },
                 off_image: OffImage::Reject,
@@ -529,10 +546,12 @@ mod tests {
 
     fn placed(shape: MetrologyShape, n_calipers: usize, at: &Similarity2f) -> Vec<CaliperShape> {
         let mut model = MetrologyModel::new();
-        model.add(MetrologyObject {
-            n_calipers,
-            ..MetrologyObject::new(shape)
-        });
+        model
+            .add(MetrologyObject {
+                n_calipers,
+                ..MetrologyObject::new(shape)
+            })
+            .expect("an object that can be measured");
         let calipers = layout(&model, at).remove(0).expect("a place");
         calipers.into_iter().map(|c| c.shape).collect()
     }
@@ -672,16 +691,14 @@ mod tests {
             a: Point2f::new(x, 20.0),
             b: Point2f::new(x, 90.0),
         };
-        // The disc's rim; the bar's left edge; flat ground, where nothing can be fitted; and
-        // one caliper, which cannot be placed.
+        // The disc's rim; the bar's left edge; and flat ground, where nothing can be fitted.
         let mut model = MetrologyModel::new();
         for obj in [
             object(circle, 24),
             object(upright(119.5), 8),
             object(upright(168.0), 2),
-            object(circle, 1),
         ] {
-            model.add(obj);
+            model.add(obj).expect("an object that can be measured");
         }
         let traces = explain_model(&model, img.as_view(), &fixture);
         let applied = model.apply(img.as_view(), &fixture);
@@ -706,8 +723,8 @@ mod tests {
             }
         }
         let hits = |i: usize| traces[i].result.as_ref().ok().map(|r| r.hits.len());
-        assert_eq!([0, 1, 2, 3].map(hits), [Some(24), Some(8), None, None]);
+        assert_eq!([0, 1, 2].map(hits), [Some(24), Some(8), None]);
         assert!(traces[2].calipers.iter().all(|c| c.trace.reject.is_some()));
-        assert_eq!((traces[2].calipers.len(), traces[3].calipers.len()), (2, 0));
+        assert_eq!(traces[2].calipers.len(), 2);
     }
 }

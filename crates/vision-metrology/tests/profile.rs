@@ -1,7 +1,7 @@
 //! `profile` on points with exact truth: definitions, frames, invariance and every reason for no
 //! result. What it does on rendered images is in `tests/accuracy/laser_features.rs`.
 
-use vision_metrology::fit::{Fit, FitConfig, RobustLoss};
+use vision_metrology::fit::{Fit, FitConfig, FitStatus, RobustLoss};
 use vision_metrology::metric::LaserPlane;
 use vision_metrology::profile::*;
 use vision_metrology::relate::{Measured, MeasuredPoint, point_line_distance};
@@ -225,6 +225,7 @@ fn every_dimension_states_its_spread() {
                 x: 9.0,
                 y: -20.0,
                 covariance: Some(nalgebra::Matrix2::zeros()),
+                status: FitStatus::Converged,
             }),
         };
         all.push(seam(&round, &far, 0.2).unwrap().gap.unwrap());
@@ -456,6 +457,7 @@ fn a_gap_between_round_and_sharp_edges() {
             x,
             y,
             covariance: None,
+            status: FitStatus::Converged,
         })
     };
     let sharp = |a: f64, b: f64| {

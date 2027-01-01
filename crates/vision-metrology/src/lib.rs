@@ -2,6 +2,8 @@
 
 #[cfg(feature = "contour")]
 pub mod contour;
+#[cfg(any(feature = "matching", feature = "measure"))]
+mod contrast;
 #[cfg(feature = "corr")]
 pub mod corr;
 #[cfg(feature = "curve")]
@@ -60,6 +62,8 @@ pub mod prelude {
         stretch_contrast, thin_binary, top_hat,
     };
 
+    #[cfg(any(feature = "matching", feature = "measure"))]
+    pub use crate::Contrast;
     #[cfg(all(feature = "contour", feature = "fit"))]
     pub use crate::contour::{
         ArcPrimitive, ContourPrimitive, ContourSegmentConfig, ContourSegments,
@@ -92,9 +96,8 @@ pub mod prelude {
     pub use crate::lsd::{LineSegment2f, LsdConfig, LsdDetector};
     #[cfg(feature = "matching")]
     pub use crate::matching::{
-        Contrast, CropSpec, Polarity, Refinement, ShapeMatch, ShapeMatcher, ShapeModel,
-        ShapeModelBuilder, ShapeModelConfig, ShapeModelTuning, ShapeSearchConfig,
-        ShapeSearchTuning,
+        CropSpec, Polarity, Refinement, ShapeMatch, ShapeMatcher, ShapeModel, ShapeModelBuilder,
+        ShapeModelConfig, ShapeModelTuning, ShapeSearchConfig, ShapeSearchTuning,
     };
     #[cfg(feature = "measure")]
     pub use crate::measure::{
@@ -114,8 +117,8 @@ pub mod prelude {
     pub use crate::metric::{LaserProfile, LaserProfileConfig, laser_line_to_profile};
     #[cfg(feature = "relate")]
     pub use crate::relate::{
-        circle_circle_distance, line_circle_distance, line_line_angle, line_line_intersection,
-        point_line_distance, point_point_distance,
+        Measured, Tolerance, circle_circle_distance, diameter, gap, line_circle_distance,
+        line_line_angle, line_line_intersection, point_line_distance, point_point_distance,
     };
     #[cfg(feature = "scale")]
     pub use crate::scale::{
@@ -126,10 +129,10 @@ pub mod prelude {
     pub use crate::segment::{
         AdaptiveThreshConfig, BlobFeatures, BoundaryLoop, ComponentStats, Foreground,
         GrayFeatureConfig, GrayFeatures, InscribedCircle, IsoContour, LabelMap,
-        LocalContrastConfig, LoopKind, MaskOp, MinAreaRect, RegionGrowConfig, adaptive_threshold,
-        blob_features, boundaries, boundaries_of_mask, combine_masks, component_stats, fill_holes,
-        gray_features, grow_regions, inscribed_circles, invert_mask, iso_contours, keep_regions,
-        label_components, otsu_threshold, remove_border_regions, threshold_band, threshold_binary,
+        LocalContrastConfig, LoopKind, MaskOp, MinAreaRect, adaptive_threshold, blob_features,
+        boundaries, boundaries_of_mask, combine_masks, component_stats, fill_holes, gray_features,
+        inscribed_circles, invert_mask, iso_contours, keep_regions, label_components,
+        otsu_threshold, remove_border_regions, threshold_band, threshold_binary,
         threshold_hysteresis, threshold_local_contrast, watershed,
     };
     #[cfg(feature = "surface")]
@@ -137,6 +140,9 @@ pub mod prelude {
     #[cfg(feature = "warp")]
     pub use crate::warp::{Interp, Map};
 }
+
+#[cfg(any(feature = "matching", feature = "measure"))]
+pub use contrast::Contrast;
 
 // The primitive *types* most callers of this crate need by name (invariant 17).
 // Deliberately an explicit list rather than a glob: a glob would make every

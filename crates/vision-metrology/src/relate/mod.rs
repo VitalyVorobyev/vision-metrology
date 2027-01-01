@@ -29,6 +29,10 @@
 //! points, a concentricity, a zone. Within about two standard deviations of zero the value reads
 //! too large on average, by up to 1.25 standard deviations for two points that coincide.
 //!
+//! # Fits that are not converged
+//! [`Fit::status`] travels with the value, as [`Measured::status`], and a value of such a fit is
+//! [`Verdict::Uncertain`] where it would pass.
+//!
 //! # Example
 //! ```
 //! use vision_metrology::fit::{FitConfig, fit_line};
@@ -71,7 +75,7 @@ pub use tolerance::{Tolerance, Verdict};
 use nalgebra::Matrix2;
 use vm_primitives::{Circle2f, Ellipse2f, Error, OrientedRect2f, Point2f, Slot2f};
 
-use crate::fit::Fit;
+use crate::fit::{Fit, FitStatus};
 
 /// A dimension and its standard deviation.
 ///
@@ -84,15 +88,19 @@ pub struct Measured {
     /// One standard deviation, in the same units. `None` when a feature has no covariance, and
     /// NaN when a [`MeasuredPoint`] was given a matrix that cannot be one.
     pub sigma: Option<f64>,
+    /// [`FitStatus::Converged`], or why one of the features is not to be relied on. Such a value
+    /// never passes [`Tolerance::check`].
+    pub status: FitStatus,
 }
 
 impl Measured {
     /// `variance` may come out a rounding error below zero.
-    pub(crate) fn new(value: f64, variance: Option<f64>) -> Self {
+    pub(crate) fn new(value: f64, variance: Option<f64>, status: FitStatus) -> Self {
         Self {
             value,
             // `if` and not `max`, which would turn a NaN into a perfect 0.
             sigma: variance.map(|v| if v < 0.0 { 0.0 } else { v.sqrt() }),
+            status,
         }
     }
 
@@ -129,6 +137,8 @@ pub struct MeasuredPoint {
     /// finite, not symmetric or negative in some direction gives a sigma of NaN, which
     /// [`Tolerance::check`] refuses.
     pub covariance: Option<Matrix2<f64>>,
+    /// The status of the features it was found from, see [`Measured::status`].
+    pub status: FitStatus,
 }
 
 impl From<Point2f> for MeasuredPoint {
@@ -137,6 +147,7 @@ impl From<Point2f> for MeasuredPoint {
             x: f64::from(p.x),
             y: f64::from(p.y),
             covariance: None,
+            status: FitStatus::Converged,
         }
     }
 }
@@ -148,6 +159,7 @@ macro_rules! centre_of {
             fn from(fit: &Fit<$model>) -> Self {
                 Self {
                     covariance: fit.covariance().map(|c| c.fixed_view::<2, 2>(0, 0).into()),
+                    status: fit.status,
                     ..fit.model.center.into()
                 }
             }

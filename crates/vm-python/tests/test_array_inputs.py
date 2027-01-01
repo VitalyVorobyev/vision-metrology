@@ -287,6 +287,9 @@ def model_data(model):
 
 # Images ----------------------------------------------------------------------
 
+case("Contrast.resolve_slope_for",
+     lambda img: vm.Contrast.fraction_of_range(0.1).resolve_slope_for(img),
+     permutation_invariant=True, img=noise())
 case("Contrast.resolve_for", lambda img: vm.Contrast.fraction_of_range(0.1).resolve_for(img),
      permutation_invariant=True, img=noise())
 case("detect_edges", lambda img: vm.detect_edges(img), img=bracket())
@@ -525,7 +528,7 @@ case("ShapeMatcher.find",
      image=_scene)
 case("find_shape_model",
      lambda model_image, scene_image, model_mask: vm.find_shape_model(
-         model_image, ROI, scene_image, model_mask=model_mask),
+         scene_image, model_image, ROI, model_mask=model_mask),
      model_image=bracket(), scene_image=_scene, model_mask=_model_mask)
 
 DISC_ROI = (30.0, 50.0, 80.0, 80.0)
@@ -537,26 +540,26 @@ def disc_model():
 
 _moments = vm.MomentScaleConfig(polarity="bright_on_dark")
 case("estimate_scale_moments",
-     lambda scene: vm.estimate_scale_moments(disc_model(), scene, DISC_ROI, _moments),
+     lambda scene: vm.estimate_scale_moments(scene, disc_model(), DISC_ROI, _moments),
      scene=disc(40.0))
 case("estimate_scale_logpolar",
-     lambda scene: vm.estimate_scale_logpolar(disc_model(), scene, (70.0, 90.0)),
+     lambda scene: vm.estimate_scale_logpolar(scene, disc_model(), (70.0, 90.0)),
      scene=disc(40.0))
 case("find_scale_invariant_roi",
      lambda scene: vm.find_scale_invariant_roi(
-         disc_model(), scene, DISC_ROI, vm.ScaleInvariantConfig(moments=_moments)),
+         scene, disc_model(), DISC_ROI, vm.ScaleInvariantConfig(moments=_moments)),
      scene=disc(40.0))
 case("find_scale_invariant_center",
-     lambda scene: vm.find_scale_invariant_center(disc_model(), scene, (70.0, 90.0)),
+     lambda scene: vm.find_scale_invariant_center(scene, disc_model(), (70.0, 90.0)),
      scene=disc(40.0))
 
 # Correlation and registration -------------------------------------------------
 
 RECT = (60.0, 40.0, 50.0, 40.0)
 case("CorrTemplate.__init__",
-     lambda image: vm.find(vm.CorrTemplate(image, RECT), _scene), image=bracket())
-case("find", lambda scene: vm.find(vm.CorrTemplate(bracket(), RECT), scene), scene=_scene)
-case("find_topk", lambda scene: vm.find_topk(vm.CorrTemplate(bracket(), RECT), scene, 2),
+     lambda image: vm.find(_scene, vm.CorrTemplate(image, RECT)), image=bracket())
+case("find", lambda scene: vm.find(scene, vm.CorrTemplate(bracket(), RECT)), scene=_scene)
+case("find_topk", lambda scene: vm.find_topk(scene, vm.CorrTemplate(bracket(), RECT), 2),
      scene=_scene)
 case("displacement",
      lambda prev, curr: vm.displacement(
@@ -777,7 +780,7 @@ def stubbed():
     function and method the stub declares."""
     out = []
     tree = ast.parse((res.files("vision_metrology") / "__init__.pyi").read_text())
-    aliases = {"NDArray", "ndarray"}
+    aliases = {"NDArray", "ndarray", "MaskIn"}
     for node in tree.body:
         if isinstance(node, ast.Assign) and mentions(node.value, aliases):
             aliases |= {t.id for t in node.targets}
@@ -814,6 +817,20 @@ def array_parameters():
         if arrays:
             found[name] = arrays
     return found
+
+
+def test_every_mask_may_be_boolean():
+    """`image > 100` is a mask, with the result of the `uint8` mask that is set at the same pixels."""
+    masks = {(name, p.arg) for name, fn, _ in stubbed() for p in parameters(fn)
+             if p.annotation is not None and mentions(p.annotation, {"MaskIn"})}
+    named = {(name, p.arg) for name, fn, aliases in stubbed() for p in parameters(fn)
+             if "mask" in p.arg and p.annotation is not None and mentions(p.annotation, aliases)}
+    assert named <= masks
+    for name, (call, arrays, _) in CASES.items():
+        for parameter in arrays:
+            if (name.split("[")[0], parameter) in masks:
+                boolean = {**arrays, parameter: arrays[parameter] != 0}
+                assert canon(call(**boolean)) == canon(call(**arrays)), f"{name}({parameter})"
 
 
 def test_every_array_parameter_has_a_case():
@@ -1045,10 +1062,8 @@ def test_a_label_outside_the_range_is_refused_with_its_place():
 def test_every_labelling_feeds_every_measurement():
     relief = np.zeros((20, 24), np.float32)
     relief[:, 10] = 10.0
-    image = np.zeros((40, 60), np.uint8)
-    image[:, 30:] = 200
     for labels_, n in (vm.watershed(relief, [(2, 2), (17, 17)]),
-                       vm.grow_regions(vm.build_contour_graph(image, connectivity=4))):
+                       vm.label_components((relief == 0.0).astype(np.uint8), connectivity=4)):
         assert (labels_.dtype, labels_.min(), labels_.max(), n) == (np.int32, 0, 2, 2)
         for function in (vm.component_stats, vm.blob_features, vm.boundaries):
             assert [found.label for found in function(labels_, n)] == [1, 2]

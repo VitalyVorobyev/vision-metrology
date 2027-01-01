@@ -27,8 +27,8 @@ fn prepared_estimation_allocates_nothing_even_when_masks_change() {
         .estimate(
             image.as_view(),
             image.as_view(),
-            Some(&mask.as_view()),
-            Some(&mask.as_view()),
+            Some(mask.as_view()),
+            Some(mask.as_view()),
             None,
             &cfg,
         )
@@ -39,8 +39,8 @@ fn prepared_estimation_allocates_nothing_even_when_masks_change() {
         estimator.estimate(
             image.as_view(),
             image.as_view(),
-            Some(&mask.as_view()),
-            Some(&mask.as_view()),
+            Some(mask.as_view()),
+            Some(mask.as_view()),
             None,
             &cfg,
         )

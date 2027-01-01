@@ -247,7 +247,7 @@ impl CoupledPath {
         }
         self.path.reset(n, grid, &self.steps);
 
-        let ea = sat(cfg.absent_level, cfg.saturation);
+        let ea = sat(cfg.absent_level.value(), cfg.saturation.value());
         let absent = (h * f64::from(-2.0 * ea)) as f32;
         for (k, &(lo, hi)) in windows.iter().enumerate() {
             self.bin_station(ev, k, &lay, s, cfg);
@@ -312,7 +312,7 @@ impl CoupledPath {
         cfg: &RibbonCoupling,
     ) {
         let nb = 2 * lay.mb + 1;
-        let sat_s = cfg.saturation;
+        let sat_s = cfg.saturation.value();
         for v in [&mut self.ef, &mut self.es] {
             v.clear();
             v.resize(nb, f32::NEG_INFINITY);
@@ -347,7 +347,7 @@ impl CoupledPath {
                 && valid[i + 1]
                 && g.abs() >= resp[i - 1].abs()
                 && g.abs() > resp[i + 1].abs()
-                && g.abs() >= cfg.absent_level;
+                && g.abs() >= cfg.absent_level.value();
             if peak {
                 self.peaks[m] = self.peaks[m].max(sat(g.abs(), sat_s));
             }

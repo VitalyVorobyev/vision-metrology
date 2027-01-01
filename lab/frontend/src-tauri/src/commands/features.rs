@@ -345,8 +345,8 @@ pub struct LsdRequest {
     pub downscale_levels: u32,
     #[serde(default = "default_pre_smooth")]
     pub pre_smooth: String,
-    #[serde(default = "default_ang_th")]
-    pub ang_th: f32,
+    #[serde(default = "default_angle_tolerance_deg")]
+    pub angle_tolerance_deg: f32,
     #[serde(default = "default_density_th")]
     pub density_th: f32,
     #[serde(default = "default_min_length")]
@@ -356,7 +356,7 @@ pub struct LsdRequest {
 fn default_pre_smooth() -> String {
     "none".to_string()
 }
-fn default_ang_th() -> f32 {
+fn default_angle_tolerance_deg() -> f32 {
     22.5
 }
 fn default_density_th() -> f32 {
@@ -398,7 +398,7 @@ pub fn features_lsd(state: &AppState, req: LsdRequest) -> AppResult<LsdResponse>
     let cfg = LsdConfig {
         downscale_levels: req.downscale_levels,
         pre_smooth,
-        ang_th: req.ang_th,
+        angle_tolerance: req.angle_tolerance_deg.to_radians(),
         density_th: req.density_th,
         min_length: req.min_length,
         ..Default::default()

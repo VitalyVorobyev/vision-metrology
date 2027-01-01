@@ -58,6 +58,8 @@ The search runs from coarse to fine:
 
 ## Estimate-Then-Verify Scale Invariance (`scale`)
 
+`scale` is [experimental](https://docs.rs/vision-metrology/latest/vision_metrology/#experimental): it may change in any minor release.
+
 The time of a search grows with the width of its scale range. When the scale is unknown but the part can
 be located roughly, `vision_metrology::scale::find_scale_invariant` estimates the scale first and then
 searches a narrow range around it:

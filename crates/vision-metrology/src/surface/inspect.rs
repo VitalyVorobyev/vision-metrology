@@ -204,7 +204,7 @@ impl SurfaceInspector {
     {
         let image = image.as_view();
         let (w, h) = (self.width, self.height);
-        check_input(&image, mask.as_ref(), (w, h))?;
+        check_input(&image, mask, (w, h))?;
         let mut out = Inspection {
             deviation: Image::zeros(w, h),
             bright: Image::zeros(w, h),

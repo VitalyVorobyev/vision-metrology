@@ -92,9 +92,8 @@ profile = ["relate"]
 ## `corr` + `warp::Map::log_polar`), plus the `find_scale_invariant`
 ## convenience wrapper. Implies every module it draws on.
 scale = ["corr", "matching", "segment", "warp"]
-## Thresholding, CCL, watershed, edgel region growing.
-## `segment::grow_regions` consumes a `ContourGraph`, so this implies `contour`.
-segment = ["contour"]
+## Thresholding, labelling, watershed, masks, boundaries and region features.
+segment = []
 ## Surface inspection: comparison with a reference learned from good parts.
 surface = []
 ## `matching::ShapeMatcher::with_threads`: a shape search on several threads, with the same
