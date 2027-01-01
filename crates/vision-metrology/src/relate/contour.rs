@@ -30,12 +30,16 @@ pub struct ContourDeviationConfig {
     /// With a longer one the result never passes.
     ///
     /// It has no default, because **a narrow defect can hide, however high it is**: beside a flank a
-    /// strip still sees the nominal edge. With an [`EdgeTracker`](crate::measure::EdgeTracker), no
-    /// defect passes that is at least twice as high as the limit and, where it crosses the limit, at
-    /// least `max_unseen + 2 · half_width + 4 · √(sigma² + blur²)` wide, in pixels. `half_width` and
-    /// `sigma` are those of its caliper, and `blur` is the σ of the image's own blur: 7 px beside
-    /// `max_unseen` by default, and less with a thinner strip or a higher threshold. Take 2.5 station
-    /// spacings here. One station without an edge is then accepted, and two in a row are not.
+    /// strip still sees the nominal edge. Take 2.5 station spacings: one station without an edge is
+    /// then accepted, and two in a row are not.
+    ///
+    /// With an [`EdgeTracker`](crate::measure::EdgeTracker), a defect of at least
+    /// `max_unseen + 2 · half_width + 4 · √(sigma² + blur²)` pixels does not pass **if** it is that
+    /// wide everywhere from the nominal contour to the limit, and at least twice as high as the
+    /// limit, and the caliper's `threshold` is at least twice the noise of the image and a fortieth
+    /// of the edge's `strength`, and `sigma` is at least 1 px, and this is 2.5 spacings. `half_width` and `sigma` are the
+    /// caliper's, `blur` is the σ of the image's own blur. The guide "Compare an outline with a
+    /// drawing" explains each condition, how to get the blur, and the settings for narrower defects.
     pub max_unseen: f64,
     /// The standard deviation of one measured point across the contour, with what you allow for
     /// the light, the focus and the calibration. `None`, the default, when it is not known.

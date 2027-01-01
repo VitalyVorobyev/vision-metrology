@@ -174,13 +174,13 @@ of 320 × 200 px, turned by 12.3°, with three corners of radius 24 px and a sha
 
 ### How narrow a defect can hide
 
-The same plate, limits of ±1 px at `k = 2` with a `point_sigma` of 0.05 px, and `max_unseen` at 2.5 spacings. The [rule](../contour-deviation.md#how-narrow-a-defect-can-hide) says from which
-width, measured where the defect crosses the limit, none can pass. For each strip and each whole width of 3 to 16 px there are 360 defects: rectangles, triangles
+The same plate with its noise of σ 2 grey levels, limits of ±1 px at `k = 2` with a `point_sigma` of 0.05 px, and `max_unseen` at 2.5 spacings. The width is that where
+the defect crosses the limit, and no shape here is narrower below it. The [guide](../contour-deviation.md#how-narrow-a-defect-can-hide) gives the rule and its conditions. For each strip and each whole width of 3 to 16 px there are 360 defects: rectangles, triangles
 and cosines, 2, 3, 5, 10, 25 and 40 px high and as deep, each at 10 positions between the pixels and the stations.
 
 Of the 360, how many pass:
 
-| Spacing, `half_width`, `threshold` | 3 px | 4 px | 5 px | 6 px | 7 px | 8 to 16 px | The rule: none from |
+| Spacing, `half_width`, `threshold` | 3 px | 4 px | 5 px | 6 px | 7 px | 8 to 16 px | `w` of the rule |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | 1 px, 1 px, default | 227 | 188 | 100 | 0 | 0 | 0 | 9.4 px |
 | 2 px, 1 px, default | 250 | 229 | 189 | 139 | 31 | 0 | 11.9 px |
@@ -188,3 +188,12 @@ Of the 360, how many pass:
 
 The rule is wider than the defects that passed, because it allows for an edge of a higher contrast and for a defect that lies worst between the
 stations.
+
+- **With noise.** Burrs and dents of the width `w` and 5 to 25 px height, limits of ±2 px, spacing 0.5 px, `half_width` 0 and a `threshold` of a quarter of the
+  `strength`, at a contrast of 40, 80, 130 and 200 grey levels. Of 1500 each, 28 to 37 passed with the threshold equal to the noise, 0 to 4 at 1.5 times the noise and
+  none at 2 and 3 times. The good part passed 60 of 60 times in all of them.
+- **A wide head on a narrow stem.** A burr or a dent as wide as the rule says, on a stem of 0.4 of that width up to the limit, passed limits of ±1, ±2 and ±3 px in 30, 48
+  and 48 of 48 positions, with the default strip 1 px apart. With a stem of the full width none did, for a head of 0.4, 1 and 1.6 times the width.
+- **The blur from the strength.** `contrast / (2.507 · strength)` over `√(sigma² + blur²)` at `sigma` 1 px, for 4 angles, 8 places within a pixel and a `half_width` of 0, 1
+  and 2 px: 0.83 to 0.96 at a blur of 0.5 px, 0.88 to 0.98 at 0.7, 0.91 to 0.98 at 1 and 0.95 to 0.99 at 1.5.
+- **A missing tab** of 4 × 6 px reads 1.53 to 1.99 px, over 10 positions.

@@ -51,7 +51,8 @@ and by default a minimum-zone fit without datums.
   of the measured points is too; one beyond it does not show the opposite, because a local defect can double it.
 - A pose from a locator is itself a fit to the outline. A position tolerance needs a pose from the datum features.
 - A narrow defect can be lost, however high it is: beside its flanks the strips still see the nominal edge. The
-  [guide](../../contour-deviation.md#how-narrow-a-defect-can-hide) derives the narrowest safe width from `max_unseen` and the strip.
+  [guide](../../contour-deviation.md#how-narrow-a-defect-can-hide) derives from `max_unseen` and the strip the width from which one cannot,
+  and states the conditions on its shape, the noise and the threshold.
 - Blur rounds a sharp nominal corner, and that reads as a deviation.
 - The value is not a statement of conformity to ISO 1101.
 - `relate` then needs the feature `curve`.

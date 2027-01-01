@@ -164,35 +164,53 @@ tracker (`max_offset`, 10 px). A square tab of 14 px leaves 20 px unseen, and ev
 width, and through the blur of the image and the smoothing of the strip, which reach sideways too. So the stretch without an edge is
 shorter than the defect. In a burr 4 px wide and 25 px high, stations 1 px apart can all see the nominal edge, and the part passes.
 
-A defect that is at least this wide, in pixels, **where it crosses the limit**, makes the part fail or leaves it uncertain:
+A defect of at least this width, in pixels, makes the part fail or leaves it uncertain, **if all the conditions below hold**:
 
 ```text
 w = max_unseen + 2 · half_width + 4 · √(sigma² + blur²)
 ```
 
-`half_width` and `sigma` are those of `EdgeTrackConfig::caliper`, both 1 px by default, and `blur` is the σ of the image's own blur. Take 2.5
-spacings for `max_unseen`: one station without an edge is then accepted, and two in a row are not. At a blur of 0.7 px:
+`half_width` and `sigma` are those of `EdgeTrackConfig::caliper`, both 1 px by default, and `blur` is the σ of the image's own blur. The conditions:
 
-| Spacing | `half_width` | `threshold` | `max_unseen` | No defect hides from |
+1. **The defect is that wide everywhere from the nominal contour to the limit**, not only where it crosses the limit. A burr with a wide head
+   on a narrow stem can pass: the strips see the nominal edge on both sides of the stem.
+2. **It is at least twice as high as the limit.** A lower one can read too low when it is only this wide.
+3. **`threshold` is at least twice the noise**, the standard deviation of the grey levels in an even area of the image, and at least a fortieth of the
+   edge's `strength`. With more noise a strip inside the defect takes the noise for an edge. **Nothing warns you**: good parts still pass. The
+   default of 5 is enough for a noise of up to 2.5 grey levels, and for the strength of any edge on an 8-bit image.
+4. **`max_unseen` is 2.5 spacings.** One station without an edge is then accepted, and two in a row are not. Other ratios were not measured.
+5. `sigma` is 1 px or more. With less the edge is pulled towards the pixel grid.
+
+**For a narrower defect change the strip too**, not only the spacing. `half_width: 0` reads a single line, and its edges scatter only a little
+more. A higher `threshold` sees less beside a flank: **2 stands in the formula in place of 4** when `threshold` is at least a quarter of the
+`strength` that the tracker reports on a good part, and still at least twice the noise. The larger of the two demands wins. On low contrast a quarter of the
+strength can be less than the default of 5, and then the noise decides how far you may go down. Where the contrast
+later falls, a good part becomes uncertain.
+
+With these conditions and a blur of 0.7 px:
+
+| Spacing | `half_width` | `threshold` | `max_unseen` | `w` |
 |---:|---:|---|---:|---:|
 | 4 px, the default | 1 px | 5, the default | 10 px | 16.9 px |
 | 2 px | 1 px | 5 | 5 px | 11.9 px |
 | 1 px | 1 px | 5 | 2.5 px | 9.4 px |
 | 0.5 px | 0 | 5 | 1.25 px | 6.1 px |
-| 0.5 px | 0 | a quarter of the edge's `strength` | 1.25 px | 3.7 px |
+| 0.5 px | 0 | a quarter of the `strength` | 1.25 px | 3.7 px |
 
-- **For a narrower defect change the strip too**, not only the spacing: 6.9 px of the 9.4 come from the strip and the blur. `half_width: 0`
-  reads a single line, and its edges scatter only a little more.
-- **A higher `threshold` sees less beside a flank.** From a quarter of the `strength` that the tracker reports on a good part, 2 stands in the
-  formula in place of 4. Where the light or the contrast falls below that quarter, a good part is then uncertain.
-- **Keep `sigma` at 1 px.** A smaller one shortens the reach too, but the edge itself is then pulled towards the pixel grid.
-- It holds for a defect at least twice as high as the limit. A lower one can read too low when it is only this wide.
-- It holds while `threshold` is at least a fortieth of the edge's `strength`, which the default is on any 8-bit image. Raise it for an image
-  with more levels.
-- **A missing feature of the drawing reads at most half its width**, because the nearest nominal point is then on its own side. A nominal tab
-  of 4 × 6 px that the part does not have reads 1.8 px, and passes limits of ±2 px.
-- On drawn rectangles, triangles and cosines, 2 to 40 px high or deep and 3 to 16 px wide, no defect of the stated width passed:
-  [evidence](evidence/edge-tracker.md#how-narrow-a-defect-can-hide).
+**The blur comes from the strength of a good edge.** `strength` is the steepest slope of the edge after both smoothings, in grey levels per
+pixel, and for a Gaussian blur that gives
+
+```text
+√(sigma² + blur²) ≈ contrast / (2.5 · strength)
+```
+
+with the `contrast` in grey levels between the two sides, and the median `strength` over the stations. **It comes out too small**, by up to 13 % at a blur of 0.7 px
+and 18 % at 0.5, so take 1.2 times the result.
+
+**A missing feature of the drawing reads at most half its width**, because the nearest nominal point is then on its own side. A nominal tab
+of 4 × 6 px that the part does not have reads 1.5 to 2.0 px: it is beyond limits of ±1 px, and within ±2 px.
+
+What was drawn and measured is in the [evidence](evidence/edge-tracker.md#how-narrow-a-defect-can-hide).
 
 `longest_unseen` decides whether the part can pass. `seen` only says how much of the outline the result rests on: each station without an
 edge lowers it by its own stretch, so with every second one missing it is 0.5.

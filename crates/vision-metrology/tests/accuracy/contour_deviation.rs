@@ -144,7 +144,11 @@ fn noisy(clean: &Image<f32>, seed: u64) -> Image<u8> {
 }
 
 fn nominal(pose: (f64, P)) -> Curve {
-    let points = place(&outline(Defect::None, 1.0), pose);
+    drawing(Defect::None, pose)
+}
+
+fn drawing(defect: Defect, pose: (f64, P)) -> Curve {
+    let points = place(&outline(defect, 1.0), pose);
     let points = points.iter().map(|p| Point2f::new(p.0 as f32, p.1 as f32));
     Curve::closed(points.collect()).expect("a closed contour")
 }
@@ -565,6 +569,25 @@ fn a_defect_of_the_stated_width_never_passes() {
 
     // The rule is there for a reason: this burr is gone.
     assert!(hidden(DEFAULT, Shape::Rectangle, 4.0, 25.0, &prior) > 0);
+}
+
+/// A tab of 4 × 6 px on the drawing that the part does not have. The nearest nominal point of its
+/// base is on its own side, so it reads at most half its width: it fails ±1 px and passes ±2.
+#[test]
+fn a_missing_tab_reads_at_most_half_its_width() {
+    let limits = |d: f64| Tolerance {
+        lower: Some(-d),
+        upper: Some(d),
+    };
+    let clean = draw(&place(&outline(Defect::None, 0.25), POSE), None);
+    for i in 0..10 {
+        let drawn = drawing(Defect::Tab(0.37 * f64::from(i), 6.0, 4.0), POSE);
+        let edge = track(&noisy(&clean, i as u64), &drawn, 1.0);
+        let got = deviation(&edge, &drawn, ContourAlignment::AsPlaced);
+        println!("a missing tab of 4 px reads {:.2} px", got.largest.value);
+        assert_eq!(got.check(&limits(1.0), 2.0), Ok(Verdict::Fail), "{got:?}");
+        assert_eq!(got.check(&limits(2.0), 0.0), Ok(Verdict::Pass), "{got:?}");
+    }
 }
 
 /// The table of the evidence: for every width, how many defects pass.

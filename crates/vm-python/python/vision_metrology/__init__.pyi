@@ -4826,12 +4826,16 @@ def contour_deviation(
 
     `max_unseen` is the longest stretch of the nominal contour that may lie between two measured
     stations: with a longer one the result never passes. **A narrow defect can hide, however high it
-    is**, because beside a flank a strip still sees the nominal edge. With an `EdgeTracker`, no defect
-    passes that is at least twice as high as the limit and, where it crosses the limit, at least
-    `max_unseen + 2 * half_width + 4 * sqrt(sigma**2 + blur**2)` wide, in pixels. `half_width` and
-    `sigma` are those of its `EdgeCaliper`, and `blur` is the sigma of the image's own blur: 7 px beside
-    `max_unseen` by default, and less with a thinner strip or a higher threshold. Take 2.5 station
-    spacings here.
+    is**, because beside a flank a strip still sees the nominal edge. Take 2.5 station spacings: one
+    station without an edge is then accepted, and two in a row are not.
+
+    With an `EdgeTracker`, a defect of at least
+    `max_unseen + 2 * half_width + 4 * sqrt(sigma**2 + blur**2)` pixels does not pass **if** it is that
+    wide everywhere from the nominal contour to the limit, and at least twice as high as the limit, and
+    the `threshold` of its `EdgeCaliper` is at least twice the noise of the image and a fortieth of the
+    edge's `strength`, and `sigma` is at least 1 px, and this is 2.5 spacings. `half_width` and `sigma` are the caliper's, `blur` is
+    the sigma of the image's own blur. The guide "Compare an outline with a drawing" explains each
+    condition, how to get the blur, and the settings for narrower defects.
 
     `point_sigma` is the standard deviation of one measured point. `alignment` is "as_placed", or
     "best_fit" for the rotation and shift with the smallest sum of squared distances: **it hides that
