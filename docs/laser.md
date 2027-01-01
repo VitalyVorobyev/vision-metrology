@@ -119,7 +119,7 @@ comes first. An image read from its last line gives the same stripe, but where t
   | The same, 45 px high | 40% |
   | Ribs of 10 lines, 20 px high | 75% |
   | Every third line dark | 60% |
-  | Every second line dark | 20% |
+  | Every second line dark | 6 to 8% |
 
 - **A reflection brighter than the stripe takes its place** for as long as it is there. Heights measured from these lines are wrong by the distance between
   the two lights, and **nothing in the result marks them**. Mask it, or pass only the lines without it as `scan`.

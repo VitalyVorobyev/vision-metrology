@@ -88,6 +88,11 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **A faint stripe is lost beside a noisier part of the line** when it is no stronger than the strongest noise there: at 10 times its own noise, with 8 times that noise beside it, 73% of the lines were found while noise did not
   count as light, and 6% now.
 - **A fainter reflection takes the place of a stripe with high ribs or tight bends** ([limits](../laser.md#how-the-stripe-is-chosen)), since each jump and kink costs.
+- **A stripe that begins late and is dark on every third line goes to a reflection of 15%**, since it is never on three lines in a row.
+- **Many hot pixels or strong noise lose a faint stripe.** Hot pixels of 255 at random places, from 1% of a line of 300 px and 0.35% of one of 2000 px beside a
+  stripe of 15 to 25. Noise, at a stripe of 3 times its σ: on 2000 px 33% of the lines are right, where 0.5.0 had 63% right and up to 26% wrong. From 3.5 times on it is no worse than 0.5.0.
+  A single fixed column brighter than the stripe takes its place, as in 0.5.0.
+- **No test pins the exact values of `SAME_LIGHT` and `LIT_LINES`** in the laser's path: 1.2 to 3, and 4 lines, pass too.
 - **The laser's path is slow with extreme settings**: `min_lines` of 1000 with `max_gap_lines` of a million takes 12 s on 2048 lines, since each line looks back over
   up to 2000 lines.
 - **Python cannot set the edge thresholds of the laser.** With thresholds above the noise a clean stripe costs an eighth
