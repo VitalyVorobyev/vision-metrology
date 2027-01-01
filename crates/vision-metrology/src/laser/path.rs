@@ -56,6 +56,12 @@ const MAX_SLOPE: f32 = 32.0;
 /// costs more than steps and kinks of the stripe, and a short glare is not worth the jumps there and
 /// back.
 const FAINT_COST: f32 = 1.5;
+/// Light counts there when a path leads to it, or when it is on this many lines in a row, whatever
+/// the paths there are worth: a stripe that begins beside its reflection is worth nothing yet. A spot
+/// of two lines does not count ...
+const LIT_LINES: u32 = 3;
+/// ... nor does a hot pixel, which is more than this many times as strong as the noise before it.
+const SAME_LIGHT: f32 = 2.0;
 /// The number of points that the slope is fitted to, once there are as many.
 const SLOPE_POINTS: f32 = 6.0;
 /// The number of points that the width and the strength are averaged over.
@@ -87,6 +93,8 @@ const NONE: u32 = u32::MAX;
 struct Node {
     pair: Pair,
     line: u32,
+    /// The number of lines in a row that its light is on so far.
+    lit: u32,
     /// The candidate before it in its piece, or [`NONE`] where one begins.
     before: u32,
     /// The line on which its piece begins.
@@ -231,6 +239,7 @@ impl Path {
         self.nodes.extend(candidates.iter().map(|pair| Node {
             pair: *pair,
             line: line as u32,
+            lit: 1,
             before: NONE,
             begin: line as u32,
             value: new,
@@ -245,15 +254,18 @@ impl Path {
             for j in self.nodes_of(line - 1 - gap) {
                 let prev = &self.nodes[j];
                 let value = prev.value - GAP_COST * gap as f64;
-                if value <= new {
+                if value <= new && gap > 0 {
                     continue;
                 }
                 let (expected, reach) = prev.course.ahead(lines);
-                let (course, at) = (prev.course, prev.pair);
+                let (course, at, lit) = (prev.course, prev.pair, prev.lit + 1);
                 for (i, pair, d) in near(candidates, expected, reach) {
                     let cost = course.cost(pair, d, lines);
                     let value = value - f64::from(cost);
                     let node = &mut self.nodes[first + i];
+                    if gap == 0 && pair.strength <= SAME_LIGHT * at.strength {
+                        node.lit = node.lit.max(lit);
+                    }
                     if value > node.value {
                         (node.value, node.before) = (value, j as u32);
                     }
@@ -274,8 +286,8 @@ impl Path {
             }
         }
 
-        // Light goes on from the lines before. A hot pixel does not.
-        let light = self.nodes[first..].iter().filter(|n| n.before != NONE);
+        let goes_on = |n: &&Node| n.before != NONE || n.lit >= LIT_LINES;
+        let light = self.nodes[first..].iter().filter(goes_on);
         let brightest = light.fold(0.0, |peak: f32, n| peak.max(n.pair.strength));
         let mut best = (idle, idle_end);
         for (i, pair) in candidates.iter().enumerate() {

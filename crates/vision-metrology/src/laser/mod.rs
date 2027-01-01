@@ -28,6 +28,8 @@ mod types;
 #[cfg(test)]
 mod input_tests;
 #[cfg(test)]
+mod light_tests;
+#[cfg(test)]
 mod tests;
 
 pub use extractor::LaserExtractor;
