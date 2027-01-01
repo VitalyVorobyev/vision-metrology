@@ -382,10 +382,7 @@ fn a_stripe_with_kinks_and_a_wide_one_are_followed() {
                 stripe(x, truth(y), 100.0) + stripe(x, 160.0, other)
             });
             let (right, wrong) = right_and_wrong(&extract_default(&img), truth);
-            assert!(
-                right >= H - 1 && wrong <= 1,
-                "{i}, {other}: {right}, {wrong}"
-            );
+            assert!(right >= H - 1 && wrong <= 1, "{i}, {other}: {wrong}");
         }
     }
     let cfg = LaserExtractConfig {
@@ -408,10 +405,7 @@ fn a_tight_curve_is_followed() {
     for seed in 1..4 {
         let img = scene(seed, |x, y| stripe(x, truth(y), 100.0));
         let (right, wrong) = right_and_wrong(&extract_default(&img), truth);
-        assert!(
-            10 * right >= 9 * H && wrong <= 2,
-            "{right} right, {wrong} wrong"
-        );
+        assert!(10 * right >= 9 * H && wrong <= 2, "{right}, {wrong}");
     }
 }
 

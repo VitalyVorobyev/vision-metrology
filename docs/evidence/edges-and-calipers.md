@@ -94,11 +94,11 @@ bright from line 10 on, it finds 100% of the lines from the top and 2% from the 
 
 | | Thresholds | Columns | 0.5.0 | Path |
 |---|---:|---:|---:|---:|
-| [Laser set](physical.md#laser-set) | 0 | 95,040 | 87,314 | 85,371 |
+| [Laser set](physical.md#laser-set) | 0 | 95,040 | 87,314 | 85,400 |
 | | 4 | 95,040 | 71,696 | 70,776 |
-| Second head | 0 | 86,400 | 79,742 | 78,294 |
+| Second head | 0 | 86,400 | 79,742 | 78,314 |
 | | 4 | 86,400 | 53,827 | 51,780 |
-| Third head, 9 sets | 0 | 777,600 | 734,820 | 719,534 |
+| Third head, 9 sets | 0 | 777,600 | 734,820 | 719,722 |
 | | 4 | 777,600 | 445,851 | 417,488 |
 
 The columns that go are dashes shorter than 12 lines, dim ends of the stripe, and stray centres off the stripe, which 0.5.0 counted.

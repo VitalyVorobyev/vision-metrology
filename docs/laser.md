@@ -141,8 +141,10 @@ images before. Give it all lines of an image at once: pieces do not go on from o
   1 to 7% of the lines at 10 times the noise, in a test where it goes back and forth over it.
 - **A wide stripe on a steep slope.** Where the stripe moves by 8 to 16 px from line to line and is as much wider, 7 to 26% of the lines
   have wrong centres, up to 3 points more than with 0.5.0. Scan along the other axis.
-- **Tight curves.** Where a stripe of even width swings so that its steepest part moves by 7.6 to 10 px from line to line, 84 to 87% of the lines are found,
-  and all with 0.5.0. Scan along the other axis, or with a finer step.
+- **Tight curves.** All lines are found while the slope changes by at most 1 px per line from one line to
+  the next, and 97% and more up to 1.5 px. At 2 px it is 84 to 93% where the steepest part moves by 7.6 px a line
+  and about 40% at 10 px. At 3 px whole scans are lost. 0.5.0 finds all lines up to 2 px and 63 to 100% above.
+  Scan along the other axis, or with a finer step.
 - **Uneven or soft flanks.** With one flank 3.5 times as wide as the other the centre scatters by
   more than 1 px on 2 to 12% of the lines at 12 times the noise. Raise the exposure, or `sigma`.
 - **Speckle.** Where the brightness varies by 30% from grain to grain of 3 px, a stripe 8 px wide
