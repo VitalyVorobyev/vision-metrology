@@ -24,6 +24,16 @@ pub enum Side {
     On,
 }
 
+/// The point of a [`Curve`] nearest to a query among those near a given arc length.
+#[cfg(feature = "relate")]
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Foot {
+    /// The distance, positive on the `+n` side.
+    pub signed: f64,
+    /// The unit vector along which `signed` grows: the curve's normal, except at a vertex.
+    pub normal: V2,
+}
+
 /// The point of a [`Curve`] nearest to a query, from [`Curve::nearest`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
@@ -164,6 +174,77 @@ impl Curve {
             side,
             ambiguous,
         })
+    }
+
+    /// The point nearest to `q` that lies no further along the curve from arc length `s` than twice
+    /// the distance from there to `q`.
+    ///
+    /// Twice reaches the other side of a right-angled corner whenever that is nearer, for a `q`
+    /// that is no nearer to the corner than the point at `s`.
+    #[cfg(feature = "relate")]
+    pub(crate) fn foot_near(&self, q: V2, s: f64) -> Foot {
+        let segments = self.segments();
+        let (first, at) = self.locate(self.wrap(s));
+        let from = lerp(self.vertex(first), self.vertex(first + 1), at);
+        let d = sub(q, from);
+        let reach = 2.0 * d[0].hypot(d[1]);
+        // (squared distance, segment, fraction) of the nearest point.
+        let mut best = (f64::INFINITY, first, at);
+        for forward in [true, false] {
+            let (mut k, mut from, mut left) = (first, at, reach);
+            // Once round a closed curve passes its first segment twice.
+            for _ in 0..=segments {
+                let length = self.cum[k + 1] - self.cum[k];
+                if length > 0.0 {
+                    let a = self.vertex(k);
+                    let ab = sub(self.vertex(k + 1), a);
+                    let (lo, hi) = if forward {
+                        (from, (from + left / length).min(1.0))
+                    } else {
+                        ((from - left / length).max(0.0), from)
+                    };
+                    let f = (dot(sub(q, a), ab) / dot(ab, ab)).clamp(lo, hi);
+                    let d = sub(q, lerp(a, self.vertex(k + 1), f));
+                    if dot(d, d) < best.0 {
+                        best = (dot(d, d), k, f);
+                    }
+                    left -= length * if forward { 1.0 - from } else { from };
+                    if left <= 0.0 {
+                        break;
+                    }
+                }
+                let end = if forward { segments - 1 } else { 0 };
+                if k == end && !self.closed {
+                    break;
+                }
+                (k, from) = if forward {
+                    ((k + 1) % segments, 0.0)
+                } else {
+                    ((k + segments - 1) % segments, 1.0)
+                };
+            }
+        }
+        let (d2, seg, f) = best;
+        let (a, b) = (self.vertex(seg), self.vertex(seg + 1));
+        let turn = if d2 > 0.0 {
+            self.turn_towards(q, seg, f)
+        } else {
+            0.0
+        };
+        if turn == 0.0 {
+            let (ab, length) = (sub(b, a), self.cum[seg + 1] - self.cum[seg]);
+            let normal = [-ab[1] / length, ab[0] / length];
+            return Foot {
+                signed: 0.0,
+                normal,
+            };
+        }
+        let signed = d2.sqrt().copysign(turn);
+        let away = sub(q, lerp(a, b, f));
+        Foot {
+            signed,
+            normal: [away[0] / signed, away[1] / signed],
+        }
     }
 
     /// A number with the sign of the side `q` is on, given that the point nearest to it

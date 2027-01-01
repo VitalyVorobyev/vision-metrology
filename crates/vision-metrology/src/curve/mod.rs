@@ -83,6 +83,8 @@ pub(crate) mod uniform;
 use vm_primitives::{Error, Point2f};
 
 pub use frames::{CurveFrames, CurvePoint};
+#[cfg(feature = "relate")]
+pub(crate) use nearest::Foot;
 pub use nearest::{NearestPoint, Side};
 pub use offset::{Join, OffsetConfig, OffsetCurve, OffsetDefect, OffsetDefectKind};
 use stations::{MAX_STATIONS, Stations, V2, lerp, resample_by, station_count, sub};
@@ -293,8 +295,9 @@ impl Curve {
         Self::build(points, self.closed).expect("a valid curve reversed is valid")
     }
 
+    /// [`length`](Self::length) before it is rounded.
     #[inline]
-    fn total(&self) -> f64 {
+    pub(crate) fn total(&self) -> f64 {
         self.cum[self.cum.len() - 1]
     }
 
