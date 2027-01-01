@@ -32,7 +32,7 @@ let image = Image::from_fn(320, 240, |x, y| {
     (50.0 + 130.0 * level).round() as u8
 });
 
-// The nominal contour where the plate should be. Clockwise on screen, its normal points into the plate.
+// The nominal contour where the plate should be, in pixels. Clockwise on screen, its normal points into the plate.
 let corners = [(70.3, 60.4), (250.3, 60.4), (250.3, 180.4), (70.3, 180.4)];
 let nominal = Curve::closed(corners.map(|(x, y)| Point2f::new(x, y)).to_vec())?;
 
@@ -107,6 +107,13 @@ with the pose of the part: map its points with `ShapeMatch::reference_pose`
 ([locate a part](shape-matching.md)), or leave it where a fixture holds the part. **Keep its sharp corners**: a
 contour that was thinned out cuts them, and then a good part deviates there.
 
+**The tracker needs it in pixels.** From a drawing in millimetres, divide by the scale that `ImageToPlane::scale` takes, or map each point with
+`metric::plane_to_pixel` for a calibrated camera.
+
+**The polarity is that along the normal**, from `−n` to `+n`. A bright plate is `Rising` when its contour runs clockwise on screen. A hole in it
+run the same way is `Falling`, and so is the plate when its contour is reversed. With the wrong polarity no station sees an edge, and the
+error says so.
+
 **From an image of a good part, take the edge points**, not the boundary of a mask, which goes from pixel to pixel in steps. Use the
 boundary as the prior of the tracker, and the edges that it finds, in order, as the nominal contour. A second image of the same drawn
 part then reads at most 0.18 px off, 0.03 rms. Against the mask's boundary it is 0.44 px, and against the smoothed `curve` of one
@@ -132,7 +139,8 @@ area is `lower: Some(-0.3), upper: Some(0.1)`.
 | `smallest`, `largest` | The extremes, as `Measured` |
 | `zone` | Twice the largest distance: the width of the zone, centred on the nominal contour, that holds all points |
 | `rms` | The root-mean-square deviation |
-| `seen`, `longest_unseen` | The share of the contour that was seen, and the longest stretch that was not |
+| `longest_unseen` | The longest stretch of the contour without an edge. Above `max_unseen` the part cannot pass |
+| `seen` | The share of the contour that the stations with an edge stand for |
 | `motion` | With a best fit, how the points were moved |
 
 - `outside(&limits)` lists the stretches beyond signed limits, each with its peak. `check(&limits, k)` decides on the part.
@@ -150,24 +158,44 @@ deviation that was found elsewhere still fails the part.
 An edge is missing where something covers the contour, and also **where the part is off by more than the search range** of the
 tracker (`max_offset`, 10 px). A square tab of 14 px leaves 20 px unseen, and every other point of that part is good.
 
-**Choose the spacing and `max_unseen` by the narrowest defect that must be found**, of width `w` along the contour:
+### How narrow a defect can hide
 
-- **stations `w / 4` apart**, and
-- **`max_unseen` of 2.5 spacings**: one station without an edge is accepted, and two in a row are not.
+**A narrow defect can hide even when it is high.** Beside its flank a strip still sees the nominal edge: with a part of its
+width, and through the blur of the image and the smoothing of the strip, which reach sideways too. So the stretch without an edge is
+shorter than the defect. In a burr 4 px wide and 25 px high, stations 1 px apart can all see the nominal edge, and the part passes.
 
-On drawn bumps of 3 px, in 16 positions between the stations:
+A defect that is at least this wide, in pixels, **where it crosses the limit**, makes the part fail or leaves it uncertain:
 
-| Width of the bump | Spacing | Share of its height that was read | Not a pass, because unseen |
-|---:|---:|---|---:|
-| 5 px | 1.25 px | 0.54 to 0.71 | 5 of 16 |
-| 10 px | 2.5 px | 0.81 to 0.89 | 0 |
-| 20 px | 5 px | 0.85 to 0.97 | 0 |
-| 10 px | 5 px, half the width | 0.52 to 0.87 | 0 |
-| 20 px | 10 px, half the width | 0.52 to 0.96 | 0 |
+```text
+w = max_unseen + 2 · half_width + 4 · √(sigma² + blur²)
+```
 
-- A bump of 5 px is steep, and the tracker finds no edge at up to three stations in a row. **With `max_unseen` at 10 px such a part
-  passes**, reading as little as 0.17 of the height. Closer stations do not help.
-- The tracker's default spacing of 4 px suits defects of 16 px and wider.
+`half_width` and `sigma` are those of `EdgeTrackConfig::caliper`, both 1 px by default, and `blur` is the σ of the image's own blur. Take 2.5
+spacings for `max_unseen`: one station without an edge is then accepted, and two in a row are not. At a blur of 0.7 px:
+
+| Spacing | `half_width` | `threshold` | `max_unseen` | No defect hides from |
+|---:|---:|---|---:|---:|
+| 4 px, the default | 1 px | 5, the default | 10 px | 16.9 px |
+| 2 px | 1 px | 5 | 5 px | 11.9 px |
+| 1 px | 1 px | 5 | 2.5 px | 9.4 px |
+| 0.5 px | 0 | 5 | 1.25 px | 6.1 px |
+| 0.5 px | 0 | a quarter of the edge's `strength` | 1.25 px | 3.7 px |
+
+- **For a narrower defect change the strip too**, not only the spacing: 6.9 px of the 9.4 come from the strip and the blur. `half_width: 0`
+  reads a single line, and its edges scatter only a little more.
+- **A higher `threshold` sees less beside a flank.** From a quarter of the `strength` that the tracker reports on a good part, 2 stands in the
+  formula in place of 4. Where the light or the contrast falls below that quarter, a good part is then uncertain.
+- **Keep `sigma` at 1 px.** A smaller one shortens the reach too, but the edge itself is then pulled towards the pixel grid.
+- It holds for a defect at least twice as high as the limit. A lower one can read too low when it is only this wide.
+- It holds while `threshold` is at least a fortieth of the edge's `strength`, which the default is on any 8-bit image. Raise it for an image
+  with more levels.
+- **A missing feature of the drawing reads at most half its width**, because the nearest nominal point is then on its own side. A nominal tab
+  of 4 × 6 px that the part does not have reads 1.8 px, and passes limits of ±2 px.
+- On drawn rectangles, triangles and cosines, 2 to 40 px high or deep and 3 to 16 px wide, no defect of the stated width passed:
+  [evidence](evidence/edge-tracker.md#how-narrow-a-defect-can-hide).
+
+`longest_unseen` decides whether the part can pass. `seen` only says how much of the outline the result rests on: each station without an
+edge lowers it by its own stretch, so with every second one missing it is 0.5.
 
 ## As placed, or after a best fit
 
@@ -214,9 +242,11 @@ In millimetres multiply `point_sigma` by the scale.
 
 ## What it cannot show
 
-- **A narrow or a hidden defect**, unless the spacing and `max_unseen` [are chosen for it](#what-was-not-seen).
-- **A perfect sharp corner.** Blur rounds it, and that reads as up to 0.7 px at a blur of σ 0.7 px, against 0.15 px everywhere else.
+- **A narrow or a hidden defect**, unless the spacing and `max_unseen` [are chosen for it](#how-narrow-a-defect-can-hide).
+- **A perfect sharp corner.** Blur rounds it, and that reads as up to 0.7 px at a blur of σ 0.7 px.
   Leave out the stations next to a sharp corner when the limits are that tight, and allow for the unseen stretch.
+- **A perfect small radius.** It reads inside the curve by about `1 / R` px with the default strip: 0.04 px at a radius of 24 px,
+  0.19 at 5 and 0.28 at 3.
 - **The edge of something else.** A cover with a clear edge of its own inside the search range can be taken for the part. Keep
   `max_offset` small, and use the tracker's mask.
 - **An error that all points share**, such as [the scale](metric.md#what-a-single-number-leaves-out), the height of the plane or the light.

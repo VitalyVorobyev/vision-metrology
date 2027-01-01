@@ -164,19 +164,27 @@ of 320 × 200 px, turned by 12.3°, with three corners of radius 24 px and a sha
 - **A good part is off at its sharp corner only**, by up to 0.67 px over 12 places and angles and stations 1, 2 and 4 px apart. Elsewhere
   it is off by at most 0.14 px.
 - **The ends of the bump and the dent**, where they cross 1 px, are within 4 px of the drawn ones.
-- **Narrow bumps** of 3 px height, at 16 positions between the stations, with `max_unseen` at 2.5 spacings:
-
-  | Width, px | Spacing, px | Share of the height that was read | Too much unseen |
-  |---:|---:|---|---:|
-  | 5 | 1.25 | 0.54 to 0.71 | 5 of 16 |
-  | 10 | 2.5 | 0.81 to 0.89 | 0 |
-  | 20 | 5 | 0.85 to 0.97 | 0 |
-  | 10 | 5 | 0.52 to 0.87 | 0 |
-  | 20 | 10 | 0.52 to 0.96 | 0 |
-
-  At 5 px the tracker misses up to three stations in a row, 3.8 px, and the rest read as little as 0.17 of the height.
+- **A perfect disc** reads inside its contour by 0.041 px at a radius of 24 px, 0.098 at 10, 0.190 at 5 and 0.278 at 3, on average over
+  8 places with stations 1 px apart. The rounded corners are the cause of the 0.14 px.
 - **A nominal contour from an image of the good part**, and a second image of it with other noise. The largest deviation is 0.436 px from
   the boundary of the mask (rms 0.180), 0.564 from the curve tracked along it once (0.212), 0.163 from the curve tracked
   twice (0.056), and 0.179 from the edge points of the first pass (0.027).
 - **The largest of many points.** On 2000 perfect contours with independent noise, the largest `|d|` is on average 2.74 standard
   deviations of a point for 100 stations and 3.44 for 1000. One contour in 100 is above 3.87 and 4.32.
+
+### How narrow a defect can hide
+
+The same plate, limits of ±1 px at `k = 2` with a `point_sigma` of 0.05 px, and `max_unseen` at 2.5 spacings. The [rule](../contour-deviation.md#how-narrow-a-defect-can-hide) says from which
+width, measured where the defect crosses the limit, none can pass. For each strip and each whole width of 3 to 16 px there are 360 defects: rectangles, triangles
+and cosines, 2, 3, 5, 10, 25 and 40 px high and as deep, each at 10 positions between the pixels and the stations.
+
+Of the 360, how many pass:
+
+| Spacing, `half_width`, `threshold` | 3 px | 4 px | 5 px | 6 px | 7 px | 8 to 16 px | The rule: none from |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 px, 1 px, default | 227 | 188 | 100 | 0 | 0 | 0 | 9.4 px |
+| 2 px, 1 px, default | 250 | 229 | 189 | 139 | 31 | 0 | 11.9 px |
+| 0.5 px, 0, a quarter of the edge's `strength` | 33 | 0 | 0 | 0 | 0 | 0 | 3.7 px |
+
+The rule is wider than the defects that passed, because it allows for an edge of a higher contrast and for a defect that lies worst between the
+stations.

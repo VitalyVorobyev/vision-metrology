@@ -1269,8 +1269,11 @@ class ContourDeviation:
     def rms(self) -> float: ...
     @property
     def seen(self) -> float:
-        """The share of the nominal contour that was seen, 0 to 1: that between measured stations
-        no further apart than `max_unseen`."""
+        """The share of the nominal contour that was seen, 0 to 1. A station stands for the contour
+        half-way to its neighbours, and an unseen one is missing with that stretch. Nothing counts
+        as seen where stations are further apart than `max_unseen`. It does not say how the unseen
+        stations lie: whether a defect can hide is the question of `longest_unseen`, which alone
+        decides on the status."""
     @property
     def longest_unseen(self) -> float:
         """The longest stretch of the nominal contour between two measured stations, or between
@@ -4822,16 +4825,22 @@ def contour_deviation(
     statement of conformity to ISO 1101.
 
     `max_unseen` is the longest stretch of the nominal contour that may lie between two measured
-    stations: with a longer one the result never passes, and **a shorter defect can be lost and the
-    part still pass**. Take a quarter of the narrowest defect's width as the spacing of the stations,
-    and 2.5 spacings here. `point_sigma` is the standard deviation of one measured point. `alignment` is "as_placed", or "best_fit" for
-    the rotation and shift with the smallest sum of squared distances: **it hides that the part is
-    shifted or turned**, by `ContourDeviation.motion`.
+    stations: with a longer one the result never passes. **A narrow defect can hide, however high it
+    is**, because beside a flank a strip still sees the nominal edge. With an `EdgeTracker`, no defect
+    passes that is at least twice as high as the limit and, where it crosses the limit, at least
+    `max_unseen + 2 * half_width + 4 * sqrt(sigma**2 + blur**2)` wide, in pixels. `half_width` and
+    `sigma` are those of its `EdgeCaliper`, and `blur` is the sigma of the image's own blur: 7 px beside
+    `max_unseen` by default, and less with a thinner strip or a higher threshold. Take 2.5 station
+    spacings here.
+
+    `point_sigma` is the standard deviation of one measured point. `alignment` is "as_placed", or
+    "best_fit" for the rotation and shift with the smallest sum of squared distances: **it hides that
+    the part is shifted or turned**, by `ContourDeviation.motion`.
 
     Raises `ConfigError` for a `max_unseen` that is not positive and finite, a `point_sigma` that
     is negative or not finite, and another `alignment`; `ValueError` for arrays of different
-    length, for an infinite coordinate, and when nothing was measured, or fewer than 4 points for
-    a best fit."""
+    length, for an infinite coordinate, when no station saw an edge, most often because the tracker
+    had the wrong polarity, and for a best fit of fewer than 4 points."""
 def fit_rigid(
     src: PointsIn,
     dst: PointsIn,

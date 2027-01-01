@@ -7,7 +7,8 @@ use super::contour::{ContourMotion, Pair};
 use crate::curve::Curve;
 use crate::fit::FitStatus;
 
-const MAX_STEPS: usize = 100;
+/// The most steps of a fit.
+pub(super) const MAX_STEPS: usize = 100;
 /// A step is the last one below this share of the spread of the points: the rounding of `f32`.
 const LAST_STEP: f64 = 1e-7;
 /// The contour does not determine a direction when the mean square of the distances grows by less
@@ -22,8 +23,13 @@ struct Motion {
 }
 
 /// Move `pairs` by the rotation and shift that make the sum of their squared distances from
-/// `nominal` smallest. Gauss-Newton on the distances, with the feet found anew in every step.
-pub(super) fn align(nominal: &Curve, pairs: &mut [Pair]) -> (ContourMotion, FitStatus) {
+/// `nominal` smallest. Gauss-Newton on the distances, with the feet found anew in every step, and at
+/// most `steps` of them.
+pub(super) fn align(
+    nominal: &Curve,
+    pairs: &mut [Pair],
+    steps: usize,
+) -> (ContourMotion, FitStatus) {
     let n = pairs.len() as f64;
     let start: Vec<Vector2<f64>> = pairs.iter().map(|q| Vector2::from(q.p)).collect();
     let centre = start.iter().sum::<Vector2<f64>>() / n;
@@ -59,7 +65,7 @@ pub(super) fn align(nominal: &Curve, pairs: &mut [Pair]) -> (ContourMotion, FitS
     };
     let (mut normal, mut slope, mut cost) = place(motion);
     let mut status = FitStatus::NotConverged;
-    for _ in 0..MAX_STEPS {
+    for _ in 0..steps {
         let eigen = SymmetricEigen::new(normal);
         let mut step = Vector3::zeros();
         for (k, &strength) in eigen.eigenvalues.iter().enumerate() {
@@ -72,7 +78,8 @@ pub(super) fn align(nominal: &Curve, pairs: &mut [Pair]) -> (ContourMotion, FitS
             status = FitStatus::Converged;
             break;
         }
-        // Where a foot changes its side of a corner, the full step can go too far.
+        // Where feet change their side of a corner, the full step can go too far, and the fit would
+        // end beside the best place.
         let better = (0..20).find_map(|halvings| {
             let step = step * 0.5f64.powi(halvings);
             let next = Motion {

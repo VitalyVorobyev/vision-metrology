@@ -50,8 +50,8 @@ and by default a minimum-zone fit without datums.
 - No rigid motion gives less than the minimum zone. So a best-fit `zone` within the limit shows that the minimum zone
   of the measured points is too; one beyond it does not show the opposite, because a local defect can double it.
 - A pose from a locator is itself a fit to the outline. A position tolerance needs a pose from the datum features.
-- A defect narrower than a few spacings is read too small, and one shorter than `max_unseen` can be lost: on a steep burr the
-  tracker finds no edge. The [guide](../../contour-deviation.md#what-was-not-seen) ties both settings to the narrowest defect.
+- A narrow defect can be lost, however high it is: beside its flanks the strips still see the nominal edge. The
+  [guide](../../contour-deviation.md#how-narrow-a-defect-can-hide) derives the narrowest safe width from `max_unseen` and the strip.
 - Blur rounds a sharp nominal corner, and that reads as a deviation.
 - The value is not a statement of conformity to ISO 1101.
 - `relate` then needs the feature `curve`.

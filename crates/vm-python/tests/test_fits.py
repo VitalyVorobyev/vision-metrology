@@ -278,7 +278,7 @@ def test_contour_deviation():
 
     edges[9:14] = NAN
     hidden = vm.contour_deviation(nominal, stations, edges, max_unseen=5.0, point_sigma=0.01)
-    assert (hidden.longest_unseen, hidden.seen) == (12.0, pytest.approx(0.94))
+    assert (hidden.longest_unseen, hidden.seen) == (12.0, pytest.approx(0.95))
     assert np.isnan(hidden.deviation[9:14]).all() and hidden.outside(limits) == []
     assert hidden.check(limits, k=2.0) == "uncertain"
 
@@ -295,6 +295,8 @@ def test_contour_deviation():
         vm.contour_deviation(nominal, stations, moved, 5.0, alignment="best")
     with pytest.raises(ValueError, match="measured"):
         vm.contour_deviation(nominal, stations, moved[1:], 5.0)
+    with pytest.raises(ValueError, match="no station saw an edge.*polarity"):
+        vm.contour_deviation(nominal, stations, np.full_like(stations, NAN), 5.0)
     moved[3, 0] = np.inf
     with pytest.raises(ValueError, match="measured"):
         vm.contour_deviation(nominal, stations, moved, 5.0)

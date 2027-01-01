@@ -7,6 +7,7 @@
 //! prior. Stations lie 2 px apart unless a row says otherwise.
 use std::f64::consts::TAU;
 
+use vision_metrology::Contrast;
 use vision_metrology::curve::Curve;
 
 use vision_metrology::measure::{EdgeTrackConfig, EdgeTracker, PolaritySelect, TrackedEdge};
@@ -363,6 +364,31 @@ fn a_perfect_part_deviates_at_its_sharp_corner_only() {
     assert!(rest < 0.2, "{rest} elsewhere");
 }
 
+/// On a perfect disc the edge reads inside, by the smoothing of the blur and of the strip: about
+/// 1 / R px with the default strip.
+#[test]
+fn a_perfect_small_radius_reads_inside() {
+    for (radius, drawn) in [(24.0, 0.04), (10.0, 0.10), (5.0, 0.18), (3.0, 0.26)] {
+        let mut mean = 0.0;
+        for i in 0..8 {
+            let (x, y) = (200.0 + 0.37 * f64::from(i), 200.0 + 0.61 * f64::from(i));
+            let n = (20.0 * radius) as u32;
+            let at = |k| (TAU * f64::from(k) / f64::from(n)).sin_cos();
+            let disc: Vec<P> = (0..n)
+                .map(|k| (x + radius * at(k).1, y + radius * at(k).0))
+                .collect();
+            let prior = disc.iter().map(|p| Point2f::new(p.0 as f32, p.1 as f32));
+            let prior = Curve::closed(prior.collect()).expect("a closed contour");
+            let edge = track(&noisy(&draw(&disc, None), i as u64), &prior, 1.0);
+            let got = deviation(&edge, &prior, ContourAlignment::AsPlaced);
+            let all: Vec<f64> = got.stations.iter().filter_map(|s| s.deviation).collect();
+            mean += all.iter().sum::<f64>() / all.len() as f64 / 8.0;
+        }
+        println!("a perfect radius of {radius} px reads {mean:.3} px inside");
+        assert!((mean - drawn).abs() < 0.04, "{radius}: {mean}");
+    }
+}
+
 /// A nominal contour that is taken from an image of a good part, and a second image of that part.
 /// The boundary of a mask goes in steps, and a curve that was tracked from it keeps some of them.
 /// The edge points do not.
@@ -404,47 +430,162 @@ fn a_nominal_from_an_image_is_its_edge_points() {
     }
 }
 
-/// The rule for the spacing. With stations a quarter of a defect's width apart, and two and a half
-/// spacings that may stay unseen, a defect is read at half of its height or more, or the result is
-/// not a pass, wherever the stations fall. At 10 px wide or more it is read at 80 %.
-///
-/// On the steep burr of 5 px the tracker misses up to three stations in a row: 3.8 px, which a
-/// larger `max_unseen` accepts.
-#[test]
-fn a_narrow_defect_needs_close_stations() {
-    let prior = nominal(POSE);
-    let mut lost = 0;
-    for (width, spacing, share) in [
-        (5.0, 1.25, 0.5),
-        (10.0, 2.5, 0.8),
-        (20.0, 5.0, 0.8),
-        (10.0, 5.0, 0.5),
-        (20.0, 10.0, 0.5),
-    ] {
-        let mut reads = Vec::new();
-        for i in 0..16 {
-            let at = 10.0 + spacing * f64::from(i) / 16.0;
-            let part = place(&outline(Defect::Bump(at, 3.0, width), 0.25), POSE);
-            let edge = track(&noisy(&draw(&part, None), i as u64), &prior, spacing as f32);
-            let got = deviation(&edge, &prior, ContourAlignment::AsPlaced);
-            let read = -got.smallest.value / 3.0;
-            if got.longest_unseen > MAX_UNSEEN * spacing {
-                lost += usize::from(read < 0.5);
-                continue;
-            }
-            assert!(read >= share, "{width} px at {spacing} px: {read}");
-            reads.push(read);
+/// How a defect rises from the side, at `t` of 0 to 1 along its width.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Shape {
+    Rectangle,
+    Triangle,
+    Cosine,
+}
+
+impl Shape {
+    const ALL: [Self; 3] = [Self::Rectangle, Self::Triangle, Self::Cosine];
+
+    /// The share of its width over which a defect of height `h` is beyond the limit of 1 px.
+    fn share_beyond(self, h: f64) -> f64 {
+        match self {
+            Self::Rectangle => 1.0,
+            Self::Triangle => 1.0 - 1.0 / h.abs(),
+            Self::Cosine => 1.0 - (1.0 - 2.0 / h.abs()).acos() / (TAU / 2.0),
         }
-        let n = reads.len();
-        let (lo, hi) = span(reads);
-        println!(
-            "bump {width} px wide, stations {spacing} px apart: {lo:.2} to {hi:.2}, {n} of 16 seen"
-        );
     }
-    assert!(
-        lost > 0,
-        "the burr that the tracker loses is the reason for the limit"
-    );
+
+    fn profile(self, width: f64) -> Vec<P> {
+        match self {
+            Self::Rectangle => vec![(0.0, 0.0), (0.0, 1.0), (1.0, 1.0), (1.0, 0.0)],
+            Self::Triangle => vec![(0.0, 0.0), (0.5, 1.0), (1.0, 0.0)],
+            Self::Cosine => {
+                let n = (4.0 * width).ceil();
+                let at = |i: u32| f64::from(i) / n;
+                let wave = |t: f64| (t, 0.5 * (1.0 - (TAU * t).cos()));
+                (0..=n as u32).map(|i| wave(at(i))).collect()
+            }
+        }
+    }
+}
+
+/// Strips of the tracker: station spacing and `half_width`, and the threshold as a share of the
+/// response of the edge where it is not the default. `sigma` is 1 px.
+#[derive(Clone, Copy, Debug)]
+struct Strip(f64, f64, Option<f64>);
+
+const DEFAULT: Strip = Strip(1.0, 1.0, None);
+const WIDER: Strip = Strip(2.0, 1.0, None);
+const THIN: Strip = Strip(0.5, 0.0, Some(0.25));
+
+impl Strip {
+    /// The rule: the width, at the limit, from which a defect cannot hide, at the blur of `draw`.
+    fn narrowest(self) -> f64 {
+        let Strip(spacing, half_width, threshold) = self;
+        let sideways = if threshold.is_some() { 2.0 } else { 4.0 };
+        MAX_UNSEEN * spacing + 2.0 * half_width + sideways * 1f64.hypot(0.7)
+    }
+
+    fn tracker(self) -> EdgeTracker {
+        let Strip(spacing, half_width, threshold) = self;
+        let mut cfg = EdgeTrackConfig::new(PolaritySelect::Rising);
+        cfg.spacing = spacing as f32;
+        cfg.caliper.half_width = half_width as f32;
+        if let Some(share) = threshold {
+            // The slope of a blurred step of 130 grey levels.
+            let strength = 130.0 / (TAU.sqrt() * 1f64.hypot(0.7));
+            cfg.caliper.threshold = Contrast::gray_levels((share * strength) as f32);
+        }
+        EdgeTracker::new(cfg).expect("a config")
+    }
+}
+
+/// Of ten defects of one kind, in ten positions between the pixels and the stations, how many pass
+/// limits of ±1 px at 2 σ. `width` is that beyond the limit.
+fn hidden(strip: Strip, shape: Shape, width: f64, height: f64, prior: &Curve) -> usize {
+    let (spacing, mut tracker) = (strip.0, strip.tracker());
+    let full = width / shape.share_beyond(height);
+    let mut passed = 0;
+    for image in 0..2 {
+        let centre = |i: i32| f64::from(48 * i) + 2.0 * f64::from(5 * image + i) / 10.0;
+        let mut part = vec![(-136.0, -100.0)];
+        for i in -2..=2 {
+            let rise = shape.profile(full).into_iter();
+            part.extend(rise.map(|(t, y)| (centre(i) + full * (t - 0.5), -100.0 - height * y)));
+        }
+        let rest = outline(Defect::None, 1.0).into_iter();
+        part.extend(rest.filter(|p| !(p.1 == -100.0 && p.0 < 136.0)));
+        let clean = draw(&place(&part, POSE), None);
+        let edge = (tracker.track(&noisy(&clean, image as u64), prior, None)).expect("a prior");
+        for i in -2..=2 {
+            let middle = place(&[(centre(i), -100.0)], POSE)[0];
+            let near =
+                |p: Point2f| (f64::from(p.x) - middle.0).hypot(f64::from(p.y) - middle.1) < 24.0;
+            // Everything but this defect is perfect.
+            let found = edge.stations.iter().map(|s| match s.hit {
+                _ if !near(s.point) => Some(s.point),
+                hit => Some(hit.ok()?.edge.p),
+            });
+            let stations: Vec<_> = edge.stations.iter().map(|s| s.point).collect();
+            let cfg = ContourDeviationConfig {
+                point_sigma: Some(0.05),
+                ..ContourDeviationConfig::new(MAX_UNSEEN * spacing)
+            };
+            let got = contour_deviation(prior, &stations, &found.collect::<Vec<_>>(), &cfg);
+            let limits = Tolerance {
+                lower: Some(-1.0),
+                upper: Some(1.0),
+            };
+            let verdict = got.expect("edges").check(&limits, 2.0);
+            passed += usize::from(verdict == Ok(Verdict::Pass));
+        }
+    }
+    passed
+}
+
+/// A defect at least as wide as the rule says never passes, however high it is. Beside a flank a
+/// strip still sees the nominal edge, so the stretch without an edge is shorter than the defect.
+#[test]
+fn a_defect_of_the_stated_width_never_passes() {
+    let prior = nominal(POSE);
+    for strip in [DEFAULT, WIDER, THIN] {
+        let width = strip.narrowest();
+        for shape in Shape::ALL {
+            for height in [2.0, 5.0, 25.0, -2.0, -5.0, -25.0] {
+                let passed = hidden(strip, shape, width, height, &prior);
+                assert_eq!(passed, 0, "{strip:?}, {shape:?}, {width:.1} x {height} px");
+            }
+        }
+    }
+    // A good part is seen with the thin strip too.
+    let good = noisy(&draw(&place(&outline(Defect::None, 0.25), POSE), None), 1);
+    let edge = THIN.tracker().track(&good, &prior, None).expect("a prior");
+    let edges: Vec<_> = (edge.stations.iter())
+        .map(|s| Some(s.hit.ok()?.edge.p))
+        .collect();
+    let stations: Vec<_> = edge.stations.iter().map(|s| s.point).collect();
+    let cfg = ContourDeviationConfig::new(MAX_UNSEEN * 0.5);
+    let got = contour_deviation(&prior, &stations, &edges, &cfg).expect("edges");
+    assert!(got.longest_unseen < 1.25 && got.zone.value < 1.4, "{got:?}");
+
+    // The rule is there for a reason: this burr is gone.
+    assert!(hidden(DEFAULT, Shape::Rectangle, 4.0, 25.0, &prior) > 0);
+}
+
+/// The table of the evidence: for every width, how many defects pass.
+#[test]
+#[ignore = "a table"]
+fn defects_that_hide_by_width() {
+    let prior = nominal(POSE);
+    for strip in [DEFAULT, WIDER, THIN] {
+        println!("{strip:?}: none from {:.1} px", strip.narrowest());
+        for width in 3..=16 {
+            let width = f64::from(width);
+            let counts = Shape::ALL.map(|shape| {
+                let heights = [2.0, 3.0, 5.0, 10.0, 25.0, 40.0];
+                let both = heights.into_iter().flat_map(|h| [h, -h]);
+                both.map(|h| hidden(strip, shape, width, h, &prior))
+                    .sum::<usize>()
+            });
+            println!("  {width} px: {counts:?} of 120 each");
+            assert!(width < strip.narrowest() || counts == [0; 3]);
+        }
+    }
 }
 
 /// The largest `|d|` of a perfect contour, in standard deviations of a point, as the documentation

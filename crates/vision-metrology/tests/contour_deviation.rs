@@ -150,6 +150,8 @@ fn outside_and_the_verdict_agree() {
             ..ContourDeviationConfig::new(9.0)
         };
         let got = contour_deviation(&nominal, &stations, &edges, &cfg).unwrap();
+        let sigma = [got.smallest, got.largest, got.zone].map(|m| m.sigma);
+        assert_eq!(sigma, [Some(0.05), Some(0.05), Some(0.1)]);
         let clean = got.outside(&limits).unwrap().is_empty();
         let covered = got.longest_unseen <= 9.0;
         for k in [0.0, 1e-9, 2.0, 50.0] {
@@ -177,23 +179,32 @@ fn an_unseen_stretch_counts_wherever_it_is() {
     let line = Curve::open(vec![at(0.0, 0.0), at(100.0, 0.0)]).unwrap();
     let loop_ = plate(); // 200 long
     let good = |keep: fn(usize) -> bool| move |i: usize| keep(i).then_some(0.1);
-    for (name, nominal, keep, unseen, share) in [
+    for (name, nominal, keep, unseen, share, share_lost) in [
         (
             "everything",
             &line,
             (|_| true) as fn(usize) -> bool,
             5.0,
             1.0,
+            1.0,
         ),
-        ("the start", &line, |i| i >= 4, 22.5, 0.775),
-        ("the end", &line, |i| i < 16, 22.5, 0.775),
-        ("the middle", &line, |i| !(8..11).contains(&i), 20.0, 0.8),
-        ("everything of a loop", &loop_, |_| true, 5.0, 1.0),
+        ("the start", &line, |i| i >= 4, 22.5, 0.8, 0.775),
+        ("the end", &line, |i| i < 16, 22.5, 0.8, 0.775),
+        (
+            "the middle",
+            &line,
+            |i| !(8..11).contains(&i),
+            20.0,
+            0.85,
+            0.8,
+        ),
+        ("everything of a loop", &loop_, |_| true, 5.0, 1.0, 1.0),
         (
             "across the first vertex",
             &loop_,
             |i| (3..37).contains(&i),
             35.0,
+            0.85,
             0.825,
         ),
     ] {
@@ -207,7 +218,12 @@ fn an_unseen_stretch_counts_wherever_it_is() {
             }
         }
         let all: Vec<_> = stations.iter().map(|&p| Some(p)).collect();
-        for (stations, edges) in [(&stations, &edges), (&stations, &as_nan), (&lost, &all)] {
+        for (stations, edges, share) in [
+            (&stations, &edges, share),
+            (&stations, &as_nan, share),
+            // A station without a place leaves a gap between its neighbours.
+            (&lost, &all, share_lost),
+        ] {
             let got = contour_deviation(nominal, stations, edges, &cfg(10.0)).unwrap();
             assert!(
                 (got.longest_unseen - unseen).abs() < 1e-4,
@@ -227,6 +243,21 @@ fn an_unseen_stretch_counts_wherever_it_is() {
             };
             assert_eq!(zone.check(got.zone, 0.0), Ok(want), "{name}");
         }
+    }
+}
+
+/// With every second station unseen no stretch is long, and half of the contour was not seen.
+#[test]
+fn scattered_unseen_stations_lower_the_seen_share() {
+    for nominal in [
+        plate(),
+        Curve::open(vec![at(0.0, 0.0), at(200.0, 0.0)]).unwrap(),
+    ] {
+        let (stations, edges) = probe(&nominal, 5.0, |i| (i % 2 == 0).then_some(0.1));
+        let got = contour_deviation(&nominal, &stations, &edges, &cfg(12.0)).unwrap();
+        assert!((got.seen - 0.5).abs() < 1e-6, "{}", got.seen);
+        assert!((got.longest_unseen - 10.0).abs() < 1e-4, "{got:?}");
+        assert_eq!(got.check(&within(1.0), 0.0), Ok(Verdict::Pass));
     }
 }
 
@@ -287,6 +318,8 @@ fn the_nearest_point_is_found_near_the_station() {
     let corner = Curve::open(vec![at(0.0, 0.0), at(50.0, 0.0), at(50.0, 50.0)]);
     let cut = (10.0 - 50f64.sqrt()) as f32;
     for (nominal, station, edge, want) in [
+        // 1 from the side behind the corner, which is 8 along the contour from a station 5 away.
+        (corner.clone(), at(45.0, 0.0), at(49.0, 3.0), 1.0),
         (slot, at(50.0, 0.0), at(50.0, 6.0), 6.0),
         (corner, at(50.0, 0.0), at(50.0 - cut, cut), f64::from(cut)),
     ] {
@@ -346,6 +379,28 @@ fn a_best_fit_reports_what_it_takes_out() {
     );
 }
 
+/// Where points change from one side of a corner to the next, a full step of the fit goes too far.
+/// Without shorter ones this fit ends at an rms of 3.4.
+#[test]
+fn a_best_fit_shortens_a_step_that_goes_too_far() {
+    let nominal = Curve::closed(vec![at(1.0, 2.0), at(40.0, -1.0), at(36.0, 29.0)]).unwrap();
+    let stations = nominal.resample_count(6).unwrap().into_points();
+    let off = [
+        (-4.0, 0.0),
+        (4.0, 2.0),
+        (-4.0, 2.0),
+        (-4.0, -4.0),
+        (1.0, -3.0),
+        (-3.0, 3.0),
+    ];
+    let edges: Vec<_> = (stations.iter().zip(off))
+        .map(|(p, (x, y))| Some(p + Vec2f::new(x, y)))
+        .collect();
+    let got = contour_deviation(&nominal, &stations, &edges, &best(1e3)).unwrap();
+    assert_eq!(got.zone.status, FitStatus::Converged);
+    assert!(got.rms < 0.4, "{}", got.rms);
+}
+
 /// A contour does not say how far a part is along a straight line or turned round a circle.
 #[test]
 fn a_best_fit_leaves_what_the_contour_does_not_say() {
@@ -403,9 +458,12 @@ fn what_cannot_be_compared_is_refused_by_name() {
             "{error} does not say {name}"
         );
     }
-    let few = |need, got| Error::InsufficientData { need, got };
     let none = vec![None; stations.len()];
-    assert_eq!(run(&stations, &none, &cfg(5.0)), few(1, 0));
-    assert_eq!(run(&[], &[], &cfg(5.0)), few(1, 0));
-    assert_eq!(run(&stations[..3], &edges[..3], &best(5.0)), few(4, 3));
+    for error in [run(&stations, &none, &cfg(5.0)), run(&[], &[], &cfg(5.0))] {
+        assert!(error.to_string().contains("polarity"), "{error}");
+    }
+    assert_eq!(
+        run(&stations[..3], &edges[..3], &best(5.0)),
+        Error::InsufficientData { need: 4, got: 3 }
+    );
 }
