@@ -48,8 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **`LaserExtractor` chooses the stripe over all scan lines together**, and a line without a stripe stays empty. Over 726 simulated scenes
-  1.1% of the lines are wrong or false, where 0.5.0 had 19%; on even noise it is 0%, where it was 69%. A brighter reflection that comes later does no harm, and neither does a
-  fainter one. The scene must be dark apart from the laser. **Pieces shorter than `min_lines`, 12 by default, are no longer found**: 2% of the columns of real stripes, and 1 to 11% with edge thresholds of 4
+  1.1% of the lines are wrong or false, where 0.5.0 had 19%; on even noise it is 0%, where it was 69%. A reflection fainter than the stripe does no harm. **A brighter one takes the place of the stripe**, also where the stripe is dim beside it
+  for 12 lines or more. 0.5.0 kept the stripe if the scan began before the reflection did. The scene must be dark apart from the laser. **Pieces shorter than `min_lines`, 12 by default, are no longer found**: 2% of the columns of real stripes, and 1 to 11% with edge thresholds of 4
   grey levels ([how it works](docs/laser.md#how-the-stripe-is-chosen), [evidence](docs/evidence/edges-and-calipers.md#choosing-the-stripe)).
   **A clean stripe takes longer than before**: 3.8 times the instructions with edge thresholds of 4, and 25 times with the default of 0. An image of
   noise alone takes fewer. Also in Python and the npm package.
@@ -173,6 +173,7 @@ Rows in bold run without an error and give other results.
 | `LaserExtractTuning::{coarse, roi_half_width, max_jump_px, prior_weight, min_lead}`, `CoarseMethod`; in Python the settings of the same names; in the npm tool `min_lead` and `max_jump_px` | Delete them. For `min_lead` nothing is needed, since lines without a stripe stay empty | the compiler; an exception in Python; an error of the npm tool |
 | `LaserExtractTuning::max_gap_scans`, in Python `max_gap_scans` | `max_gap_lines` | the compiler; an exception in Python |
 | **`LaserExtractor` reported a stripe of any length** | **Only pieces of `min_lines` lines, 12 by default. Lower it for shorter ones** | **nothing** |
+| **A stripe that was there before a brighter reflection was followed past it** | **Mask the reflection, or pass only the lines without it as the scan range** | **nothing** |
 | **`LaserStripe::score` fell with the distance from the expected centre** | **Twice the strength of the weaker edge. Check a `min_score` that was only just enough** | **nothing** |
 | `SurfaceInspector::new` accepted a reference of 3 to 9 images with the default settings | `InsufficientData`, in Python `ValueError`. Add good images, or set `min_images` | the error, at run time |
 | **`Histogram::percentile` and `stretch_contrast` could take a neighbouring value for a percentage such as 99.9, too high or too low** | **The value at the exact rank. Percentages that `f32` holds exactly, such as 1, 50 and 99, give the same as before** | **nothing** |

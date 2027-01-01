@@ -22,9 +22,12 @@ The scene is dark apart from the laser. Images with other light in view are out 
 - **A step or a kink does not end a piece.** The course may begin again at any candidate, for a cost that grows with the jump and with the change of
   brightness, so in effect a truncated linear cost with the new piece as its cap. It costs more than one line earns, so noise does not
   chain itself together. Each candidate keeps two states, going on and beginning again. With the better one alone kinks were lost.
-- **Brightness counts between lights that were there together.** A line earns up to 0.25 less when a brighter pair on it was seen first on the same line or before. So a
-  faint reflection does not take the place of a stripe with a dark line, and a bright one that comes later does not either, for which it pays another 0.05 a line. Light that
-  comes back after a dark stretch is not new.
+- **Brightness counts on each line by itself.** A line earns 1.5 · (1 − *p*/*b*) less, where *p* is the strength of its pair and *b* that of the strongest pair on the line that goes on from
+  a line before. So a fainter reflection of the whole stripe loses, whatever steps and kinks the stripe has, and a short glare is not worth two jumps. The factor of 1.5 is what a line
+  without a pair costs, so the faintest light is never worse than none. Nothing depends on which light came first, and the path is the same from either end
+  ([how the factor was chosen](../../evidence/edges-and-calipers.md#choosing-the-stripe)).
+- **The way to other light costs the same in one step and in two.** When a course that has just begun again could go on to light of another strength for less than a jump, each line took that
+  way anew, and neither light was followed.
 - **A piece that the scan cuts off pays about half.** It may be longer than what is seen of it. It only fills an end that would be empty.
 - **What costs is a deviation from the course**, a line fitted to the last 6 points, and a change of width or strength. Small
   deviations are free, since they are noise. All tolerances grow with the width of the stripe from 7.5 px on, since noise moves the edges on flat flanks further.
@@ -45,19 +48,22 @@ The scene is dark apart from the laser. Images with other light in view are out 
 
 - **`min_lines` of 8.** More dashes are found, and more false pieces.
 - **Length alone**, with brightness as a tie-break. A faint, unbroken reflection then takes the place of the stripe on all lines as soon as the stripe has one dark line or a step.
-- **Brightness against all light on the line.** A reflection on fewer lines than the stripe then takes its place.
+- **Brightness only against light that was there first**, so that a brighter reflection that begins later does not take the place of the stripe. The age of a light has to be handed
+  on over steps, kinks, dark lines and noise. Each rule for it lost whole stripes in another case: 15 of 300 stripes with one step of 2 to 12 px beside a fainter reflection, and grooves beside
+  one of 10%. It also made the result depend on the end that is read first.
+- **A smaller factor.** With 1.3 a reflection of 60% still takes the place of some ribs. With 1.35, the smallest that does not, a dim stretch may be 1.0 to 1.2 times as long.
 - **A test against chance** (a contrario). Grooves are regular, not chance.
 
 ## Open
 
 - **The default thresholds of 0 are slow on a clean stripe**: 25 times the instructions of 0.5.0, and 3.8 times with
   thresholds of 4 ([evidence](../../evidence/edges-and-calipers.md#choosing-the-stripe)).
-- **The order of the lines matters for brighter light.** One that is there from the first line on and ends later wins as far as it reaches, and read from the
-  other end the stripe wins. 0.5.0 does the same.
 - **Grooves as smooth as a stripe** count as one where there is none.
 
 ## Consequences
 
+- **A reflection brighter than the stripe takes its place**, and so does a fainter one beside a dim stretch of 12 lines or more. 0.5.0 kept the stripe when the scan began before the reflection,
+  and lost it when the same image was read from the other end.
 - **Pieces shorter than `min_lines` are lost**, by design, and a faint stripe whose edges pass the thresholds only here and there.
 - The settings `coarse`, `roi_half_width`, `max_jump_px`, `prior_weight` and `min_lead` are gone, and `max_gap_scans` is `max_gap_lines`.
 - `LaserStripe::score` no longer falls with the distance from the expected centre.

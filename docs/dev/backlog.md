@@ -81,8 +81,12 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   pair jumps, which a check against the last lines' width could see.
 - **Grooves across the laser's lines count as a stripe** where there is none: up to 98% of the lines on ripples of 15 px.
 - **Dashes on one course do not support each other** over gaps longer than `max_gap_lines`, so a stripe of dashes shorter than `min_lines` is lost.
-- **A brighter reflection that is there from the first line on takes the place of the stripe** until it ends, though it is on fewer lines. From the last line on it would not.
-  Both directions together would settle it, at twice the cost.
+- **A reflection brighter than the stripe takes its place**, and so does a fainter one where the stripe is dimmer than it for 12 lines or more
+  ([laser guide](../laser.md#how-the-stripe-is-chosen)). One image cannot tell them apart. A region of interest per line, from a nominal position, could.
+- **The laser's path is slow with extreme settings**: `min_lines` of 1000 with `max_gap_lines` of a million takes 12 s on 2048 lines, since each line looks back over
+  up to 2000 lines.
+- **Python cannot set the edge thresholds of the laser.** With thresholds above the noise a clean stripe costs an eighth
+  ([evidence](../evidence/edges-and-calipers.md#choosing-the-stripe)).
 - **The laser's path keeps one slope per candidate**, that of its own best path, so its best path is not exact in the slope.
   No scene was found where it matters.
 - **A caliper strip without `samples` can lose its last sample.** The end points of a strip 24 px

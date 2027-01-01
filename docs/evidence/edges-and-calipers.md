@@ -65,12 +65,28 @@ wrong ones. The reflection is 60 px away and unbroken.
 | Slope of 8 px a line, widened to match | 94.0 / 6.0% | **92.5** / 7.5% |
 | Slope of 10 px a line, widened to match | 88.3 / 11.7% | **85.7** / 14.3% |
 
-- **A line pays for being fainter than light that was there first.** Without that a faint, unbroken reflection takes the place of a stripe with one dark line. When later light counts
-  as well, a reflection on fewer lines takes the place of the stripe.
-- **It also pays a little for coming later**, or on long scans the noise of the fainter stripe decides. Scans of 5000 lines, a stripe of 10 times the noise, and a reflection
-  2.5 times as bright that begins 10 to 50 lines later: no line is wrong. On 10,000 lines the reflection wins from some line on in 3 of 48 scans.
+- **A line pays λ · (1 − *p*/*b*)** for a pair of strength *p* beside light of strength *b*, the strongest on the line. A missing line costs 1.5.
 - **A course may begin again at a jump**, for less than a new piece costs. Without that a groove or a rib shorter than `min_lines` is lost.
 - **Tolerances grow with the width of the stripe**, from 7.5 px on. The edges of a wide stripe lie on flat flanks, where noise moves them further.
+
+**How much brightness counts.** Scans of 300 random stripes with one step of 2 to 12 px beside a reflection of 15 to 70%, read by rows, by columns and bottom-up. Grooves and ribs of 5 to 20 lines beside
+a straight reflection of 60%. And from how many lines on a reflection takes the place of a dim stretch of the stripe, 50 to 140 px away: on the first of 12 images, and on all.
+
+| λ | Random steps lost | Grooves, ribs wrong | Dim 20% beside 80% | 40% beside 80% | 20% beside 30% |
+|---:|---:|---:|---:|---:|---:|
+| 0.5.0 | 0, 0, 0 | 0, 0.1% | never | never | never |
+| 0.75 | 0, 0, 0 | 39, 39% | 24 to 42 lines | 42 to 60 | 72 to 84 |
+| 1 | 0, 0, 0 | 28, 22% | 18 to 29 | 29 to 48 | 54 to 66 |
+| 1.25 | 0, 0, 0 | 6, 6% | 15 to 24 | 24 to 42 | 48 to 54 |
+| 1.35 | 0, 0, 0 | 0, 0% | 14 to 22 | 22 to 36 | 42 to 54 |
+| **1.5** | 0, 0, 0 | 0, 0% | 12 to 20 | 20 to 36 | 42 to 48 |
+
+From 1.35 on every stripe is kept. The smallest value would gain a dim stretch of a few lines, so the factor is the cost of a missing line. The ribs count as 0.5.0 finds them, which leaves
+up to 71% of the lines of some of them empty. On images that took no part in the choice, 1.5 gives the same, and at a reflection of 80% loses 43% of the grooves and 39% of the ribs.
+
+**A reflection brighter than the stripe wins, where 0.5.0 kept the stripe.** That is the one loss against 0.5.0 among the scenes: in 25 of the 726 a reflection 2 to 12 times as bright begins 10 lines after the stripe.
+There 4.9% of the lines are right, the first ten of each scan, and 89.6% with 0.5.0. In the other 521 scenes with a stripe the path finds 93.9% of the lines, and 0.5.0 92.5%. 0.5.0 kept it only when the scan began before the reflection did. Of a stripe of 200 lines beside a reflection 2.5 times as
+bright from line 10 on, it finds 100% of the lines from the top and 2% from the bottom. The path finds 5% in both.
 
 **Real images** of a stripe in the dark, from eleven sets of three private heads, cameras of 720×540 px. Columns with a stripe:
 

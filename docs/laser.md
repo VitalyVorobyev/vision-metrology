@@ -73,7 +73,7 @@ The stripe is the best path over all lines together, and a line can also have no
 - each line that a piece of stripe covers counts for it, and it must cover `min_lines` or more;
 - a deviation from its course, a change of width and, a little, a change of strength count against it. A step or a kink costs more
   the larger it is, up to what a new piece costs. A wide stripe may move further than a narrow one;
-- it counts less on a line where a brighter pair of edges was there before it;
+- on each line it counts less, the fainter it is than the brightest light there, and next to nothing beside light much brighter;
 - a line passed over within a piece counts against it too, and more than `max_gap_lines` in a row end it;
 - on a line with many edges as strong as the stripe's own, as in strong noise, a piece earns less, so there it must be longer, up to 4 times.
 
@@ -100,12 +100,21 @@ trials, with the default of 12 and a Gaussian stripe of σ 1.5 px:
 | 5 | 99.4% | 0.5% |
 | 6 and more | 99.9% | 0.1% |
 
-**Reflections and second stripes.** Of two stripes that are there from the first line on, the brighter one wins. One that comes later
-does not take over while the first goes on, however bright it is, on scans of up to about 5000 lines. So:
+**Reflections and second stripes.** The brighter light wins, unless it is there on a few lines only. It does not matter which
+comes first, and an image read from its last line gives the same stripe.
 
-- a reflection *fainter* than the stripe does no harm, up to 90% of its brightness on 200 lines, though the stripe has dark lines, a kink or a
-  step. Only where the stripe is dark for more than about 10 lines in a row may it be reported in its place;
-- a reflection *brighter* than the stripe and there from the first line on takes its place as far as it reaches: mask it.
+- **A reflection fainter than the stripe** does no harm up to 90% of its brightness, though the stripe has dark lines or a step.
+  Beside a stripe that is all grooves or ribs, up to 60%.
+- **A reflection brighter than the stripe takes its place** for as long as it is there. Mask it, or pass only the lines without it as `scan`.
+  0.5.0 kept the stripe there, if the scan began before the reflection did.
+- **A short glare does no harm**: up to about 25 lines at twice the brightness of the stripe, and 20 at 4 times. At the first or the last
+  line of the scan it is 12 and 4.
+- **Where the stripe is dim beside a brighter reflection, the reflection takes its place.** Beside one of 80% of the
+  stripe's usual brightness, a patch that dims the stripe to 20% may be 11 lines long, and one that dims it to 40% 19 lines. Beside
+  one of 30%, a patch of 20% may have 40 lines. If a part has longer dark patches, mask the reflection or leave it out of the image you pass.
+
+These lengths are for light 50 px away. At 140 px they are up to 1.8 times as long, and nearer light takes over sooner. Each is where the
+price of two jumps, there and back, is paid off.
 
 **Steps.** The stripe is found again on the next line after a step, whatever its size, if both sides are long
 enough. Sides of 5 lines are enough when the step is small, as in grooves and ribs. Where a line shows both sides at once, it may stay empty.
@@ -115,6 +124,7 @@ images before. Give it all lines of an image at once: pieces do not go on from o
 
 ### What it gets wrong
 
+- **Light brighter than the stripe** on more than a few lines, and a dim stretch beside a reflection. [See above](#how-the-stripe-is-chosen).
 - **Short pieces.** [See above](#how-the-stripe-is-chosen). A stripe broken into dashes shorter than `min_lines`, with gaps longer
   than `max_gap_lines`, is lost, though the dashes lie on one line. This happens at the dim ends of a stripe, and where dark
   print breaks it: [on real images](evidence/edges-and-calipers.md#choosing-the-stripe) 2% of the columns that 0.5.0 found, and 1 to 11%
@@ -131,6 +141,8 @@ images before. Give it all lines of an image at once: pieces do not go on from o
   1 to 7% of the lines at 10 times the noise, in a test where it goes back and forth over it.
 - **A wide stripe on a steep slope.** Where the stripe moves by 8 to 16 px from line to line and is as much wider, 7 to 26% of the lines
   have wrong centres, up to 3 points more than with 0.5.0. Scan along the other axis.
+- **Tight curves.** Where a stripe of even width swings so that its steepest part moves by 7.6 to 10 px from line to line, 84 to 87% of the lines are found,
+  and all with 0.5.0. Scan along the other axis, or with a finer step.
 - **Uneven or soft flanks.** With one flank 3.5 times as wide as the other the centre scatters by
   more than 1 px on 2 to 12% of the lines at 12 times the noise. Raise the exposure, or `sigma`.
 - **Speckle.** Where the brightness varies by 30% from grain to grain of 3 px, a stripe 8 px wide

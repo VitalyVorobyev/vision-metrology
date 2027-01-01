@@ -74,8 +74,8 @@ For a gap of 1 mm between sharp edges:
 Speckle of 0.3 makes a sample dark or moves it by more than the drop, and the face then seems to end
 early. `end_of_face` passes samples of a quarter to half of the brightness, and does not take a drop
 of less than 5 times the scatter: without these two rules 25 % of the gaps were above 3 σ, by up to
-0.74 mm. A darker streak still ends the face. Over a floor 0.5.0, with its settings tuned, had a spread of
-0.039 mm and 4.3 % above 3 σ at this speckle.
+0.74 mm. A darker streak still ends the face. Over a floor 0.5.0, with its own `end_of_face` and its settings tuned, had a
+spread of 0.034 mm and 1.5 % above 3 σ at this speckle.
 
 ## Steps
 

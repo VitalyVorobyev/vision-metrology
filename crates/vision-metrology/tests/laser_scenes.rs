@@ -28,7 +28,7 @@ const LINES: usize = 200;
 const REFERENCE_LINES: f64 = 10_000.0;
 
 /// Scenes that are worse than with 0.4.4: known failures.
-const LOST: [&str; 5] = [
+const LOST: [&str; 18] = [
     // The step swallows one flank. 0.4.4 is within 1 px on 4 % of the lines, by chance.
     "stripe 20x beside a parallel step 60 at 3",
     // The centre is off by about 1 px, and by more on 97 % of the lines.
@@ -37,9 +37,22 @@ const LOST: [&str; 5] = [
     // 1 px.
     "stripe 12x, 8 px, flanks 1 and 3.5",
     "stripe 12x, 12 px, flanks 1 and 3.5",
-    // Line 0 has a dot brighter than the stripe. In one image of 50 noise beside it is
-    // followed for some lines, which 0.4.4 leaves sooner.
-    "stripe of 60 on 12, noise 1, 20 dots on line 0",
+    // A brighter reflection begins on line 10 and goes on to the end, and is taken for the stripe there.
+    // 0.4.4 kept what came first, and bottom-up it took the reflection too.
+    "reflection 2 times as bright at 60",
+    "reflection 5 times as bright at 100",
+    "stripe 8x, noise 1, reflection 2.5 times as bright at 45",
+    "stripe 8x, noise 1, reflection 2.5 times as bright at 120",
+    "stripe 8x, noise 1, reflection 12 times as bright at 120",
+    "stripe 8x, noise 10, reflection 2.5 times as bright at 45",
+    "stripe 8x, noise 10, reflection 2.5 times as bright at 120",
+    "stripe 8x, noise 10, reflection 12 times as bright at 120",
+    "stripe 10x, noise 1, reflection 2.5 times as bright at 45",
+    "stripe 10x, noise 1, reflection 2.5 times as bright at 120",
+    "stripe 10x, noise 1, reflection 12 times as bright at 120",
+    "stripe 10x, noise 10, reflection 2.5 times as bright at 45",
+    "stripe 10x, noise 10, reflection 2.5 times as bright at 120",
+    "stripe 10x, noise 10, reflection 12 times as bright at 120",
 ];
 
 /// Lines with the right centre and with a wrong one.
