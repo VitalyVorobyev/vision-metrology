@@ -76,7 +76,7 @@ a straight reflection of 60%. And from how many lines on a reflection takes the 
 
 | λ | Random steps lost | Grooves, ribs wrong | Dim 20% beside 80% | 40% beside 80% | 20% beside 30% |
 |---:|---:|---:|---:|---:|---:|
-| 0.5.0 | 0, 0, 0 | 0, 0.1% | never | never | never |
+| 0.5.0 | 0, 0, 0 | 0, 0.1% | over 100 | over 100 | over 100 |
 | 0.75 | 0, 0, 0 | 39, 39% | 24 to 42 lines | 42 to 60 | 72 to 84 |
 | 1 | 0, 0, 0 | 28, 22% | 18 to 29 | 29 to 48 | 54 to 66 |
 | 1.25 | 0, 0, 0 | 6, 6% | 15 to 24 | 24 to 42 | 48 to 54 |
@@ -86,7 +86,7 @@ a straight reflection of 60%. And from how many lines on a reflection takes the 
 From 1.35 on every stripe is kept. The smallest value would gain a dim stretch of a few lines, so the factor is the cost of a missing line. The ribs count as 0.5.0 finds them, which leaves
 up to 71% of the lines of some of them empty. On images that took no part in the choice, 1.5 gives the same, and at a reflection of 80% loses 43% of the grooves and 39% of the ribs.
 
-**A reflection brighter than the stripe wins, where 0.5.0 kept the stripe.** That is the one loss against 0.5.0 among the scenes: in 25 of the 726 a reflection 2 to 12 times as bright begins 10 lines after the stripe.
+**A reflection brighter than the stripe wins, where 0.5.0 kept the stripe.** That is the one large loss among the scenes: in 25 of the 726 a reflection 2 to 12 times as bright begins 10 lines after the stripe.
 There 4.9% of the lines are right, the first ten of each scan, and 89.6% with 0.5.0. In the other 521 scenes with a stripe the path finds 93.9% of the lines, and 0.5.0 92.5%. 0.5.0 kept it only when the scan began before the reflection did. Of a stripe of 200 lines beside a reflection 2.5 times as
 bright from line 10 on, it finds 100% of the lines from the top and 2% from the bottom. The path finds 5% in both.
 
@@ -94,12 +94,12 @@ bright from line 10 on, it finds 100% of the lines from the top and 2% from the 
 
 | | Thresholds | Columns | 0.5.0 | Path |
 |---|---:|---:|---:|---:|
-| [Laser set](physical.md#laser-set) | 0 | 95,040 | 87,314 | 85,469 |
+| [Laser set](physical.md#laser-set) | 0 | 95,040 | 87,314 | 85,371 |
 | | 4 | 95,040 | 71,696 | 70,776 |
-| Second head | 0 | 86,400 | 79,742 | 78,318 |
+| Second head | 0 | 86,400 | 79,742 | 78,294 |
 | | 4 | 86,400 | 53,827 | 51,780 |
-| Third head, 9 sets | 0 | 777,600 | 734,820 | 720,016 |
-| | 4 | 777,600 | 445,851 | 417,498 |
+| Third head, 9 sets | 0 | 777,600 | 734,820 | 719,534 |
+| | 4 | 777,600 | 445,851 | 417,488 |
 
 The columns that go are dashes shorter than 12 lines, dim ends of the stripe, and stray centres off the stripe, which 0.5.0 counted.
 The constants were tuned on the simulated scenes and two poses of the laser set, and a first prototype was run on
