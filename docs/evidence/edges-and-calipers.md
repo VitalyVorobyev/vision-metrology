@@ -114,9 +114,9 @@ all poses of that set. The rules for steps, wide stripes and reflections were ch
 | | Thresholds 4: 0.5.0 | Path | Thresholds 0: 0.5.0 | Path |
 |---|---:|---:|---:|---:|
 | Clean stripe | 23 | 88 | 31 | **707** |
-| Stripe with a reflection | 187 | 100 | 31 | **698** |
+| Stripe with a reflection | 187 | 101 | 31 | **714** |
 | Noise, no stripe | 517 | 74 | 987 | 692 |
-| Black | 22 | 87 | 24 | 201 |
+| Black | 22 | 88 | 24 | 202 |
 
 0.5.0 looked at 64 px about a stripe that it followed. The path needs the edges of whole lines, and with thresholds of 0 every ripple of
 the noise is one. **With thresholds above the noise a clean stripe costs an eighth of that.** In Rust they are `edge_cfg.pos_thresh` and `neg_thresh`.
