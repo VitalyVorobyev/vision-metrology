@@ -94,8 +94,8 @@ found = vm.contour_deviation(nominal.to_plane(to_mm), to_mm.map(edge.points), to
 # Up to 0.04 mm too much material, or 0.02 too little. The normal points into the plate.
 limits = vm.Tolerance(lower=-0.04, upper=0.02)
 for bad in found.outside(limits):
-    print(round(bad.s_start, 2), round(bad.s_end, 2), round(bad.peak, 3))  # 0 0 0
-print(round(found.longest_unseen, 2))  # 0
+    print(round(bad.s_start, 2), round(bad.s_end, 2), round(bad.peak, 3))  # 1.68 1.88 -0.059
+print(round(found.longest_unseen, 2))  # 0.36
 print(found.check(limits, k=2))  # fail
 
 # With wider limits the bump is allowed, but the stretch under the clamp is still unknown.
@@ -106,6 +106,11 @@ The nominal contour comes from a drawing, a list of points or an image of a good
 with the pose of the part: map its points with `ShapeMatch::reference_pose`
 ([locate a part](shape-matching.md)), or leave it where a fixture holds the part. **Keep its sharp corners**: a
 contour that was thinned out cuts them, and then a good part deviates there.
+
+**From an image of a good part, take the edge points**, not the boundary of a mask, which goes from pixel to pixel in steps. Use the
+boundary as the prior of the tracker, and the edges that it finds, in order, as the nominal contour. A second image of the same drawn
+part then reads at most 0.18 px off, 0.03 rms. Against the mask's boundary it is 0.44 px, and against the smoothed `curve` of one
+pass, which keeps some of the steps, 0.56. A curve [tracked twice](edge-tracker.md#closed-priors) is as good as the edge points, at 0.16.
 
 ## Too much or too little material
 

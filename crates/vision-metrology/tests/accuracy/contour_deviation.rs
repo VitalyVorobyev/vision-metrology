@@ -14,7 +14,8 @@ use vision_metrology::relate::{
     ContourAlignment, ContourDeviation, ContourDeviationConfig, Tolerance, Verdict,
     contour_deviation,
 };
-use vision_metrology::vm_primitives::gaussian;
+use vision_metrology::segment::{boundaries_of_mask, threshold_binary};
+use vision_metrology::vm_primitives::{Connectivity, gaussian};
 use vision_metrology::{Image, Point2f};
 
 use super::uncertainty::Normal;
@@ -360,6 +361,47 @@ fn a_perfect_part_deviates_at_its_sharp_corner_only() {
     println!("a perfect part: {corner:.3} px at the sharp corner, {rest:.3} elsewhere");
     assert!(corner < 0.9, "{corner} at the corner");
     assert!(rest < 0.2, "{rest} elsewhere");
+}
+
+/// A nominal contour that is taken from an image of a good part, and a second image of that part.
+/// The boundary of a mask goes in steps, and a curve that was tracked from it keeps some of them.
+/// The edge points do not.
+#[test]
+fn a_nominal_from_an_image_is_its_edge_points() {
+    let clean = draw(&place(&outline(Defect::None, 0.25), POSE), None);
+    let (first, second) = (noisy(&clean, 1), noisy(&clean, 2));
+    let mask = threshold_binary(&first, 115);
+    let loops = boundaries_of_mask(&mask, Connectivity::C8);
+    let steps = (loops.iter().max_by_key(|l| l.points.len())).expect("the plate");
+    let steps = Curve::closed(steps.points.clone()).expect("a closed contour");
+
+    let once = track(&first, &steps, 2.0);
+    let mut follow = EdgeTrackConfig::new(PolaritySelect::Rising);
+    follow.spacing = 2.0;
+    follow.tuning.bending_px = 1.0;
+    let mut follow = EdgeTracker::new(follow).expect("a config");
+    let rough = follow.track(&first, &steps, None).expect("a prior");
+    let twice = track(&first, &rough.curve, 2.0);
+    let edges = once
+        .stations
+        .iter()
+        .filter_map(|s| Some(s.hit.ok()?.edge.p));
+    let edges = Curve::closed(edges.collect()).expect("a closed contour");
+    for (name, nominal, low, high) in [
+        ("boundary of the mask", &steps, 0.3, 1.0),
+        ("tracked once", &once.curve, 0.3, 1.0),
+        ("tracked twice", &twice.curve, 0.0, 0.4),
+        ("edge points", &edges, 0.0, 0.2),
+    ] {
+        let edge = track(&second, nominal, 2.0);
+        let got = deviation(&edge, nominal, ContourAlignment::AsPlaced);
+        let worst = 0.5 * got.zone.value;
+        println!(
+            "nominal from an image, {name}: {worst:.3} px, rms {:.3}",
+            got.rms
+        );
+        assert!(low < worst && worst < high, "{name}: {worst}");
+    }
 }
 
 /// The rule for the spacing. With stations a quarter of a defect's width apart, and two and a half

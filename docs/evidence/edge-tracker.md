@@ -175,5 +175,8 @@ of 320 × 200 px, turned by 12.3°, with three corners of radius 24 px and a sha
   | 20 | 10 | 0.52 to 0.96 | 0 |
 
   At 5 px the tracker misses up to three stations in a row, 3.8 px, and the rest read as little as 0.17 of the height.
+- **A nominal contour from an image of the good part**, and a second image of it with other noise. The largest deviation is 0.436 px from
+  the boundary of the mask (rms 0.180), 0.564 from the curve tracked along it once (0.212), 0.163 from the curve tracked
+  twice (0.056), and 0.179 from the edge points of the first pass (0.027).
 - **The largest of many points.** On 2000 perfect contours with independent noise, the largest `|d|` is on average 2.74 standard
   deviations of a point for 100 stations and 3.44 for 1000. One contour in 100 is above 3.87 and 4.32.
