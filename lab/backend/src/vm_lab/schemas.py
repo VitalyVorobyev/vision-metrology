@@ -653,6 +653,7 @@ class EdgesResponse(BaseModel):
     junction_count: int
     line_count: int
     arc_count: int
+    unexplained_count: int = Field(description="stretches of a contour that no line and no arc describes")
     contours: list[FeatureContourOut]
     primitives: list[FeaturePrimitiveOut]
     overlay: list[OverlayPrimitiveOut]

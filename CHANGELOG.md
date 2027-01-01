@@ -58,6 +58,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`segment_polyline` returns the fewest lines and arcs that stay within `max_line_dev` and `max_arc_dev`,** in place of a split that was merged
+  step by step. The limits allow for the noise of the points. Neighbours share their end point, a closed contour gives the same pieces wherever it begins, and **no point is left out without a
+  word**: the result is `ContourSegments`, with the `primitives` and the `unexplained` stretches and why. **Pieces, ends and counts change.**
+  Rounded rectangles come back right in noise of 0.3 px, where all were wrong: 40 of 40 from corners of 15 px on, 35 at 8 px and 19 at 5 px
+  ([evidence](docs/evidence/pcb.md#rounded-shapes-in-noise)). On the outlines of a board photo it is hardly better: 26 points missed where
+  27 were, with 75 pieces right where 67 were. **Shapes with sides under about 12 px, or 20 px in a hexagon, need lower limits**
+  ([evidence](docs/evidence/pcb.md#small-shapes)). `smooth_sigma` and `corner_angle_rad` are gone, and
+  `min_segment_points` is 8 by default, up from 5.
+  It takes more time: 2.9 times the instructions on the edges of a board photo, and 7 to 17 times on thread flanks and rough outlines
+  of 30,000 points ([counts](docs/evidence/pcb.md#pcb-stage-timings)).
+  Also in Python, the npm package and the lab.
 - **Nothing found is never an exception.** In Python, `Caliper.measure` and `measure_pairs` return a sequence with a `reject`,
   and `RibbonCapper.measure` a `RibbonEnd` with its `cap` or `reject`. `MetrologyModel::add` refuses an object that no image can be
   measured with, in place of an error in every later result.
@@ -176,10 +187,17 @@ Rows in bold run without an error and give other results.
 | **`Histogram::percentile` and `stretch_contrast` could take a neighbouring value for a percentage such as 99.9, too high or too low** | **The value at the exact rank. Percentages that `f32` holds exactly, such as 1, 50 and 99, give the same as before** | **nothing** |
 | **`Edge2DDetector` left gaps in edges near 45°, so `min_component_size`, `min_length` or a score cutoff may be set for the pieces** | **Longer edges, up to 5% more edgels and more junctions in texture. Check cutoffs that were only just enough** | **nothing** |
 | **A shape model with more edges than `max_points` scored low, and `min_score` may allow for that** | **The same model, taught again, scores up to 1.0. Raise `min_score` if it was lowered for this. Saved models score as before** | **nothing** |
+| `segment_polyline`, `segment_contour_edge` and Python's `graph.segment_primitives` returned a list of pieces | `ContourSegments`: use `.primitives`, and look at `.unexplained` | the compiler; in Python `TypeError`, when it is iterated |
+| `ContourSegmentConfig::smooth_sigma` and `corner_angle_rad`, in npm `corner_angle_deg` | Remove them. Nothing replaces them | the compiler; the error, at run time |
+| **`ContourSegmentConfig::min_segment_points` was 5 by default, also in Python and the npm package** | **8. An arc of 5 to 7 points goes to its neighbours, takes points from them or is in `unexplained`. Set 5 to get it as it is, and check for arcs at sharp corners** | **nothing** |
+| **`segment_polyline` found shallow roundings at the default limits: 68% of corners of 5 px radius that turn by 60°, and 85% of 8 px at 45°** | **0% and 19%: they are within 1 px of two lines that meet. Set `max_line_dev` to 0.4 to get all of them. Sharp corners that the detector rounds are then arcs too** | **nothing** |
+| **`segment_polyline` cut squares with sides of 8 to 10 px into four lines at the default limits, mostly** | **A square of 8 px is one circle, and one of 10 px often has an arc. Set `max_line_dev` and `max_arc_dev` to 0.5 or less for shapes with sides under 12 px, or 20 px in a hexagon** | **nothing** |
+| **Pieces ended at their own first and last point, and short ones between two others were dropped** | **Neighbours share an end. Check counts and lengths** | **nothing** |
+| **`max_dev` of a piece was at most `max_line_dev` or `max_arc_dev`** | **It can be larger by the noise of the points, `√(L² + (3σ)²)` for a limit `L`, and up to 1.41 times the limit. Read `max_dev` where the limit is a tolerance** | **nothing** |
 | `corr::find(&template, scene, ..)`, `find_topk`, `scale::estimate_scale_moments(&model, scene, ..)`, `estimate_scale_logpolar` and `find_scale_invariant`; in Python also `find_scale_invariant_roi` and `find_scale_invariant_center` | The searched image first: `corr::find(scene, &template, ..)` | the compiler; `TypeError` in Python |
 | Python: `find_shape_model(model_image, roi, scene_image, ..)` | `find_shape_model(scene_image, model_image, roi, ..)` | `TypeError` |
 | Angles in degrees: `max_obliquity_deg` of `MeasureConfig`, `EdgeCaliper` and `RibbonCaliper`, `CorrTemplateTuning::coarse_angle_step_deg` and `min_angle_step_deg`, `LaserProfileConfig::min_incidence_deg`, also in Python | Radians: `max_obliquity`, `coarse_angle_step`, `min_angle_step`, `min_incidence`. Python takes the last three by name only | the compiler; `TypeError` or `AttributeError` in Python. `max_obliquity` by position: `ConfigError` above π. **Nothing for 3.14° or less by position** |
-| npm: `max_obliquity_deg`, `corner_angle_deg` and `angle_range_deg` in the configurations | `max_obliquity`, `corner_angle`, `angle_range`, in radians | the error "unknown field" |
+| npm: `max_obliquity_deg` and `angle_range_deg` in the configurations | `max_obliquity`, `angle_range`, in radians | the error "unknown field" |
 | **npm: `angle_deg` of a match, `start_angle_deg` and `sweep_angle_deg` of an arc** | **`angle`, `start_angle`, `sweep_angle`, in radians** | **`undefined` in JavaScript; the compiler in TypeScript only with types of your own** |
 | `matching::Contrast` | `vision_metrology::Contrast`. In the prelude as before | the compiler |
 | A number for `threshold` of `MeasureConfig`, `EdgeCaliper` and `RibbonCaliper`, `saturation` of `EdgeTrackConfig`, `RibbonCoupling` and `RibbonCapConfig`, and `absent_level` of `EdgeCoupling` and `RibbonCoupling` | `Contrast::Raw(v)`, the same number on the same scale; or `Contrast::GrayLevels` with the full scale of the image | the compiler; `TypeError` in Python |

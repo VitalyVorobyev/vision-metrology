@@ -38,7 +38,7 @@ def test_features(client, ids):
     edges = features("edges", **shapes)
     assert edges["edgel_count"] > 100 and edges["contour_count"] >= 4 and edges["overlay"]
     assert edges["line_count"] + edges["arc_count"] >= 4 and edges["node_count"] > edges["junction_count"] == 0
-    assert features("edges", max_line_dev=5.0, **shapes)["line_count"] > edges["line_count"]
+    assert features("edges", max_line_dev=0.1, **shapes)["arc_count"] > edges["arc_count"]
     lines = features("lsd", downscale_levels=0, density_th=0.5, min_length=15.0)
     assert len(lines["overlay"]) == lines["segment_count"] >= 4
     blobs = features("segment", mode="otsu", min_area=50)

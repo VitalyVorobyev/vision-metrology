@@ -131,6 +131,10 @@ mod translation;
 #[path = "accuracy/shapes_and_laser.rs"]
 mod shapes_and_laser;
 
+// Drawn polygons with rounded corners, cut into lines and arcs.
+#[path = "accuracy/rounded.rs"]
+mod rounded;
+
 // Edges near 45° in noise: in one piece, and followed to their faint end.
 #[path = "accuracy/connectivity.rs"]
 mod connectivity;
@@ -1931,11 +1935,27 @@ const ROWS: &[Row] = &[
     },
     Row {
         // C1-smooth noisy stadium contour primitive segmentation (arc radius err at R=20 px).
-        // Measured: |bias| 0.0148, sigma 0.0301. ~1.5x, rounded.
+        // Measured: |bias| 0.0113, sigma 0.0268. ~1.5x of 0.5.0, rounded.
         name: "contour_primitive_radius",
         measure: shapes_and_laser::contour_primitive_sweep,
         bias_envelope: 0.025,
         sigma_envelope: 0.046,
+    },
+    Row {
+        // Wrong or missing pieces per polygon, noise up to 2 DN. Measured: none of 600, and one
+        // is above the envelope.
+        name: "contour_rounded_polygon_pieces",
+        measure: rounded::wrong_pieces,
+        bias_envelope: 0.05,
+        sigma_envelope: 0.05,
+    },
+    Row {
+        // At 5 DN, the corners of 45° with a radius of 12 px are the worst. Measured: |bias|
+        // 1.100, sigma 0.943. ~1.5x, rounded.
+        name: "contour_rounded_polygon_pieces_noise_5",
+        measure: rounded::wrong_pieces_noisy,
+        bias_envelope: 1.8,
+        sigma_envelope: 1.5,
     },
     Row {
         // Measured: |bias| 0.176, sigma 0.805. ~1.5x, rounded.

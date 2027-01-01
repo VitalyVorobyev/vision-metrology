@@ -290,7 +290,7 @@ pub(super) fn contour_primitive_sweep() -> Measured {
         let mut r_errs = Vec::new();
         for trial in 0..trials {
             let pts = stadium_points(r_true, 30.0, noise, trial);
-            let prims = segment_polyline(&pts, true, &cfg).unwrap();
+            let prims = segment_polyline(&pts, true, &cfg).unwrap().primitives;
             let n_lines = prims
                 .iter()
                 .filter(|p| matches!(p, ContourPrimitive::Line(_)))

@@ -256,7 +256,8 @@ fn contour_primitives_fit_a_disc_and_a_rectangle() {
             _ => panic!("unexpected primitive {p:?}"),
         }
     }
-    assert!(arcs >= 1 && lines == 4, "{arcs} arcs, {lines} lines");
+    assert_eq!((arcs, lines), (1, 4), "{:?}", out.primitives);
+    assert!(out.unexplained.is_empty(), "{:?}", out.unexplained);
     assert!(out.edgel_count > 400 && !out.polylines.is_empty());
 }
 

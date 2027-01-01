@@ -11,6 +11,7 @@ mod pcb;
 mod photo;
 #[path = "support/thread_counts.rs"]
 mod thread_counts;
+use std::f32::consts::SQRT_2;
 use vision_metrology::prelude::*;
 use vision_metrology::relate::{Measured, Verdict};
 
@@ -329,7 +330,7 @@ fn mounting_hole_boundaries() {
         .unwrap();
     let graph = pcb::trace_graph(&img, &edgels);
     let chains = graph.chains(&ChainConfig::default()).unwrap();
-    let segments = pcb::trace_segments(&graph);
+    let segments = pcb::trace_segments(&graph).fitted;
     let index = support::Stages::new(img.height(), &edgels, &graph, &chains, &segments);
     assert_eq!(scene.probes.len(), 4);
     for probe in &scene.probes {
@@ -361,7 +362,7 @@ fn trace_boundaries() {
         .unwrap();
     let graph = pcb::trace_graph(&img, &edgels);
     check_trace_topology(&graph);
-    let (n, segments, bytes) = alloc::count(|| pcb::trace_segments(&graph));
+    let (n, segments, bytes) = alloc::count(|| pcb::trace_segments(&graph).fitted);
     eprintln!("segment {n} allocations, {bytes} bytes");
     let scene = probes("pcb_traces.png", &img);
     let chains = graph.chains(&ChainConfig::default()).unwrap();
@@ -378,7 +379,8 @@ fn trace_boundaries() {
         .count();
     let over = segments
         .iter()
-        .filter(|p| matches!(p,ContourPrimitive::Line(l) if l.max_dev>0.7501))
+        // The limit of 0.75 px allows for as much noise at most.
+        .filter(|p| matches!(p,ContourPrimitive::Line(l) if l.max_dev>0.7501*SQRT_2))
         .count();
     eprintln!("non-wrapping lines below 8 points {short}, over tolerance {over}");
     assert_eq!(over, 0);

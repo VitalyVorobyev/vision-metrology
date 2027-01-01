@@ -7,7 +7,7 @@ polylines into geometric primitives.
 
 <figure>
   <img src="../assets/showcase-contours.png" alt="Traces of a circuit board outlined by fitted lines and arcs" width="640" />
-  <figcaption>Part of a circuit board without solder joints, at four times the photo's size. Fitted lines (green) and arcs (amber) follow 99% of the outlines within 2 px. An AI model, not a person, read the outlines and the widths from the photo. The 3 false pieces (rose) are two reflections and a bit of rim that the reading left out, and the rose dots are gaps. At the 16 cyan stations the width of the trace has an rms error of 0.38 px, where its two readings differ by 0.37 px. Outlines moved by 1 px fail the check. Short straight runs are often fitted as shallow arcs, and corners are left open.</figcaption>
+  <figcaption>Part of a circuit board without solder joints, at four times the photo's size. Fitted lines (green) and arcs (amber) follow 99% of the outlines within 2 px. An AI model, not a person, read the outlines and the widths from the photo. The false piece (rose) is a bright spot in a via, the rose dots are points of the outlines that no piece follows, and the violet stretch is neither a line nor an arc. At the 16 cyan stations the width of the trace has an rms error of 0.36 px, where its two readings differ by 0.37 px. Outlines moved by 1 px fail the check.</figcaption>
 </figure>
 
 ## Building `ContourGraph`
@@ -101,31 +101,65 @@ for edge in &graph.edges {
 ## Line & Arc Primitive Segmentation
 
 Requires both the `contour` and `fit` Cargo features (both enabled by default). `segment_polyline`
-and `segment_contour_edge` split an ordered point sequence into geometric `ContourPrimitive::Line`
-and `ContourPrimitive::Arc` spans.
+cuts an ordered point sequence into lines and arcs, and `segment_contour_edge` does so for one edge of
+a graph. For a whole outline, give the points of a chain to `segment_polyline`:
 
-Corner detection uses a stride derived from `smooth_sigma` to compare
-turning angles. Use `smooth_polyline` separately for Gaussian smoothing.
-The segmentation step fits raw points, considers line and arc candidates,
-and greedily merges adjacent spans. Where both a line and an arc fit within
-tolerance, the arc is taken when the line's RMS is more than 1.35 times the
-arc's. This depends only on the points of the span. Each result meets the
-configured minimum support and its line or arc deviation limit. Unsupported
-spans leave gaps. Inspect inclusive point ranges to locate them. A repeated
-closing point counts once.
+```rust
+# fn main() -> Result<(), vision_metrology::Error> {
+use vision_metrology::prelude::*;
 
-Two results can surprise:
+// 40 px straight on, then a quarter of a circle of radius 20 px.
+let mut points: Vec<Point2f> = (0..40).map(|i| Point2f::new(i as f32, 50.0)).collect();
+points.extend((0..=31).map(|i| {
+    let (sin, cos) = (i as f32 / 20.0).sin_cos();
+    Point2f::new(40.0 + 20.0 * sin, 70.0 - 20.0 * cos)
+}));
 
-- **A short stretch of a straight edge can come back as a shallow arc,** because
-  noise alone bends it. Of five-point stretches, 15 % do when the points are
-  0.08 px off the edge (RMS) and 37 % at 0.16 px; from about 12 points on it is
-  rare. Where only lines make sense, raise `min_segment_points` or refit the
-  stretch with `fit_line`.
-- **A gentle arc and its tangent line can come back as one arc,** when one circle
-  fits both within `max_arc_dev`. With the default of 1 px, a 60 px line and an
-  arc of radius 367 px over 10.5° give one arc of radius 666 px. With
-  0.5 px for `max_line_dev` and `max_arc_dev` and 5° for `min_arc_sweep_rad` they
-  come back as a line and an arc of 367 px.
+let found = segment_polyline(&points, false, &ContourSegmentConfig::default())?;
+let [ContourPrimitive::Line(line), ContourPrimitive::Arc(arc)] = &found.primitives[..] else {
+    panic!("{found:?}");
+};
+assert!((arc.circle.radius - 20.0).abs() < 0.1);
+assert_eq!(line.end, arc.start);
+assert!(found.unexplained.is_empty());
+# Ok(())
+# }
+```
 
-In Python, call `vm.segment_polyline` for one ordered polyline or
-`graph.segment_primitives()` for a `vm.ContourGraph`.
+The result has **the fewest pieces that each stay within your limits**, `max_line_dev` and `max_arc_dev`. Of
+equally many, it has the ones that fit best. So the limits decide how finely a contour is cut. A part that is
+a little out of round stays one arc, and a lower limit shows where it is not round. Where a line and an arc
+both stay within the limits, the piece is a line unless its points show a curve.
+
+- **The limits allow for noise.** A limit $L$ holds as $\sqrt{L^2 + (3\sigma)^2}$, with the noise $\sigma$ of a point,
+  which is measured on the contour, and as $1.41 L$ at most. Read `max_dev` to see how far the points of a piece are off.
+- **Every point is in one place:** in the `range` of a piece, or in one of the `unexplained`
+  stretches. Each of these says why: points that are not finite, too few points, or no line and no arc within
+  the limits. A repeated closing point counts once.
+- **Neighbours share their end point.** It is where the two shapes meet, or halfway between them
+  where they only come close. When that is far from the data, the end is at the data. Across a gap before a corner no such
+  place is within the limits of both pieces, and each keeps its own end. A smooth join of a line and an arc is found, but
+  the two need not be exactly tangent.
+- **A closed contour has no first point.** Beginning elsewhere on it gives the same pieces, and so does going round the other way, but for rare
+  cases in noise.
+
+Five results can surprise:
+
+- **What fits one piece within the limits is one piece.** A 60 px line and an arc of radius 367 px over 10.5° are one arc at the default
+  limits of 1 px. Squares with sides under 12 px and hexagons with sides under 20 px are not reliable
+  there, and a square of 8 px is one circle. With limits of 0.5 px, sides of 10 and 14 px are enough
+  ([evidence](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/evidence/pcb.md#small-shapes)). Set the limits well below the smallest detail that matters.
+- **A rounded corner needs about 8 points to be an arc.** That is a radius of 5 px at 90° and
+  of 12 px at 60°. A shorter rounding belongs to the two lines beside it when they stay within the limits, takes points from them when they do
+  not, and is otherwise an unexplained stretch. The
+  [evidence](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/evidence/pcb.md#rounded-corners)
+  has the counts over radii, angles and noise.
+- **A shallow rounding is two lines at the default limits,** because it stays within 1 px of them: a radius of 5 px at 60°, and mostly 8 px at 45°. Set
+  `max_line_dev` to 0.4 to get an arc there. The edge detector rounds sharp corners too, and with this limit those become arcs as well.
+- **With `min_segment_points` at 5, small arcs are right, and there are arcs that should not be.** A radius of 3 px at 90° is found.
+  But the edge detector rounds a sharp corner over about 5 points too, and most sharp squares get an arc.
+- **An arc that sweeps less than `min_arc_sweep_rad`, 10° by default, comes back as lines.**
+
+In Python, call `vm.segment_polyline(chain.points, chain.closed)` for one ordered polyline or
+`graph.segment_primitives()` for every edge of a `vm.ContourGraph`. Both give `primitives` and
+`unexplained`.

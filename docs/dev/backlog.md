@@ -212,9 +212,13 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   response's σ keeps the locking index near that of the parabola
   ([edges and calipers](../evidence/edges-and-calipers.md)). A window that follows the response width, or a baseline subtracted
   before the centroid, would remove the need to choose it.
-- **Fitted contour pieces have no polarity, no covariance and no shared corners.** A width between two pieces needs all three: which side is
-  bright, how certain each edge is, and where two pieces meet. On the trace photo 321 of 393 consecutive pairs of lines meet within 10 px
-  (audit of 2026-12-26, not repeated), so corners could be their crossings.
+- **Fitted contour pieces have no polarity and no covariance.** A width between two pieces needs both: which side is
+  bright, and how certain each edge is.
+- **`segment_polyline` takes seconds on some long contours.** Two shapes still cost the cube of their points: a ring
+  with ripple of 0.95 px and one spike of 5 px, and a zigzag 1.8 px high with one spike. 30,000 points took 2.9 and
+  2.3 s on a busy machine, 10,000 under 0.1 s. Nearly straight noise of σ 0.5 px takes [6 s](../evidence/pcb.md#pcb-stage-timings).
+- **The first guess of `fit_circle`** in `fit/circle.rs` mixes the polynomials of Taubin and Pratt. The least-squares
+  steps after it hide the difference. `contour/moments.rs` has Taubin's.
 
 ## Mosaic
 

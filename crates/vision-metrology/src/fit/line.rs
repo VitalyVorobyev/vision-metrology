@@ -95,8 +95,7 @@ pub fn fit_line(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Line2f>, Error> 
     };
 
     let (line, normal) = solve_weighted(subset.iter().map(|&p| (p, 1.0)))?;
-    // Contour segmentation fits every candidate span this way, so the plain fit
-    // allocates only the index list it returns.
+    // The plain fit allocates only the index list it returns.
     if cfg.loss == RobustLoss::None {
         let used = agreed.unwrap_or_default();
         // The closed form is the best fit.

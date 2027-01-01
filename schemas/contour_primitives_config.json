@@ -38,20 +38,12 @@
       "minimum": 0.01,
       "default": 1.0
     },
-    "corner_angle": {
-      "type": "number",
-      "format": "float",
-      "description": "Turning angle treated as a corner, radians, `[0.01, π]`.",
-      "minimum": 0.01,
-      "maximum": 3.1415927,
-      "default": 0.61086524
-    },
     "min_segment_points": {
       "type": "integer",
       "format": "uint",
       "minimum": 0,
       "description": "Fewest points of a primitive.",
-      "default": 5
+      "default": 8
     },
     "polyline_tolerance": {
       "type": "number",

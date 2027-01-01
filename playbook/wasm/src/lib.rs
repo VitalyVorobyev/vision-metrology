@@ -119,7 +119,6 @@ mod tests {
             &ContourPrimitivesConfig {
                 max_line_dev: 0.75,
                 max_arc_dev: 0.75,
-                corner_angle: 28f32.to_radians(),
                 min_component_size: 8,
                 ..Default::default()
             },

@@ -68,8 +68,14 @@ def contour_graph(img, s, inputs):
     graph = vm.build_contour_graph(img, vm.Edge2DConfig(**pick(s, *EDGE)),
                                    min_component_size=s["min_component_size"])
     chains = graph.chains(max_gap=s["max_gap"], min_radius=s["min_radius"])
-    pieces = [p for one in graph.segment_primitives(vm.ContourSegmentConfig(**pick(
-        s, "max_line_dev", "max_arc_dev", "min_segment_points"))) for p in one]
+    found = graph.segment_primitives(vm.ContourSegmentConfig(**pick(
+        s, "max_line_dev", "max_arc_dev", "min_segment_points")))
+    # Release 0.5 returns a list of pieces and is silent about the rest.
+    pieces = [p for one in found for p in getattr(one, "primitives", one)]
+    stretches = [(line, u) for line, one in zip(graph.polylines(), found, strict=True)
+                 for u in getattr(one, "unexplained", [])]
+    left = [(line[i % len(line)], u.reason) for line, u in stretches for a, b in [u.range]
+            for i in range(a, (b if b >= a else b + len(line)) + 1)]
     lines = [p for p in pieces if p.kind == "line"]
     arcs = [p for p in pieces if p.kind == "arc"]
     fit = {"rms": lambda ps: rounded(p.rms for p in ps),
@@ -83,6 +89,8 @@ def contour_graph(img, s, inputs):
         Layer("arc", "Arc pieces", "lines", [arc_points(p) for p in arcs], "series-2",
               facts={"radius": rounded(p.circle.r for p in arcs),
                      **{name: f(arcs) for name, f in fit.items()}}),
+        Layer("unexplained", "Neither line nor arc", "points", [flat(p) for p, _ in left], "defect",
+              facts={"reason": [why for _, why in left]}),
         Layer("piece-end", "Ends of pieces", "points",
               [flat(q) for p in pieces for q in (p.start, p.end)], "label"),
         Layer("chain", "Chains", "lines",
@@ -98,7 +106,8 @@ def contour_graph(img, s, inputs):
                for p, loop in zip(polylines, loops, strict=True)],
               "cycle", visible=False, facts={"length": rounded(graph.edge_lengths(), 1)}),
     ]
-    return layers, {"lines": len(lines), "arcs": len(arcs), "chains": len(chains)}
+    return layers, {"lines": len(lines), "arcs": len(arcs), "unexplained": len(stretches),
+                    "chains": len(chains)}
 
 
 def line_segments(img, s, inputs):

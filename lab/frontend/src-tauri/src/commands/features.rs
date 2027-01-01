@@ -91,6 +91,8 @@ pub struct EdgesResponse {
     pub junction_count: usize,
     pub line_count: usize,
     pub arc_count: usize,
+    /// Stretches of a contour that no line and no arc describes.
+    pub unexplained_count: usize,
     pub contours: Vec<FeatureContourOut>,
     pub primitives: Vec<FeaturePrimitiveOut>,
     pub overlay: Vec<OverlayPrimitiveOut>,
@@ -129,6 +131,7 @@ pub fn features_edges(state: &AppState, req: EdgesRequest) -> AppResult<EdgesRes
     let mut junction_count = 0usize;
     let mut line_count = 0usize;
     let mut arc_count = 0usize;
+    let mut unexplained_count = 0usize;
 
     if req.build_contours {
         let conn = if req.connectivity == 4 {
@@ -205,9 +208,29 @@ pub fn features_edges(state: &AppState, req: EdgesRequest) -> AppResult<EdgesRes
                 }
             }
 
-            if req.segment_primitives && edge.points.len() >= req.min_segment_points {
+            if req.segment_primitives {
                 let total_pts = edge.points.len();
-                for prim in segment_polyline(&edge.points, edge.is_loop, &seg_cfg)? {
+                let found = segment_polyline(&edge.points, edge.is_loop, &seg_cfg)?;
+                unexplained_count += found.unexplained.len();
+                for stretch in &found.unexplained {
+                    let (first, mut last) = stretch.range;
+                    if last < first {
+                        last += total_pts;
+                    }
+                    for k in first..last {
+                        let (a, b) = (edge.points[k % total_pts], edge.points[(k + 1) % total_pts]);
+                        overlay.push(OverlayPrimitiveOut {
+                            kind: "segment",
+                            tone: Some("defect"),
+                            x1: Some(a.x),
+                            y1: Some(a.y),
+                            x2: Some(b.x),
+                            y2: Some(b.y),
+                            ..Default::default()
+                        });
+                    }
+                }
+                for prim in found.primitives {
                     match prim {
                         ContourPrimitive::Line(l) => {
                             line_count += 1;
@@ -308,6 +331,7 @@ pub fn features_edges(state: &AppState, req: EdgesRequest) -> AppResult<EdgesRes
         junction_count,
         line_count,
         arc_count,
+        unexplained_count,
         contours: contours_out,
         primitives: primitives_out,
         overlay,

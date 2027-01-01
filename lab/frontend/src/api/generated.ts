@@ -1143,6 +1143,11 @@ export interface components {
             overlay: components["schemas"]["OverlayPrimitiveOut"][];
             /** Primitives */
             primitives: components["schemas"]["FeaturePrimitiveOut"][];
+            /**
+             * Unexplained Count
+             * @description stretches of a contour that no line and no arc describes
+             */
+            unexplained_count: number;
         };
         /** FeatureContourOut */
         FeatureContourOut: {

@@ -315,7 +315,7 @@ a step of 2 mm around the height at which the sheet is pivoted, 300 mm away:
 
 ## What was left out
 
-**Splitting a profile into its pieces automatically.** `segment_polyline` on points scaled to
+**Splitting a profile into its pieces automatically.** `segment_polyline` as of 0.5.0 on points scaled to
 pixels, with a tolerance of 3 and 5 times the scatter, found the pieces of a flank or a bend, a
 level and a step in 2 of 1080 profiles. Speckle that several samples share looks like short lines
 and arcs. So the caller names the ranges.

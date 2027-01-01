@@ -17,6 +17,7 @@ pub const GREEN: [u8; 3] = [61, 220, 132];
 pub const CYAN: [u8; 3] = [51, 198, 227];
 pub const AMBER: [u8; 3] = [242, 169, 61];
 pub const ROSE: [u8; 3] = [255, 107, 107];
+pub const VIOLET: [u8; 3] = [196, 130, 255];
 pub const WHITE: [u8; 3] = [255, 255, 255];
 pub const BACKGROUND: Rgb<u8> = Rgb([11, 20, 38]);
 

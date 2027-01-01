@@ -72,10 +72,36 @@ fn arc(center: Point2f, radius: f32, from: f32, sweep: f32) -> Vec<Point2f> {
     (0..=n).map(|i| on(at(i))).collect()
 }
 
+/// The polyline with an arc in place of each inner corner, tangent to both sides. The arc takes
+/// at most half of the shorter side.
+fn rounded(line: &[Point2f], radius: f32) -> Vec<Point2f> {
+    let Some((&first, &last)) = line.first().zip(line.last()) else {
+        return Vec::new();
+    };
+    let mut out = vec![first];
+    for c in line.windows(3) {
+        let (back, on) = (c[0] - c[1], c[2] - c[1]);
+        let half = 0.5 * back.angle(&on);
+        let cut = (radius / half.tan()).min(0.5 * back.norm().min(on.norm()));
+        let (u, v) = (back.normalize(), on.normalize());
+        let centre = c[1] + (u + v).normalize() * (cut / half.cos());
+        let (a, b) = (c[1] + u * cut - centre, c[1] + v * cut - centre);
+        let sweep = (a.x * b.y - a.y * b.x).atan2(a.dot(&b));
+        out.extend(arc(centre, a.norm(), a.y.atan2(a.x), sweep));
+    }
+    out.push(last);
+    out
+}
+
 impl Outline {
-    fn points(&self) -> Result<Vec<Point2f>> {
+    fn points(&self, corner: f32) -> Result<Vec<Point2f>> {
         if let Some(line) = &self.line {
-            return Ok(line.iter().map(|p| Point2f::new(p[0], p[1])).collect());
+            let line: Vec<_> = line.iter().map(|p| Point2f::new(p[0], p[1])).collect();
+            return Ok(if corner > 0.0 {
+                rounded(&line, corner)
+            } else {
+                line
+            });
         }
         let ([x, y], r) = self.circle.context("an outline is a line or a circle")?;
         let (from, sweep) = (self.from.to_radians(), self.sweep.to_radians());
@@ -154,15 +180,24 @@ impl Labels {
         }
     }
 
+    /// The median of the read widths, px.
+    pub fn trace_width(&self) -> f32 {
+        let mut all: Vec<f32> = self.widths.iter().map(Width::value).collect();
+        all.sort_by(f32::total_cmp);
+        all[all.len() / 2]
+    }
+
     fn inside(&self, p: Point2f) -> bool {
         let r = self.region();
         (r.x..r.x + r.width).contains(&p.x) && (r.y..r.y + r.height).contains(&p.y)
     }
 
-    pub fn score(&self, pieces: &[Vec<Point2f>]) -> Result<Report> {
+    /// `corner` is the radius of the corners of the outlines, 0 for sharp ones as they were read. A
+    /// real corner is round: the reading, not the piece, is wrong there.
+    pub fn score(&self, pieces: &[Vec<Point2f>], corner: f32) -> Result<Report> {
         let mut truth = Vec::new();
         for outline in &self.outlines {
-            truth.extend(walk(&outline.points()?, 1.0));
+            truth.extend(walk(&outline.points(corner)?, 1.0));
         }
         let near = |list: &[(Point2f, Vec2f)], (p, d): (Point2f, Vec2f)| {
             list.iter()

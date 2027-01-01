@@ -11,7 +11,8 @@ use crate::bench::{Clock, TaskBenchmark};
 use crate::claim::{claim, moves};
 
 use crate::draw::{
-    AMBER, BACKGROUND, CYAN, Figure, GREEN, HEIGHT, ROSE, WIDTH, gray_to_rgb, grid, save_asset,
+    AMBER, BACKGROUND, CYAN, Figure, GREEN, HEIGHT, ROSE, VIOLET, WIDTH, gray_to_rgb, grid,
+    save_asset,
 };
 use crate::photo::load_source;
 use crate::traces::{self, Labels};
@@ -299,29 +300,34 @@ pub fn run_contours_and_primitives(clock: &Clock) -> Result<TaskBenchmark> {
             .expect("a valid config");
         pcb::trace_segments(&pcb::trace_graph(image, &edgels))
     };
-    let time = clock.time("contours", 2, 10, || fitted(&photo.luma).len());
-    let prims = fitted(&photo.luma);
+    let time = clock.time("contours", 2, 10, || fitted(&photo.luma).fitted.len());
+    let found = fitted(&photo.luma);
+    let (prims, unexplained) = (found.fitted, found.unexplained);
     let pieces: Vec<Vec<Point2f>> = prims.iter().map(traces::points).collect();
-    let report = labels.score(&pieces)?;
+    let report = labels.score(&pieces, 0.0)?;
+    let round = labels.score(&pieces, labels.trace_width())?;
 
     // Wrong on purpose. Taking 1 px off every bright side makes each trace 2 px narrower.
     let narrow = fitted(&FilterWorkspace::new().erode_gray(&photo.luma, 1)?);
-    let narrow: Vec<_> = narrow.iter().map(traces::points).collect();
+    let narrow: Vec<_> = narrow.fitted.iter().map(traces::points).collect();
     let thinned: Vec<_> = pieces.iter().step_by(2).cloned().collect();
     let mut wrong = vec![
-        ("traces 2 px narrower", labels.score(&narrow)?),
-        ("every other piece left out", labels.score(&thinned)?),
+        ("traces 2 px narrower", labels.score(&narrow, 0.0)?),
+        ("every other piece left out", labels.score(&thinned, 0.0)?),
     ];
     for (way, by) in moves(1.0) {
         let moved = pieces.iter().map(|p| p.iter().map(|q| q + by).collect());
-        wrong.push((way, labels.score(&moved.collect::<Vec<Vec<Point2f>>>())?));
+        wrong.push((
+            way,
+            labels.score(&moved.collect::<Vec<Vec<Point2f>>>(), 0.0)?,
+        ));
     }
     claim(
         "traces",
         |r: &traces::Report| {
             let (mean, rms) = r.width_error();
-            r.covered >= 0.98
-                && r.wrong.len() <= 3
+            r.covered >= 0.99
+                && r.wrong.len() <= 2
                 && r.widths.iter().all(Option::is_some)
                 && mean.abs() < 0.35
                 && rms < 0.5
@@ -368,6 +374,9 @@ pub fn run_contours_and_primitives(clock: &Clock) -> Result<TaskBenchmark> {
         let line = matches!(prims[i], ContourPrimitive::Line(_));
         fig.polyline(&pieces[i], 2.6, if line { GREEN } else { AMBER });
     }
+    for points in &unexplained {
+        fig.polyline(points, 2.6, VIOLET);
+    }
     for &i in &report.wrong {
         fig.polyline(&pieces[i], 3.4, ROSE);
     }
@@ -391,8 +400,11 @@ pub fn run_contours_and_primitives(clock: &Clock) -> Result<TaskBenchmark> {
         pixel_format: "u8".into(),
         task: "Trace the outlines of copper as fitted lines and arcs, and measure the width of the traces, in a part of the photo without solder joints. The time is for the whole photo.".into(),
         output_summary: format!(
-            "{:.0}% of the outlines followed within 2 px, {} false pieces: two reflections, and a bit of rim that the reading left out. {} widths: rms error {rms:.2} px, mean {mean:+.2} px, where two readings differ by 0.37 px. An AI model, not a person, read the outlines and widths from the photo",
+            "{:.1}% of the outlines followed within 2 px, {} points missed, or {} with the corners of the outlines rounded to one trace width. {} right pieces and {} false. {} widths: rms error {rms:.2} px, mean {mean:+.2} px, where two readings differ by 0.37 px. An AI model, not a person, read the outlines and widths from the photo",
             100.0 * report.covered,
+            report.missed.len(),
+            round.missed.len(),
+            report.right.len(),
             report.wrong.len(),
             report.widths.len(),
         ),

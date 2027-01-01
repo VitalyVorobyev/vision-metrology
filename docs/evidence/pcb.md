@@ -68,18 +68,32 @@ single outline.
 from enlarged crops, before any result of the library was drawn on this part. A second reading differs by 0.72 px (rms) for an
 outline, 1.44 px at worst, and by 0.37 px for a width. An outline is where copper turns into its dark border.
 
-| | Result | The figure fails |
-|---|---:|---:|
-| Outlines followed within 2 px, by a piece within 25° of their direction | 99.2% | under 98% |
-| Right pieces / false pieces | 68 / 3 | over 3 false |
-| Stations with both edges | 16 of 16 | under 16 |
-| Width: mean error / rms error | −0.25 / 0.38 px | from 0.35 / 0.5 px |
+| | 0.5.0 | Now | The figure fails |
+|---|---:|---:|---:|
+| Outlines followed within 2 px, by a piece within 25° of their direction | 99.2%, 27 points missed | 99.2%, 26 points missed | under 99% |
+| The same with the corners of the outlines rounded to one trace width, 7.4 px | | 20 points missed | |
+| Right pieces / false pieces | 67 / 2 | 75 / 1 | over 2 false |
+| Median length of a right piece | 34 px | 30 px | |
+| Arcs of 20° or more among them | 24 | 30 | |
+| Stations with both edges | 16 of 16 | 16 of 16 | under 16 |
+| Width: mean error / rms error | −0.26 / 0.38 px | −0.21 / 0.36 px | from 0.35 / 0.5 px |
 
-- **The false pieces** are a bright spot in one via, a reflection on a rim, and a bit of rim that the reading left out.
+Both versions cut the same chains of the same edges here. On the edges of the graph, without chains, 0.5.0 misses 26 points and has 68 right and
+3 false pieces, and now it is 21, 76 and 2. **On this photo the new choice of pieces is hardly better in what it follows.** What it is better at shows on drawn shapes:
+[noise](#rounded-shapes-in-noise) and [corners](#rounded-corners).
+
+- **The points that are lost** lie where a trace bends beside a via:
+  - 9 at the inner side of the bend near (752, 128). One arc of radius 41 px stays within 0.56 px of what 0.5.0 cut into short pieces. Its direction is off by more than 25°.
+  - 6 at the shoulder of the via near (661, 12), where 0.5.0 lost 5.
+  - 11 in ones and twos. Some of these are at corners that are sharp in the reading and round in the copper.
+  - 0.5.0 lost 4 at (704, 116), where 2 are lost now, and 3 each at (743, 130) and (803, 156), where none is.
+- **The false piece** is a bright spot in one via.
+- **Pieces can be farther off than `max_line_dev` and `max_arc_dev`,** because these allow for the noise of the points. In the whole photo 66 of 1739 pieces are beyond
+  the 0.75 px of this recipe, the worst by 0.31 px. Three quarters of them have at most 20 points.
 - **The error of a width is as large as the difference between two readings**, so the labels cannot say which part of it is the library's.
-  Calipers of the library on the same stations agree with the fits to 0.16 px (rms). They are a cross-check, not the truth.
-- **What the numbers do not show:** short straight runs beside a via are often fitted as shallow arcs, and corners stay open by a pixel or
-  two. The kind of a piece and its ends are not scored.
+  Calipers of the library on the same stations agree with the fits to 0.15 px (rms). They are a cross-check, not the truth.
+- **What the numbers do not show:** short straight runs beside a via are sometimes fitted as shallow arcs. The kind of a piece and its ends are
+  not scored. Stretches in the figure that neither a line nor an arc describes are drawn in violet.
 - **Without the library:** where the grey value crosses half its height, the same 16 widths differ from the labels by −0.16 px on average and 0.18 px
   rms, and the 40 outlines by 0.76 px rms. A second such check, by another reviewer, cut the widths square to the trace and gave −0.18, 0.32 and 0.73 px. The scripts are not kept.
 - **Wrong results fail:** traces 2 px narrower, every other piece left out, and all pieces moved by 1 px up, down, left or right. An error common
@@ -182,6 +196,94 @@ Nearly all wrong joins are where texture touches a rim and leaves it at a small 
 1 scored join in 15 to 45 is wrong. Look at the shape of such a chain, not at its gaps. `cargo test --release -p vision-metrology --all-features --test
 contour_chains -- --ignored --nocapture` prints the scenes.
 
+### Rounded corners
+
+Regular polygons with sides of 40 px and round corners are drawn 100 grey levels brighter than their surroundings, with a blur of
+σ 1 px. Each cell has ten angles against the pixel grid. An answer is right when it has one line per side, one arc per corner and
+nothing else. With `min_segment_points` at 5, these are right of 40, at 0, 1, 2 and 5 grey levels of noise together:
+
+| Corner radius | Turns by 120° | 90° | 60° | 45° |
+|---|---:|---:|---:|---:|
+| 3 px | 40 | 40 | **0** (0.46 px) | **0** (0.25 px) |
+| 5 px | 40 | 40 | 34 (0.77 px) | **0** (0.41 px) |
+| 8 px | 40 | 40 | 40 | **16** (0.66 px) |
+| 12 px | 40 | 40 | 40 | 34 (0.99 px) |
+| 20 px | 40 | 40 | 40 | 40 |
+| 40 px | 40 | 40 | 40 | 40 |
+
+In brackets is what the rounding takes off the sharp corner. Below about 0.75 px the corner comes back as two lines that meet. Above
+that all 600 answers up to 2 grey levels are right, and 188 of 200 at 5: the 45° corners of radius 12 px and the 60° ones of 5 px are right in 4 of 10.
+`cargo test --release -p vision-metrology --all-features --test accuracy rounded -- --ignored --nocapture` prints every cell.
+
+**By default a piece needs 8 points.** A shorter rounding goes to the two lines beside it when they stay within their limits, takes points
+from them when it stays an arc over the same bend, and is otherwise an unexplained stretch. Right answers of 40, and the median radius
+without noise:
+
+| Corner radius | 120° | 90° | 60° | 45° |
+|---|---:|---:|---:|---:|
+| 3 px | 40, 3.2 px | **0**, 3.8 px | 0 | 0 |
+| 5 px | 40, 4.9 px | 39, 5.1 px | **0** | 0 |
+| 8 px | 40, 7.9 px | 40, 8.0 px | 23, 8.2 px | 0, 8.7 px |
+| 12 px | 40, 12.0 px | 40, 12.0 px | 40, 12.0 px | 18, 12.1 px |
+| 20 and 40 px | 80 | 80 | 80 | 80 |
+
+The others are two lines that meet, because the corner is within 1 px of them. So **shallow roundings that 0.5.0 found are lost at the
+default limits.** At 1 grey level of noise and 40 angles, these are the corners that come back as arcs, and the shapes that are right of 40:
+
+| | Radius 5 px at 60° | 8 px at 60° | 8 px at 45° | 12 px at 45° | Right sharp squares, 2 grey levels |
+|---|---:|---:|---:|---:|---:|
+| 0.5.0 | 68%, 0 | 97%, 33 | 85%, 0 | 94%, 21 | 86 of 90 |
+| Now | **0%**, 0 | 83%, 9 | **19%**, 0 | 92%, 16 | 90 of 90 |
+| `max_line_dev` 0.4 px | 100%, 40 | 100%, 40 | 100%, 40 | 100%, 40 | **0 of 90** |
+| `min_segment_points` 5 | 100%, 40 | 100%, 40 | 90%, 18 | 100%, 40 | **0 of 90** |
+
+Both settings bring them back, with an arc at sharp corners too. With 8 points the radius reads high, 6.1 px for 5 and 8.9 for 8 at 45°. With 5 points it is
+5.3 and 8.4 px.
+
+**Sharp corners:** at 60 angles, squares without blur gave 54 closed outlines. By default all 54 are four lines. With 5 points 36 are, and the others
+have an arc at a corner, over which the detector has spread the points. With a blur of σ 1 px, none of 88 is right with 5 points, and all are by default.
+
+### Rounded shapes in noise
+
+Points 1 px apart on rectangles of 80 × 50 px, or larger where the corner needs it, with white noise on each coordinate, at the default limits. Right answers of 40, four lines and four arcs:
+
+| Corner radius | 0.5.0, 0.1 px of noise | Now | 0.5.0, 0.3 px | Now |
+|---|---:|---:|---:|---:|
+| 5 px | 29 | 40 | 0 | 19 |
+| 8 px | 40 | 40 | 0 | 35 |
+| 15 px | 40 | 40 | 0 | 40 |
+| 40 px | 40 | 40 | 0 | 40 |
+| 200 px | 38 | 40 | 0 | 40 |
+
+**A slow form error within the limits cuts nothing.** An arc of 60 px radius over 90° with two periods of 0.5 px is one arc in each of 20 trials, as in
+0.5.0. At noise of 0.1 px the pieces of 200 rounded rectangles are the same from any first point, and
+no radius moves by more than 0.05 px when the points are reversed, turned by 90° or mirrored. That holds at 0.2 px too. **It happens
+on other shapes.** On 200 smaller and more varied ones, with sides of 30 to 140 px and radii from 4 px, one of these moves a radius by more in 1 or 2 at 0.1 px, by up to
+0.83 px, and in 1 by 2.3 px at 0.2. At 0.3 px up to 9 of 200 have other pieces.
+
+**It is most frequent where a rounding is near what the limits hide.** On 360 polygons with sides of 40 px and corners of 2 to 8 px radius at 90°, 60° and
+45°, at the limits of 0.75 px, reversing, turning by 90° or 180° or mirroring gives other pieces in 1 to 3 without noise, 2 to 13 at 0.05 px, 11 to 23 at 0.1 px,
+10 to 20 at 0.2 px and 51 to 71 at 0.3 px. At the default limits it is 6 to 15, 5 to 28, 13 to 18 and 20 to 34. A corner is then an arc one way and two lines the other.
+
+### Small shapes
+
+Points 1 px apart on polygons with sharp corners, 60 angles and places each. Right answers at the default limits of 1 px, without noise and at 0.1 px:
+
+| Shape, length of a side | 0.5.0 | Now | Now, limits of 0.5 px |
+|---|---:|---:|---:|
+| Square, 8 px | 39 / 27 | **0 / 0** | 60 / 44 |
+| Square, 10 px | 60 / 44 | 52 / 25 | 60 / 57 |
+| Square, 12 px | 60 / 57 | 60 / 60 | 60 / 60 |
+| Hexagon, 10 px | 0 / 5 | 0 / 0 | 60 / 42 |
+| Hexagon, 14 px | 60 / 56 | 55 / 34 | 60 / 60 |
+| Hexagon, 20 px | 60 / 58 | 60 / 60 | 60 / 60 |
+| Rectangle, 6 × 30 px | 46 / 36 | **0 / 0** | 0 / 0 |
+
+**Squares with sides under 12 px and hexagons with sides under 20 px are not reliable at the default limits.** A square of 8 px is within 1 px of
+a circle, and 58 of 60 come back as one. A side of 6 px has fewer than the 8 points of a piece. A limit that shrinks with the piece was tried, at
+2 to 8% of its extent. From 4% on, 14 px hexagons were no better (34 or 35 of 60). At 3% they and the squares were right, but of the rounded
+rectangles with corners of 8 px in noise of 0.3 px only 2 of 40 were, in place of 35.
+
 ### Pose limits
 
 A synthetic L-shaped bracket is searched at a minimum score of 0.6.
@@ -223,13 +325,35 @@ image decoding, Python conversion and overlay rendering.
 | Fit primitives on graph edges | 16.4 ms | 16.3–16.4 ms |
 | Detect, build and fit together | 26.5 ms | 26.5–26.5 ms |
 
+**The last two rows were timed at commit 70b7ba00, after 0.5.0 and before the present choice of pieces,** which has not been timed on a quiet machine. It takes more
+processor instructions, in millions. Each count is the difference between runs with more and with fewer passes over the same contours, so
+start-up and loading are not in it:
+
+| Contours | 0.5.0 | Now | Ratio |
+|---|---:|---:|---:|
+| Edges of this photo, limits of 0.75 px | 253 | 737 | 2.9 |
+| Chains of the Arduino board | 136 | 553 | 4.1 |
+| Chains of the bearing | 84 | 169 | 2.0 |
+| 12 rounded rectangles of 80 × 50 px | 28 | 41 | 1.5 |
+| 50 squares of 48 px, noise of 0.05 px | 9.6 | 56 | 5.8 |
+| Thread flanks 3 px high, one thread per 40 px, 10,000 points | 89 | 964 | 11 |
+| The same, 30,000 points | 799 | 5594 | 7 |
+| Closed rough outline, 30,000 points | 126 | 2153 | 17 |
+| Closed random walk, 10,000 points | 27 | 1728 | 63 |
+
+At best the 30,000 points of the thread took 0.44 s, the rough outline 0.13 s and the walk 0.11 s, on a busy machine. The work grows with the square of
+the number of flanks.
+
+**Long noisy contours still take seconds.** 30,000 nearly straight points took 3.3 to 3.8 s with noise of σ 0.3 px and 6.1 to 6.3 s with σ 0.5 px,
+on a busy machine, at the default limits. At 10,000 points and σ 0.5 px it was 0.6 s.
+
 The fits took 10.8 ms and the three together 23.4 ms before the edge detector closed gaps
 [near 45°](edges-and-calipers.md#edges-near-45-in-noise): the edges are longer now. Detection took 4.67 ms. That change explains only
 a small part of its gain, 0.93 of the processor cycles; the rest was not looked into. Against the detector before the change, in cycles,
 the three together take 1.01 and 1.03 of the time on the photos of the Arduino and the bearing, and the searches 1.02.
 Detection with `Hysteresis::Manual` takes 0.95 to 1.08 on seven photos, and up to 1.10 with both thresholds at 0.
 
-Before that change, a full detect, build and fit made 40,874 allocation requests, nearly all in the fits.
+At that time a full detect, build and fit made 40,874 allocation requests, nearly all in the fits.
 The total includes output containers and counts every reallocation.
 
 ### Reusing search and stripe buffers

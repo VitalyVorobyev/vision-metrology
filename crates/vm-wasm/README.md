@@ -28,7 +28,7 @@ returns a JSON string and throws an `Error` with a message on invalid input.
 | `shape_match(pixels, width, height, x, y, w, h, config_json)` | `{model: {points, origin}, matches: [{x, y, angle, scale?, score, support, contour}]}` |
 | `caliper(pixels, width, height, x0, y0, x1, y1, config_json)` | `{corners, edges: [{x, y, distance, amplitude, polarity}], pairs: [{first, second, center, width}], rejected, profile, response, profile_spacing}` |
 | `laser_stripe(pixels, width, height, config_json)` | `{axis, scan_count, valid_count, mean_width, samples: [{scan, center, left, right, width, score, valid}]}` |
-| `contour_primitives(pixels, width, height, config_json)` | `{edgel_count, polylines, junctions, primitives: [{kind: "line" \| "arc", ...}]}` |
+| `contour_primitives(pixels, width, height, config_json)` | `{edgel_count, polylines, junctions, primitives: [{kind: "line" \| "arc", ...}], unexplained: [{polyline, reason, points}]}` |
 
 - **`shape_match`** teaches a model from the region `(x, y, w, h)` and searches the same
   image. `contour` is the model's edge points moved to the match, an unordered point set.
@@ -37,7 +37,8 @@ returns a JSON string and throws an `Error` with a message on invalid input.
   of both polarities, whatever `polarity` and `select` say.
 - **`laser_stripe`** finds a bright stripe on a darker background.
 - **`contour_primitives`** fits lines and arcs to linked edges; `primitives[i].polyline`
-  indexes `polylines`.
+  indexes `polylines`. Neighbours share their end point. `unexplained` holds the stretches that
+  no line and no arc describes, with the reason.
 
 ## Configuration
 

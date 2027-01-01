@@ -105,6 +105,7 @@ async def features_edges(req: EdgesRequest) -> EdgesResponse:
     junction_count = 0
     line_count = 0
     arc_count = 0
+    unexplained_count = 0
 
     if req.build_contours:
         with refusals():
@@ -177,10 +178,27 @@ async def features_edges(req: EdgesRequest) -> EdgesResponse:
                                 )
                             )
 
-            if req.segment_primitives and len(pts) >= req.min_segment_points:
+            if req.segment_primitives:
                 with refusals():
-                    prims = vm.segment_polyline(pts, is_closed=closed, config=seg_cfg)
-                for prim in prims:
+                    found = vm.segment_polyline(pts, is_closed=closed, config=seg_cfg)
+                unexplained_count += len(found.unexplained)
+                for stretch in found.unexplained:
+                    first, last = stretch.range
+                    if last < first:
+                        last += len(pts)
+                    for k in range(first, last):
+                        a, b = pts[k % len(pts)], pts[(k + 1) % len(pts)]
+                        overlay.append(
+                            OverlayPrimitiveOut(
+                                kind="segment",
+                                tone="defect",
+                                x1=float(a[0]),
+                                y1=float(a[1]),
+                                x2=float(b[0]),
+                                y2=float(b[1]),
+                            )
+                        )
+                for prim in found.primitives:
                     p0, p1 = prim.range
                     n_pts = (
                         int(p1 - p0 + 1)
@@ -261,6 +279,7 @@ async def features_edges(req: EdgesRequest) -> EdgesResponse:
         junction_count=junction_count,
         line_count=line_count,
         arc_count=arc_count,
+        unexplained_count=unexplained_count,
         contours=contours_out[:200],
         primitives=primitives_out[:200],
         overlay=overlay,

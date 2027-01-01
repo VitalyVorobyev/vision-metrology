@@ -80,8 +80,9 @@ def test_a_contour_graph_and_its_edges():
     assert curve.closed and curve.length == pytest.approx(length, abs=1e-3)
     with pytest.raises(IndexError):
         graph.edge_curve(1)
-    (arcs,) = graph.segment_primitives(vm.ContourSegmentConfig(max_arc_dev=1.5))
-    assert any(p.kind == "arc" and abs(p.circle.r - 30) < 1 for p in arcs)
+    (found,) = graph.segment_primitives(vm.ContourSegmentConfig(max_arc_dev=1.5))
+    assert [p.kind for p in found.primitives] == ["arc"] and not found.unexplained
+    assert abs(found.primitives[0].circle.r - 30) < 0.1
     assert vm.build_contour_graph(img, min_component_size=10_000).num_edges == 0
 
     for connectivity in (4, 8):
@@ -138,18 +139,32 @@ def test_a_closed_polyline_counts_each_point_once(repeat):
     pts = np.roll(pts.reshape(-1, 2), 5, axis=0)
     if repeat:
         pts = np.vstack([pts, pts[0]])
-    config = vm.ContourSegmentConfig(min_segment_points=13)
-    sides = vm.segment_polyline(pts, is_closed=True, config=config)
-    assert len(sides) == 4 and any(s.range[0] > s.range[1] for s in sides)
-    assert all(s.line.n_used == 13 for s in sides)
-    assert vm.segment_polyline(pts, True, vm.ContourSegmentConfig(min_segment_points=14)) == []
+    sides = vm.segment_polyline(pts, is_closed=True, config=vm.ContourSegmentConfig(min_segment_points=11))
+    assert len(sides.primitives) == 4 and not sides.unexplained
+    assert sum(s.line.n_used for s in sides.primitives) == 48
+    assert any(s.range[0] > s.range[1] for s in sides.primitives)
+    starts, ends = ({p for p in map(lambda s: getattr(s, end), sides.primitives)} for end in ("start", "end"))
+    assert starts == ends
+
+
+def test_what_no_piece_describes_says_why():
+    line = np.stack([np.arange(40), np.zeros(40)], axis=1).astype(np.float32)
+    line[20, 1] = NAN
+    found = vm.segment_polyline(line[:24])
+    assert [p.range for p in found.primitives] == [(0, 19)]
+    assert [(u.range, u.reason) for u in found.unexplained] == [((20, 20), "not_finite"), ((21, 23), "too_few_points")]
+    scribble = np.random.default_rng(3).uniform(0, 40, (12, 2)).astype(np.float32)
+    config = vm.ContourSegmentConfig(min_segment_points=12)
+    (left,) = vm.segment_polyline(scribble, config=config).unexplained
+    assert (left.range, left.reason) == ((0, 11), "no_fit")
 
 
 def test_primitives_say_what_they_are():
     t = np.linspace(0.0, 1.5, 40)
     arc = np.stack([100 + 25 * np.sin(t), 75 - 25 * np.cos(t)], axis=1)
     line = np.stack([np.linspace(40, 99, 60), np.full(60, 50.0)], axis=1)
-    first, second = vm.segment_polyline(np.vstack([line, arc]).astype(np.float32))
+    first, second = vm.segment_polyline(np.vstack([line, arc]).astype(np.float32)).primitives
+    assert first.end == second.start
     assert (first.kind, first.circle, second.kind, second.line) == ("line", None, "arc", None)
     assert first.start == pytest.approx((40, 50)) and first.end == pytest.approx((100, 50), abs=6)
     assert first.range[0] == 0 and second.range[1] == 99

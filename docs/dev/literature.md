@@ -24,7 +24,7 @@ it would remove a known defect.
 |---|---|---|---|
 | 2-D edges | [`edge2d.rs`](../../crates/vm-primitives/src/edge/edge2d.rs): binomial, Scharr, parabola along an axis | Current for position, dated for scale and thresholds | A Gaussian of chosen σ, and thresholds from the noise [E1]. One bright reflection now sets the limits of the whole frame. No figure found |
 | 1-D edges | [`edge1d.rs`](../../crates/vm-primitives/src/edge/edge1d.rs): derivative of Gaussian, three peak fits | Current | Fit of an erf or of partial areas [E2, E3], as an option. Compared only by a preprint that favours its own method |
-| Lines and arcs | [`contour`](../../crates/vision-metrology/src/contour) | **Behind** | [Below](#lines-and-arcs-from-a-contour) |
+| Lines and arcs | [`contour`](../../crates/vision-metrology/src/contour): all pieces together, by dynamic programming ([ADR-0030](adr/0030-lines-and-arcs-chosen-together.md)) | Current on given points | [Linking of subpixel points](#lines-and-arcs-from-a-contour), item 5. On the board photo the pieces miss about as many points as before |
 | Line segments | [`lsd`](../../crates/vision-metrology/src/lsd): LSD 2010 | Dated, still competitive | ELSED [E4]: faster, and it jumps gaps. Learned detectors [E5] are out of scope |
 | Calipers | [`measure`](../../crates/vision-metrology/src/measure) | Current | σ of each edge from the noise, compared with the bound on edge location [E6] |
 | Fits | [`fit`](../../crates/vision-metrology/src/fit): algebraic start, geometric refinement, covariance | Current | Covariance for correlated points. Hyper-accurate algebraic fits differ from it very little [E7, E8] |
@@ -90,8 +90,8 @@ measured in it. The bound to compare one with is in [M9].
 ## Lines and arcs from a contour
 
 For `segment_polyline` in [`contour/primitive.rs`](../../crates/vision-metrology/src/contour/primitive.rs).
-Today it splits by Douglas–Peucker, merges neighbours greedily by the smallest RMS, fits every piece
-alone, and omits a span that no model or `min_segment_points` accepts.
+It takes the fewest pieces within the caller's limits, by dynamic programming over breaks that the points show, and returns what no piece
+describes ([ADR-0030](adr/0030-lines-and-arcs-chosen-together.md)).
 
 **What the papers do**
 
@@ -104,7 +104,8 @@ alone, and omits a span that no model or `min_segment_points` accepts.
 | Short pieces | Kept. Each becomes a line, or an ellipse if its curvature differs from 0 at 95% | Rejected with the contour if NFA > 1 | — |
 | Evidence | 5 photographs and one synthetic scene. Counts of pieces, no error of position | 6 images, by eye. No numbers | Error over angle, phase and blur |
 
-**Take**
+**Take.** Items 3 and 4 are in ADR-0030. Item 2 finds the candidates only, with prices of 20 and 23, near the 17 and 25 of Rajaei. It does not
+choose the pieces: a slow form error of a real part is far above the noise of its points, so it always pays for more of them.
 
 1. **Split with circles, not chords.** At the same tolerance it leaves 39–45% of the pieces of
    Douglas–Peucker in four of Wenzel's five photographs and 69% in the fifth, and its breakpoints

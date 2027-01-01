@@ -37,7 +37,7 @@ const RECIPES: { id: RecipeId; label: string; blurb: string; defaultScene: Scene
   {
     id: "edges",
     label: "2. Edges & Contour Primitives",
-    blurb: "Subpixel Scharr edgels -> Zhang-Suen contour graph -> RDP simplification -> lines & circular arcs.",
+    blurb: "Subpixel Scharr edgels -> Zhang-Suen contour graph -> lines & circular arcs, chosen together.",
     defaultScene: "plate",
   },
   {
@@ -114,7 +114,6 @@ export const App: React.FC = () => {
   const [segmentPrimitives, setSegmentPrimitives] = useState(true);
   const [maxLineDev, setMaxLineDev] = useState(0.75);
   const [maxArcDev, setMaxArcDev] = useState(0.75);
-  const [cornerDeg, setCornerDeg] = useState(28);
 
   const [blobMode, setBlobMode] = useState<"otsu" | "adaptive">("adaptive");
   const [adaptRadius, setAdaptRadius] = useState(45);
@@ -219,11 +218,10 @@ export const App: React.FC = () => {
             min_component_size: 8,
             max_line_dev: maxLineDev,
             max_arc_dev: maxArcDev,
-            corner_angle: (cornerDeg * Math.PI) / 180,
           })
         );
         const res = JSON.parse(json) as EdgesContoursResult;
-        setEdgesRes(segmentPrimitives ? res : { ...res, primitives: [] });
+        setEdgesRes(segmentPrimitives ? res : { ...res, primitives: [], unexplained: [] });
       } else if (recipe === "blobs") {
         const json = run_segment_blobs_json(
           pixels,
@@ -358,7 +356,6 @@ export const App: React.FC = () => {
     segmentPrimitives,
     maxLineDev,
     maxArcDev,
-    cornerDeg,
     blobMode,
     adaptRadius,
     adaptOffset,
@@ -623,7 +620,6 @@ export const App: React.FC = () => {
                   <>
                     <Slider label="Max line dev (px)" min={0.2} max={3.0} step={0.05} value={maxLineDev} onChange={setMaxLineDev} />
                     <Slider label="Max arc dev (px)" min={0.2} max={3.0} step={0.05} value={maxArcDev} onChange={setMaxArcDev} />
-                    <Slider label="Corner angle (deg)" min={10} max={75} step={2} value={cornerDeg} onChange={setCornerDeg} />
                   </>
                 )}
               </div>

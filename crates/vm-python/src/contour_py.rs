@@ -10,7 +10,8 @@ use pyo3::prelude::*;
 use vision_metrology::contour::{
     ChainConfig, ContourBuildConfig, ContourChain as NativeChain,
     ContourGraph as NativeContourGraph, ContourPrimitive as NativePrimitive,
-    ContourSegmentConfig as NativeSegmentConfig, build_graph_from_detector_output,
+    ContourSegmentConfig as NativeSegmentConfig, ContourSegments as NativeSegments,
+    UnexplainedReason, build_graph_from_detector_output,
     build_graph_from_edgels as native_build_graph_from_edgels, segment_contour_edge,
     segment_polyline as native_segment_polyline,
     simplify_polyline_rdp as native_simplify_polyline_rdp,
@@ -49,10 +50,6 @@ pub struct ContourSegmentConfig {
     pub max_line_dev: f32,
     /// Maximum allowed radial point deviation for a circular arc (pixels).
     pub max_arc_dev: f32,
-    /// Corner scale in points, rounded to select the turning-angle stride.
-    pub smooth_sigma: f32,
-    /// Minimum local turning angle (radians) treated as a hard corner breakpoint.
-    pub corner_angle_rad: f32,
     /// Minimum support of each emitted line or arc.
     pub min_segment_points: usize,
     /// Largest circle radius accepted as an arc; flatter segments stay lines.
@@ -67,8 +64,6 @@ impl Default for ContourSegmentConfig {
         Self {
             max_line_dev: d.max_line_dev,
             max_arc_dev: d.max_arc_dev,
-            smooth_sigma: d.smooth_sigma,
-            corner_angle_rad: d.corner_angle_rad,
             min_segment_points: d.min_segment_points,
             max_arc_radius: d.max_arc_radius,
             min_arc_sweep_rad: d.min_arc_sweep_rad,
@@ -82,17 +77,13 @@ impl ContourSegmentConfig {
     #[pyo3(signature = (
         max_line_dev=1.0,
         max_arc_dev=1.0,
-        smooth_sigma=1.0,
-        corner_angle_rad=None,
-        min_segment_points=5,
+        min_segment_points=8,
         max_arc_radius=1e4,
         min_arc_sweep_rad=None
     ))]
     fn new(
         max_line_dev: f32,
         max_arc_dev: f32,
-        smooth_sigma: f32,
-        corner_angle_rad: Option<f32>,
         min_segment_points: usize,
         max_arc_radius: f32,
         min_arc_sweep_rad: Option<f32>,
@@ -101,8 +92,6 @@ impl ContourSegmentConfig {
         Self {
             max_line_dev,
             max_arc_dev,
-            smooth_sigma,
-            corner_angle_rad: corner_angle_rad.unwrap_or(d.corner_angle_rad),
             min_segment_points,
             max_arc_radius,
             min_arc_sweep_rad: min_arc_sweep_rad.unwrap_or(d.min_arc_sweep_rad),
@@ -117,8 +106,6 @@ impl ContourSegmentConfig {
 class_repr!(ContourSegmentConfig(
     max_line_dev,
     max_arc_dev,
-    smooth_sigma,
-    corner_angle_rad,
     min_segment_points,
     max_arc_radius,
     min_arc_sweep_rad
@@ -129,8 +116,6 @@ impl ContourSegmentConfig {
         let cfg = NativeSegmentConfig {
             max_line_dev: self.max_line_dev,
             max_arc_dev: self.max_arc_dev,
-            smooth_sigma: self.smooth_sigma,
-            corner_angle_rad: self.corner_angle_rad,
             min_segment_points: self.min_segment_points,
             max_arc_radius: self.max_arc_radius,
             min_arc_sweep_rad: self.min_arc_sweep_rad,
@@ -176,17 +161,76 @@ impl ContourPrimitive {
     }
 }
 
-fn convert_primitives(
-    prims: Vec<NativePrimitive>,
+/// A stretch of a contour that no line and no arc describes.
+#[pyclass(get_all, skip_from_py_object)]
+#[derive(Debug, Clone)]
+pub struct UnexplainedStretch {
+    /// Inclusive endpoint index range `(first, last)` in the input polyline.
+    pub range: (usize, usize),
+    /// `"not_finite"`, `"too_few_points"` or `"no_fit"`.
+    pub reason: String,
+}
+
+#[pymethods]
+impl UnexplainedStretch {
+    fn __repr__(&self) -> String {
+        format!(
+            "UnexplainedStretch(range={:?}, reason='{}')",
+            self.range, self.reason
+        )
+    }
+}
+
+/// A contour as lines, arcs and what is left.
+#[pyclass(get_all, skip_from_py_object)]
+#[derive(Debug, Clone)]
+pub struct ContourSegments {
+    /// The pieces in the order of the contour.
+    pub primitives: Vec<ContourPrimitive>,
+    /// The stretches without a piece, in the order of the contour.
+    pub unexplained: Vec<UnexplainedStretch>,
+}
+
+#[pymethods]
+impl ContourSegments {
+    fn __repr__(&self) -> String {
+        format!(
+            "ContourSegments({} primitives, {} unexplained)",
+            self.primitives.len(),
+            self.unexplained.len()
+        )
+    }
+}
+
+fn convert_segments(
+    found: NativeSegments,
     pts: &[Point2f],
     closed: bool,
-) -> Result<Vec<ContourPrimitive>, Error> {
+) -> Result<ContourSegments, Error> {
     // Match segment_polyline's treatment of a repeated closing vertex.
     let mut n = pts.len();
     if closed && n > 2 && (pts[n - 1] - pts[0]).norm() < 1e-4 {
         n -= 1;
     }
-    prims.into_iter().map(|p| convert_primitive(p, n)).collect()
+    let primitives = found.primitives.into_iter();
+    let unexplained = found.unexplained.into_iter();
+    Ok(ContourSegments {
+        primitives: primitives
+            .map(|p| convert_primitive(p, n))
+            .collect::<Result<_, Error>>()?,
+        unexplained: unexplained
+            .map(|u| UnexplainedStretch {
+                range: u.range,
+                reason: match u.reason {
+                    UnexplainedReason::NotFinite => "not_finite",
+                    UnexplainedReason::TooFewPoints => "too_few_points",
+                    UnexplainedReason::NoFit => "no_fit",
+                    _ => unreachable!("unexpected UnexplainedReason variant"),
+                }
+                .to_string(),
+            })
+            .collect(),
+    })
 }
 
 /// A fit with the statistics of a part of a contour, which states no covariance.
@@ -328,15 +372,15 @@ impl ContourGraph {
         &self,
         py: Python<'_>,
         config: Option<ContourSegmentConfig>,
-    ) -> PyResult<Vec<Vec<ContourPrimitive>>> {
+    ) -> PyResult<Vec<ContourSegments>> {
         let cfg = config.unwrap_or_default().to_native()?;
         py.detach(|| {
             self.inner
                 .edges
                 .iter()
                 .map(|e| {
-                    let prims = segment_contour_edge(e, &cfg)?;
-                    convert_primitives(prims, &e.points, e.is_loop)
+                    let found = segment_contour_edge(e, &cfg)?;
+                    convert_segments(found, &e.points, e.is_loop)
                 })
                 .collect::<Result<_, Error>>()
         })
@@ -470,7 +514,8 @@ pub fn simplify_polyline_rdp(
         .map_err(value_error)
 }
 
-/// Segment an `(N, 2)` float polyline into straight lines and circular arcs.
+/// Segment an `(N, 2)` float polyline into straight lines and circular arcs. Every point is in
+/// one piece or in one unexplained stretch.
 #[pyfunction]
 #[pyo3(signature = (points, is_closed=false, config=None))]
 pub fn segment_polyline(
@@ -478,12 +523,12 @@ pub fn segment_polyline(
     points: Coords<'_>,
     is_closed: bool,
     config: Option<ContourSegmentConfig>,
-) -> PyResult<Vec<ContourPrimitive>> {
+) -> PyResult<ContourSegments> {
     let pts = points.points("points")?;
     let cfg = config.unwrap_or_default().to_native()?;
     py.detach(|| {
-        let prims = native_segment_polyline(&pts, is_closed, &cfg)?;
-        convert_primitives(prims, &pts, is_closed)
+        let found = native_segment_polyline(&pts, is_closed, &cfg)?;
+        convert_segments(found, &pts, is_closed)
     })
     .map_err(value_error)
 }
@@ -566,6 +611,8 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ContourChain>()?;
     m.add_class::<ContourSegmentConfig>()?;
     m.add_class::<ContourPrimitive>()?;
+    m.add_class::<ContourSegments>()?;
+    m.add_class::<UnexplainedStretch>()?;
     m.add_function(pyo3::wrap_pyfunction!(build_contour_graph, m)?)?;
     m.add_function(pyo3::wrap_pyfunction!(build_graph_from_edgels, m)?)?;
     m.add_function(pyo3::wrap_pyfunction!(smooth_polyline, m)?)?;

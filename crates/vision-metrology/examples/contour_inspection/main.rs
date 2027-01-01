@@ -40,7 +40,7 @@ fn main() -> Result<()> {
         let edges = detector.detect(&photo.luma, &Edge2DConfig::default())?;
         let graph = recipe::trace_graph(&photo.luma, &edges);
         let chains = graph.chains(&ChainConfig::default())?;
-        let fits = recipe::trace_segments(&graph);
+        let fits = recipe::trace_segments(&graph).fitted;
         let ms = start.elapsed().as_secs_f64() * 1000.;
         let stages = support::Stages::new(photo.luma.height(), &edges, &graph, &chains, &fits);
         let mut overlays = [(); 4].map(|()| photo.rgb.clone());
