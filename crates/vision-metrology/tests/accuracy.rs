@@ -94,6 +94,9 @@ mod uncertainty;
 // The dimensions between fitted features against their spread.
 #[path = "accuracy/relate.rs"]
 mod relate;
+// A tracked outline against the nominal one, on drawn parts with known deviations.
+#[path = "accuracy/contour_deviation.rs"]
+mod contour_deviation;
 // Ellipse, rectangle and slot objects of a metrology model.
 #[path = "accuracy/objects.rs"]
 mod objects;

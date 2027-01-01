@@ -261,6 +261,45 @@ def test_a_tolerance():
             bad.check(vm.Measured(1.0, 0.1), k=k)
 
 
+def test_contour_deviation():
+    plate = np.array([(0, 0), (60, 0), (60, 40), (0, 40)], float)
+    nominal = vm.Curve(plate, closed=True)
+    stations = nominal.resample(2.0).points
+    edges = stations.copy()
+    edges[10:13, 1] = -0.5  # a bump on the first side, out of the part
+    found = vm.contour_deviation(nominal, stations, edges, max_unseen=5.0, point_sigma=0.01)
+    limits = vm.Tolerance(-0.2, 0.2)
+    (bump,) = found.outside(limits)
+    assert (bump.s_start, bump.s_end, bump.peak) == (20.0, 24.0, -0.5)
+    assert found.check(limits, k=2.0) == "fail"
+    assert (found.smallest.value, found.smallest.sigma, found.zone.value) == (-0.5, 0.01, 1.0)
+    assert -found.smallest.value * np.sign(nominal.signed_area()) > 0  # too much material
+    assert found.s[10] == 20.0 and found.deviation[10] == -0.5 and found.motion is None
+
+    edges[9:14] = NAN
+    hidden = vm.contour_deviation(nominal, stations, edges, max_unseen=5.0, point_sigma=0.01)
+    assert (hidden.longest_unseen, hidden.seen) == (12.0, pytest.approx(0.94))
+    assert np.isnan(hidden.deviation[9:14]).all() and hidden.outside(limits) == []
+    assert hidden.check(limits, k=2.0) == "uncertain"
+
+    moved = (stations + (0.3, -0.4)).astype(np.float32)
+    fitted = vm.contour_deviation(nominal, stations, moved, 5.0, alignment="best_fit")
+    assert fitted.zone.value < 1e-3
+    assert fitted.motion.shift == pytest.approx((-0.3, 0.4), abs=1e-4)
+    assert fitted.motion.largest == pytest.approx(0.5, abs=1e-4)
+    assert fitted.motion.matrix()[:2, 2] == pytest.approx((-0.3, 0.4), abs=1e-3)
+
+    with pytest.raises(vm.ConfigError, match="max_unseen"):
+        vm.contour_deviation(nominal, stations, moved, 0.0)
+    with pytest.raises(vm.ConfigError, match="alignment"):
+        vm.contour_deviation(nominal, stations, moved, 5.0, alignment="best")
+    with pytest.raises(ValueError, match="measured"):
+        vm.contour_deviation(nominal, stations, moved[1:], 5.0)
+    moved[3, 0] = np.inf
+    with pytest.raises(ValueError, match="measured"):
+        vm.contour_deviation(nominal, stations, moved, 5.0)
+
+
 # ---------------------------------------------------------------------------
 # Profiles
 # ---------------------------------------------------------------------------

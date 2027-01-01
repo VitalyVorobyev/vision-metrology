@@ -1,5 +1,6 @@
 //! Dimensions between fitted features.
 
+use vision_metrology::curve::Curve;
 use vision_metrology::fit::{Fit, FitConfig, fit_circle, fit_line};
 use vision_metrology::relate::*;
 use vision_metrology::{Circle2f, Line2f, Point2f, Vec2f};
@@ -95,6 +96,36 @@ fn corner(f: &Fits) -> Numbers {
     length(point_point_distance(p, &f.circles[0]))
 }
 
+/// A closed nominal contour, and after it the edge found at each of its points.
+fn outline() -> Vec<Point2f> {
+    let ring = |r: f32| {
+        (0..48).map(move |i| {
+            let (s, c) = (i as f32 * std::f32::consts::TAU / 48.0).sin_cos();
+            Point2f::new(7.0 + (r + 15.0) * c, -12.0 + r * s)
+        })
+    };
+    let found = ring(35.5).enumerate().map(|(i, p)| p + jitter(i));
+    ring(35.0).chain(found).collect()
+}
+
+fn deviations(p: &[Point2f], unit: f32, alignment: ContourAlignment) -> Reading {
+    let (nominal, edges) = p.split_at(48);
+    let cfg = ContourDeviationConfig {
+        alignment,
+        ..ContourDeviationConfig::new(30.0 * f64::from(unit))
+    };
+    let found = Curve::closed(nominal.to_vec()).and_then(|c| {
+        let edges: Vec<_> = edges.iter().copied().map(Some).collect();
+        contour_deviation(&c, nominal, &edges, &cfg)
+    });
+    found.map_or_else(Reading::refused, |found| {
+        Reading::of(edges.iter().zip(&found.stations).map(|(&p, station)| {
+            let d = station.deviation.expect("an edge");
+            Feature::at(p).with(Unit::Turned, d)
+        }))
+    })
+}
+
 /// The fits run in `f64` and return `f32`: a dimension carries the rounding of the features it
 /// stands on, seen over the lever between them.
 #[rustfmt::skip]
@@ -111,7 +142,10 @@ pub const TABLE: &[OnPoints] = &[
     OnPoints("relate::gap",                     features, |p, u| on_fits(p, u, width),                                                                                 [Ulps(4), Exact, Ulps(4), Ulps(4), PARTS, Exact]),
     OnPoints("relate::parallelism",             features, |p, u| on_fits(p, u, |f| oriented(parallelism(&f.edges[1], &f.edges[0], over(&f.edges[1])))),                                   [Ulps(4), Exact, Ulps(4), Ulps(4), PARTS, Exact]),
     OnPoints("relate::perpendicularity",        features, |p, u| on_fits(p, u, |f| oriented(perpendicularity(&f.edges[2], &f.edges[0], over(&f.edges[2])))),                              [Ulps(4), Exact, Ulps(4), Ulps(4), PARTS, Exact]),
+    OnPoints("relate::contour_deviation",       outline,  |p, u| deviations(p, u, ContourAlignment::AsPlaced),                                                                                           [Ulps(4), Exact, Ulps(4), Ulps(4), PARTS, UNSEEN]),
+    OnPoints("relate::contour_deviation (best fit)", outline, |p, u| deviations(p, u, ContourAlignment::BestFit),                                                                                        [Ulps(4), Exact, Ulps(4), Ulps(4), PARTS, UNSEEN]),
 ];
+const UNSEEN: Claim = No("a NaN point is one that was not seen");
 const PARTS: Claim = No("the points of a feature are told by their place in the list");
 
 #[test]

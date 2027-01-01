@@ -624,6 +624,19 @@ def fit_data(fit):
     return [fit.matrix(), fit.rms, fit.max_dev, fit.inliers]
 
 
+_wall = np.stack([np.linspace(0, 60, 13), 0.1 * np.linspace(0, 60, 13)], axis=1).astype(np.float32)
+_found = _wall + np.random.default_rng(4).uniform(-1, 1, _wall.shape).astype(np.float32)
+
+
+def deviation_data(result):
+    return [result.s, result.deviation, result.zone.value, result.motion.matrix()]
+
+
+case("contour_deviation",
+     lambda stations, measured: deviation_data(vm.contour_deviation(
+         vm.Curve(_wall), stations, measured, 9.0, alignment="best_fit")),
+     stations=_wall.copy(), measured=_found)
+
 _dst = (arc_points() @ np.array([[0.9, 0.2], [-0.2, 0.9]], np.float32)
         + np.random.default_rng(9).normal(0, 0.5, (40, 2))).astype(np.float32)
 _weights = np.linspace(0.05, 3.0, 40, dtype=np.float32)

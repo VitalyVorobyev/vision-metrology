@@ -40,7 +40,7 @@ fn within(d: f64) -> Tolerance {
 fn probe(
     nominal: &Curve,
     spacing: f32,
-    offset: impl Fn(usize) -> Option<f32>,
+    mut offset: impl FnMut(usize) -> Option<f32>,
 ) -> (Vec<Point2f>, Vec<Option<Point2f>>) {
     let even = nominal.resample(spacing).unwrap();
     let stations = even.points().to_vec();
