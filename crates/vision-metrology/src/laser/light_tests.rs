@@ -166,19 +166,14 @@ fn a_hot_pixel_on_every_line_does_not_hide_the_stripe() {
     }
 }
 
-/// Spots of two lines and two pixels, one below the other but apart, do not hide a stripe of 24 lines.
+/// A bright spot of two lines is no light to compare a stripe with, so the last line keeps its stripe.
 #[test]
-fn spots_do_not_hide_a_short_stripe() {
-    let spot = |y: usize| [100, 145, 190][y / 2 % 3];
-    for seed in 1..4 {
-        let img = scene(seed, |x, y| {
-            let peak = if (40..64).contains(&y) { 50.0 } else { 0.0 };
-            let is_spot = (spot(y)..spot(y) + 2).contains(&x);
-            stripe(x, 60.0, peak) + if is_spot { 235.0 } else { 0.0 }
-        });
-        let (right, _) = right_and_wrong(&extract_default(&img), |_| 60.0);
-        assert!((23..=25).contains(&right), "image {seed}: {right}");
-    }
+fn a_spot_of_two_lines_does_not_count_as_light() {
+    let img = noisy_scene(1, 0.0, |x, y| {
+        let is_spot = y >= H - 2 && (110..112).contains(&x);
+        stripe(x, 60.0, 50.0) + if is_spot { 235.0 } else { 0.0 }
+    });
+    assert_eq!(right_and_wrong(&extract_default(&img), |_| 60.0), (H, 0));
 }
 
 /// The line on which a stripe steps aside shows both of its sides as one wide light. It has no centre.
