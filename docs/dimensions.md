@@ -246,7 +246,9 @@ assert!(square.zone.value < 0.02);
 - **A rectangle does not say that its corners are not square.** It has right angles by
   construction, and only its residuals grow. Use the sides, as above.
 - **Outside a model**, `fit_rect` and `fit_slot` take points by side. That is how to fit in
-  millimetres.
+  millimetres: map the points first. Such a fit knows nothing of the calipers that found no edge, so it
+  can be `Converged`, and pass, where the one in the model is `LowCoverage`. `fit_ellipse` is the same. Check the
+  status in pixels too.
 - **Do not fit an ellipse to a circle.** Its two axes come out too different: the longer one is
   always called the major axis.
 

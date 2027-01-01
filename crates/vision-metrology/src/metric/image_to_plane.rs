@@ -93,6 +93,12 @@ impl ImageToPlane {
         }
     }
 
+    /// Whether a shape on the plane is the shape in the image, in another unit.
+    #[cfg(feature = "fit")]
+    pub(super) fn is_scale(&self) -> bool {
+        matches!(self.0, Kind::Scale(_))
+    }
+
     /// The position of `pixel`, and the length there of one pixel along the unit vector
     /// `across`. A scale is returned as it is, without the rounding of two positions.
     #[cfg(feature = "fit")]

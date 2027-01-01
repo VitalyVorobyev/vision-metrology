@@ -3512,8 +3512,10 @@ def fit_circle_on_plane(
     tilt and too large across it, and that of an arc can be the other way round. An error of the
     calibration, of the scale or of the plane is common to all points and is not in it.
 
-    `status` is that of the fit on the plane, but where `fit` has "low_coverage" and the fit on the
-    plane converged, it is "low_coverage" too.
+    `status` is that of the fit on the plane. Where that one converged, a "low_coverage" of `fit`
+    is kept, and with `ImageToPlane.scale` any status of `fit`. With `ImageToPlane.calibrated`, `fit`
+    may be "not_converged" and the result "converged": under a tilt only the points on the plane lie
+    on the shape.
 
     Raises `ConfigError` for an invalid `config`, and `ValueError` when too few points reach the
     plane or `fit` used a point that `points` does not have."""

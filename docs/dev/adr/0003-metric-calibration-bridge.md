@@ -28,8 +28,10 @@ numbers with the right shape and wrong values, not a crash.
   to the plane. The fits on the plane and `Curve::to_plane` take it. A user with a telecentric
   lens or a gauge in a square view has no camera to describe, and an invented one hides what was assumed.
   The scale has the image's axes and origin, and one value for both axes: anything more is a
-  calibration. A fit keeps the `LowCoverage` of the fit in pixels either way, so a part does not
-  pass in millimetres with a fit that is uncertain in pixels.
+  calibration. A fit on the plane keeps the `LowCoverage` of the fit in pixels either way. With a scale
+  it is the same problem in another unit, so it keeps any status that is not `Converged`. With a
+  calibration, a circle under a tilt is an ellipse in the image: the fit in pixels only chooses the
+  points, often without converging, and the fit on the plane decides about convergence.
 - **Two plane-to-image paths, deliberately different.**
   - `ImageToPlane::calibrated` is exact (undistort, back-project, intersect with the plane) for any
     `Plane3`. Use it for point-wise measurement.

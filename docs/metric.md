@@ -28,15 +28,17 @@ let image = Image::from_fn(320, 240, |x, y| {
 
 // The edge points of the hole, in pixels, from calipers on a circle near it.
 let mut model = MetrologyModel::new();
-let near = Point2f::new(160.0, 120.0);
-model.add(MetrologyObject::new(MetrologyShape::Circle { center: near, radius: 99.0, arc: None }))?;
+let center = Point2f::new(160.0, 120.0);
+let near = MetrologyObject::new(MetrologyShape::Circle { center, radius: 99.0, arc: None });
+let settings = near.fit;
+model.add(near)?;
 let found = model.apply(&image, &Similarity2f::identity()).remove(0)?;
 let MetrologyFit::Circle(in_image) = &found.fit else { panic!("a circle") };
 let rim: Vec<Point2f> = found.hits.iter().map(|hit| hit.p).collect();
 
-// The same circle in millimetres.
+// The same circle in millimetres, with the same settings.
 let to_mm = ImageToPlane::scale(0.02)?;
-let hole = fit_circle_on_plane(&to_mm, &rim, in_image, &FitConfig::default())?;
+let hole = fit_circle_on_plane(&to_mm, &rim, in_image, &settings)?;
 
 // An allowance of 0.04 px for each of the two edges: 0.0016 mm.
 let size = diameter(&hole).with_allowance(0.0016)?;
@@ -57,13 +59,14 @@ image = np.round(40 + 160 * np.clip(out + 0.5, 0, 1)).astype(np.uint8)
 
 # The edge points of the hole, in pixels, from calipers on a circle near it.
 model = vm.MetrologyModel()
-model.add(vm.MetrologyObject(vm.MetrologyShape.circle((160, 120), 99)))
+near = vm.MetrologyObject(vm.MetrologyShape.circle((160, 120), 99))
+model.add(near)
 found = model.apply(image, x=0, y=0)[0]
 rim = np.array([(hit.x, hit.y) for hit in found.hits])
 
-# The same circle in millimetres.
+# The same circle in millimetres, with the same settings.
 to_mm = vm.ImageToPlane.scale(0.02)
-hole = vm.fit_circle_on_plane(to_mm, rim, found.circle)
+hole = vm.fit_circle_on_plane(to_mm, rim, found.circle, near.fit)
 
 # An allowance of 0.04 px for each of the two edges: 0.0016 mm.
 size = vm.diameter(hole).with_allowance(0.0016)
@@ -72,14 +75,71 @@ print(vm.Tolerance(3.98, 4.02).check(size, k=2))  # pass
 ```
 
 `to_mm.map(p)` converts a single point: `(x, y)` px lies at `(x, y) * mm_per_px`, with the axes of the image and the
-origin at the centre of pixel (0, 0). The fits keep what the calipers found: when too few of them saw the hole, its status
-is `LowCoverage` in millimetres too, and the verdict `Uncertain`.
+origin at the centre of pixel (0, 0).
+
+- **Give the fit in millimetres the settings of the object.** Both fits then weigh the points alike, and the diameter
+  is the one in pixels times the scale. Without them a robust loss of the object is lost: a point that it held
+  back pulls at full weight.
+- **With a scale, a fit that is not `Converged` in pixels is not in millimetres either**, and the verdict is `Uncertain`
+  or `Fail`. So it is when too few calipers saw the hole (`LowCoverage`), also with a calibration.
 
 ### Where to get the scale
 
 **Measure a known length.** Put a gauge or a scale where the part will lie, at the height of the edges that you
 measure. Measure it in pixels with the same calipers and divide: 25 mm over 1250.0 px are 0.02 mm per pixel. Take a length that
-fills most of the image, along `x` and along `y`. If the two scales differ, the view is not square to the part.
+fills most of the image.
+
+Here the length is the distance between two round marks, 25 mm apart:
+
+```rust
+use vision_metrology::fit::FitStatus;
+use vision_metrology::prelude::*;
+
+let marks = [Point2f::new(75.0, 60.0), Point2f::new(1325.0, 60.0)];
+let image = Image::from_fn(1400, 120, |x, y| {
+    let to = |cx: f32| (x as f32 - cx).hypot(y as f32 - 60.4) - 30.0;
+    (40.0 + 160.0 * (to(75.3).min(to(1325.3)) + 0.5).clamp(0.0, 1.0)).round() as u8
+});
+
+let mut model = MetrologyModel::new();
+for center in marks {
+    model.add(MetrologyObject::new(MetrologyShape::Circle { center, radius: 30.0, arc: None }))?;
+}
+let found = model.apply(&image, &Similarity2f::identity());
+let [Ok(a), Ok(b)] = &found[..] else { panic!("two marks") };
+let (MetrologyFit::Circle(a), MetrologyFit::Circle(b)) = (&a.fit, &b.fit) else { panic!("circles") };
+
+let pitch = point_point_distance(a, b);
+assert_eq!(pitch.status, FitStatus::Converged);
+let mm_per_px = 25.0 / pitch.value;
+assert!((mm_per_px - 0.02).abs() < 1e-6);
+let to_mm = ImageToPlane::scale(mm_per_px as f32)?;
+# Ok::<(), vision_metrology::Error>(())
+```
+
+```python
+import numpy as np
+import vision_metrology as vm
+
+y, x = np.mgrid[:120, :1400]
+out = np.minimum(np.hypot(x - 75.3, y - 60.4), np.hypot(x - 1325.3, y - 60.4)) - 30
+image = np.round(40 + 160 * np.clip(out + 0.5, 0, 1)).astype(np.uint8)
+
+model = vm.MetrologyModel()
+for center in [(75, 60), (1325, 60)]:
+    model.add(vm.MetrologyObject(vm.MetrologyShape.circle(center, 30)))
+a, b = model.apply(image, x=0, y=0)
+
+pitch = vm.point_point_distance(a.circle, b.circle)
+assert pitch.status == "converged"
+mm_per_px = 25 / pitch.value
+print(round(mm_per_px, 6))  # 0.02
+to_mm = vm.ImageToPlane.scale(mm_per_px)
+```
+
+**Is the view square to the part?** Measure the length along `x`, along `y` and along both diagonals. If the scales differ, it is not.
+Equal scales along `x` and `y` are not enough: a tilt of 5° about a diagonal shortens both by 0.2%, and
+only the other diagonal by 0.4%.
 
 For a telecentric lens it is also the pixel size of the sensor over the magnification.
 
@@ -87,7 +147,8 @@ For a telecentric lens it is also the pixel size of the sensor over the magnific
 
 | | Error of a length | Example |
 |---|---|---|
-| The camera is tilted by `θ` | Too short by `1 − cos θ` along the tilt | 0.4% at 5° |
+| The view is tilted by `θ`, with a telecentric lens | Too short by `1 − cos θ` along the tilt, and exact across it | 5°: 0.4% |
+| The view is tilted by `θ`, with any other lens | `cos θ / (1 + q)² − 1` along the tilt and `1 / (1 + q) − 1` across it, where `q = y sin θ / Z`. `Z` is the distance from the camera to the part, and `y` that of the edge from the middle of the image along the tilt, positive where the part is farther away | 5° at 400 mm, 50 mm off the middle: −2.5% on the far side and +1.8% on the near side along the tilt, −1.1% and +1.1% across |
 | The edge is nearer to the camera by `h` than the gauge was, and the lens is not telecentric | Too long by `h / (Z − h)`, where `Z` is the distance from the camera to the gauge | 5 mm at 400 mm: 1.3%, or 0.05 mm on a hole of 4 mm |
 | Lens distortion | Differs from place to place | Compare the gauge in the middle and near a corner |
 
@@ -217,6 +278,8 @@ print(round(hole.r, 3), round(in_image.r / 1500 * 400, 1))  # 30.0 26.6: the ell
 - **The settings are in pixels**, and are converted with the size of a pixel on the plane. The result is in millimetres.
 - **A robust loss in the image can drop good points** where the view is tilted or the lens bends an edge: the shape
   is not a circle or a line there. Then use it on the plane only, as here.
+- **The fit on the plane decides whether it converged.** With a calibration the fit in the image only chooses the points, and may be
+  `NotConverged` where the one on the plane is `Converged`. `LowCoverage` is kept.
 - **The covariance is that of the fit on the plane**, from the residuals there. Nothing is carried over from
   the pixels. Equal noise in pixels is unequal on a tilted plane, so it is
   [approximate](evidence/dimensions.md#a-tilted-plane). An error of the calibration, of the scale or of the plane is not in it.
@@ -274,6 +337,10 @@ to_mm = vm.ImageToPlane.calibrated(camera, pose, vm.Plane3.xy())
 mm = vm.Curve(edge.curve, closed=edge.closed).to_plane(to_mm)
 print(round(mm.length, 2))  # 60.0
 ```
+
+**Take a perimeter from a tracked edge**, not from the boundary of a mask, which goes from pixel to pixel in steps. For a drawn
+disc with a perimeter of 10.09 mm, at 0.02 mm per pixel, the boundary gave 12.84 mm, the edge tracked from it 10.15 mm, and
+the edge [tracked twice](edge-tracker.md#closed-priors) 10.09 mm.
 
 Track and measure in the image, and map the result: a distance along the normal in pixels is not
 one in millimetres under perspective.

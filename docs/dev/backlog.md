@@ -252,6 +252,8 @@ moves results or meaning.
 - **`PlaneStep::angle` and `Volume::above`, `below` are `f64` without a standard deviation**, where
   `Step::angle` and `Area::above`, `below` are `Measured`. The rustdoc gives no reason.
 - **Python: a rectangle has `hx` and `hy`**, but `half_size` in `MetrologyShape`, as in Rust.
+- **Python: an array of the wrong type or shape does not say which argument it was**, nor does
+  "size mismatch: expected 6, got 5".
 - **Python: a missing file is `ConfigError` from `ReferenceModel.load`** and `OSError` from
   `load_laser_plane`.
 - **`cargo deny` checks only the root workspace.** The licences of the lab shell, the playbook

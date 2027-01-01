@@ -28,7 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   by two cameras, and a laser stripe seen by six. A test runs locate, measure, convert to millimetres and decide on two real crops.
 - **A line or a circle in millimetres from its fit in the image:** `metric::fit_line_on_plane` and
   `fit_circle_on_plane` map the edge points that the pixel fit used and fit them again on the plane. The settings
-  stay in pixels, and a fit of too few calipers stays `LowCoverage`. Also in Python.
+  stay in pixels. A fit of too few calipers stays `LowCoverage`, and with a scale a fit that did not converge in pixels
+  stays so. Also in Python.
 - **`metric::mosaic` draws several calibrated cameras on one grid**, each pixel from the camera that reads it nearest
   to its principal point, and says which one. `PlaneGrid::covering` finds the grid,
   `Plane3::reference_from_plane` is the pose of a plane's own frame, and `corr::masked_zncc` says how well two views agree.

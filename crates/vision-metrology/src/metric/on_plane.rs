@@ -28,8 +28,10 @@ use crate::fit::{Fit, FitConfig, FitStatus, RobustLoss, fit_circle, fit_line};
 /// the plane is common to all points and is not in it.
 ///
 /// [`Fit::inliers`] are indices into `points`. A point whose ray misses the plane is left out.
-/// [`Fit::status`] is that of the fit on the plane, but where `fit` has
-/// [`FitStatus::LowCoverage`] and the fit on the plane converged, it is `LowCoverage` too.
+/// [`Fit::status`] is that of the fit on the plane. Where that one converged, a
+/// [`FitStatus::LowCoverage`] of `fit` is kept, and with [`ImageToPlane::scale`] any status of `fit`.
+/// With [`ImageToPlane::calibrated`], `fit` may be `NotConverged` and the result `Converged`: under a tilt
+/// only the points on the plane lie on the shape.
 ///
 /// # Errors
 /// - [`Error::InvalidConfig`] as from [`fit_circle`].
@@ -133,8 +135,9 @@ fn refit<M>(
     for i in &mut fit.inliers {
         *i = indices[*i as usize];
     }
-    // A plane does not uncover what the calipers did not see.
-    if pixel.status == FitStatus::LowCoverage {
+    // A plane does not uncover what the calipers did not see, and a scale leaves the problem as
+    // it was.
+    if pixel.status == FitStatus::LowCoverage || image_to_plane.is_scale() {
         fit.status = fit.status.and(pixel.status);
     }
     Ok(fit)
@@ -144,7 +147,8 @@ fn refit<M>(
 mod tests {
     use super::*;
     use crate::fit::RansacConfig;
-    use crate::metric::{CameraModel, PinholeIntrinsics, Plane3, Pose3};
+    use crate::metric::{CameraModel, PinholeIntrinsics, Plane3, Pose3, plane_to_pixel};
+    use vm_primitives::Vec3f;
 
     /// A camera looking straight at the plane, so millimetres are pixels times a constant.
     fn head_on(mm_per_px: f32) -> ImageToPlane {
@@ -336,6 +340,71 @@ mod tests {
                 assert_eq!(verdict, Ok(want), "{covered}°, {to_mm:?}");
             }
         }
+    }
+
+    /// A scale leaves the problem as it was, so a pixel fit that did not converge stays one, also
+    /// where the rounding of the millimetres lets the second fit converge.
+    #[test]
+    fn a_scale_does_not_make_a_fit_converge() {
+        let points = [
+            (243.32, 120.0),
+            (245.55, 126.86),
+            (243.68, 140.48),
+            (239.07, 146.2),
+            (227.58, 148.57),
+            (225.0, 153.84),
+            (222.04, 158.9),
+            (218.7, 163.7),
+            (214.96, 168.2),
+            (210.9, 172.41),
+            (206.54, 176.29),
+            (201.88, 179.82),
+            (192.5, 175.38),
+        ]
+        .map(|(x, y)| Point2f::new(x, y));
+        let cfg = FitConfig {
+            loss: RobustLoss::Tukey { c: 0.5 },
+            ..FitConfig::default()
+        };
+        let pixel = fit_circle(&points, &cfg).expect("a circle");
+        assert_eq!(pixel.status, FitStatus::NotConverged);
+        let to_mm = ImageToPlane::scale(0.02).expect("a scale");
+        let mm = fit_circle_on_plane(&to_mm, &points, &pixel, &cfg).expect("a circle");
+        assert_eq!(mm.status, FitStatus::NotConverged);
+    }
+
+    /// Under a tilt the robust fit of the ellipse in the image only chooses points. They lie on
+    /// the circle on the plane, whatever that fit ended with.
+    #[test]
+    fn a_calibrated_fit_converges_where_the_pixel_fit_does_not() {
+        let camera = CameraModel {
+            intrinsics: PinholeIntrinsics {
+                fx: 800.0,
+                fy: 800.0,
+                cx: 320.0,
+                cy: 240.0,
+                skew: 0.0,
+            },
+            ..Default::default()
+        };
+        let tilt = Vec3f::new(30f32.to_radians(), 0.0, 0.0);
+        let pose = Pose3::new(Vec3f::new(0.0, 0.0, 400.0), tilt);
+        let points: Vec<Point2f> = (0..36)
+            .map(|i| {
+                let (s, c) = (i as f32 * 10f32.to_radians()).sin_cos();
+                plane_to_pixel(&camera, &pose, Point2f::new(25.0 * c, 25.0 * s)).expect("in view")
+            })
+            .collect();
+        let cfg = FitConfig {
+            loss: RobustLoss::Tukey { c: 2.0 },
+            ..FitConfig::default()
+        };
+        let pixel = fit_circle(&points, &cfg).expect("a circle");
+        assert_eq!(pixel.status, FitStatus::NotConverged);
+        let to_mm = ImageToPlane::calibrated(&camera, &pose, &Plane3::xy());
+        let mm = fit_circle_on_plane(&to_mm, &points, &pixel, &cfg).expect("a circle");
+        assert_eq!(mm.status, FitStatus::Converged);
+        assert!((mm.model.radius - 25.0).abs() < 1e-3);
     }
 
     /// The outlier that the pixel fit rejected is not seen again, with or without a loss, and
