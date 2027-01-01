@@ -187,3 +187,4 @@ update its status and date. Do not append a contradicting one.
 | [0026](adr/0026-dimensions-and-their-uncertainty.md) | Dimensions: fits with a covariance, relations between features, and a tolerance check |
 | [0028](adr/0028-surface-inspection.md) | Surface inspection compares with a mean and a spread learned per pixel |
 | [0029](adr/0029-laser-profiles-and-height-maps.md) | Laser profiles and height maps: what a step, a gap, an area, a flatness and a volume are, and what correlated samples do to their `sigma` |
+| [0032](adr/0032-deviation-from-a-nominal-contour.md) | Proposed: the deviation from a nominal contour is a relation between points, as placed by default |
