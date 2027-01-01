@@ -645,20 +645,17 @@ fn a_hot_pixel_does_not_lose_the_stripe() {
     }
 }
 
-/// Where a strip of the line is noisier than the rest, its noise is no stripe.
+/// A regular texture is no stripe, though its bars go on from line to line.
 #[test]
-fn noise_on_a_part_of_the_line_is_no_stripe() {
+fn a_texture_is_no_stripe() {
     for seed in 1..4 {
-        let mut noise = Noise(seed);
-        let img: Image<f32> = Image::from_fn(W, H, |x, _| {
-            let sigma = if (90..105).contains(&x) { 1.0 } else { 0.1 };
-            (20.0 + sigma * noise.normal()) as f32
+        let img = noisy_scene(seed, 1.5, |x, y| {
+            let phase = (x as f64 + 0.3 * y as f64) / 10.0;
+            10.0 * (2.0 * std::f64::consts::PI * phase).sin()
         });
-        let found = extract_default(&img)
-            .iter()
-            .filter(|s| s.stripe.is_some())
-            .count();
-        assert_eq!(found, 0, "image {seed}");
+        let samples = extract_default(&img);
+        let found = samples.iter().filter(|s| s.stripe.is_some()).count();
+        assert!(found <= 2, "image {seed}: {found}");
     }
 }
 
