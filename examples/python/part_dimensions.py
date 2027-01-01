@@ -38,10 +38,11 @@ TILT = 0.105
 POSE = np.eye(4)
 POSE[1:3, 1:3] = [[math.cos(TILT), -math.sin(TILT)], [math.sin(TILT), math.cos(TILT)]]
 POSE[2, 3] = 400.0
+TO_MM = vm.ImageToPlane.calibrated(CAMERA, POSE, vm.Plane3.xy())
 
 
 def to_mm(pixels):
-    return vm.pixel_to_plane(CAMERA, POSE, vm.Plane3.xy(), pixels)
+    return TO_MM.map(pixels)
 
 
 def to_pixel(x, y):

@@ -143,7 +143,7 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **`MeasureArc` obliquity** is checked against the arc tangent, which is right for
   features crossing the arc. A mode that measures the arc's own edge would check the radial
   direction.
-- **`pixel_to_plane` returns wrongly scaled lengths, without an error, for a plane whose normal has not
+- **`ImageToPlane::calibrated` gives wrongly scaled lengths, without an error, for a plane whose normal has not
   the length 1.** Refuse such a plane, or normalise it.
 - **`Curve::nearest` is a linear scan** of every segment, twice. Trigger: a consumer that
   queries a dense curve many times; it needs a spatial index or a start from the previous

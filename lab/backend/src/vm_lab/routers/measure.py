@@ -55,11 +55,7 @@ def plane_from(plane: PlaneIn) -> vm.Plane3:
     return vm.Plane3(tuple(values[:3]), values[3])
 
 
-#: A camera, its pose and the plane that its pixels are converted to millimetres on.
-Metric = tuple[vm.CameraModel, np.ndarray, vm.Plane3]
-
-
-def resolve_metric(calibration_id: str | None, camera_index: int, plane: PlaneIn) -> Metric | None:
+def resolve_metric(calibration_id: str | None, camera_index: int, plane: PlaneIn) -> vm.ImageToPlane | None:
     """`None` without a calibration: the off switch for every mm computation below."""
     if calibration_id is None:
         return None
@@ -75,26 +71,23 @@ def resolve_metric(calibration_id: str | None, camera_index: int, plane: PlaneIn
         camera, pose = usable_camera(cameras, camera_index)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
-    return camera, pose, plane_from(plane)
+    return vm.ImageToPlane.calibrated(camera, pose, plane_from(plane))
 
 
-def _pixel_to_plane_mm(metric: Metric, x: float, y: float) -> tuple[float, float] | None:
-    camera, pose, plane = metric
-    pixels = np.array([[x, y]], dtype=np.float32)
-    out = vm.pixel_to_plane(camera, pose, plane, pixels)[0]
+def _pixel_to_plane_mm(metric: vm.ImageToPlane, x: float, y: float) -> tuple[float, float] | None:
+    out = metric.map(np.array([[x, y]], dtype=np.float32))[0]
     if not np.isfinite(out).all():
         return None
     return float(out[0]), float(out[1])
 
 
-def fit_on_plane(metric: Metric, raw: vm.MetrologyResult, fit: vm.FitConfig) -> vm.Circle | vm.Line | None:
+def fit_on_plane(metric: vm.ImageToPlane, raw: vm.MetrologyResult, fit: vm.FitConfig) -> vm.Circle | vm.Line | None:
     """`raw`'s shape in millimetres, or `None` when too few of its edges reach the plane."""
-    camera, pose, plane = metric
     hits = np.array([[hit.x, hit.y] for hit in raw.hits], dtype=np.float32)
     try:
         if raw.kind == "circle":
-            return vm.fit_circle_on_plane(camera, pose, plane, hits, raw.circle, fit)
-        return vm.fit_line_on_plane(camera, pose, plane, hits, raw.line, fit)
+            return vm.fit_circle_on_plane(metric, hits, raw.circle, fit)
+        return vm.fit_line_on_plane(metric, hits, raw.line, fit)
     except ValueError:
         return None
 
@@ -188,7 +181,7 @@ def _residual(fit: vm.MetrologyResult | None, x: float, y: float) -> float | Non
 def _caliper_results(
     trace: vm.ObjectTrace,
     object_index: int,
-    metric: Metric | None = None,
+    metric: vm.ImageToPlane | None = None,
 ) -> tuple[list[CaliperResultOut], list[OverlayPrimitiveOut]]:
     """One object's calipers, in caliper order, from its `explain` trace, and the
     matching overlay. Each caliper's box and edge mark carry `caliper_id`."""

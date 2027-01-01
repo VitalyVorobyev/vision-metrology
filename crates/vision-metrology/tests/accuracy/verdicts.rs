@@ -9,7 +9,7 @@ use vision_metrology::fit::{
 };
 use vision_metrology::measure::{MetrologyFit, MetrologyModel, MetrologyObject, MetrologyShape};
 use vision_metrology::metric::{
-    BrownConrady5, CameraModel, PinholeIntrinsics, Plane3, Pose3, pixel_to_plane, plane_to_pixel,
+    BrownConrady5, CameraModel, ImageToPlane, PinholeIntrinsics, Plane3, Pose3, plane_to_pixel,
 };
 use vision_metrology::relate::{GapReference, Measured, Tolerance, Verdict, diameter, gap};
 use vision_metrology::{Image, Point2f, Similarity2f, Vec2f, Vec3f};
@@ -178,6 +178,7 @@ fn a_tilted_plane_states_too_little_along_the_tilt() {
             Vec3f::new(0.0, 0.0, 400.0),
             Vec3f::new((deg as f32).to_radians(), 0.0, 0.0),
         );
+        let to_mm = ImageToPlane::calibrated(&camera, &pose, &Plane3::xy());
         // The length of an 80 mm square along the tilt, from all four sides fitted as one.
         let mut spread = Spread::default();
         for trial in 0..TRIALS {
@@ -194,7 +195,7 @@ fn a_tilted_plane_states_too_little_along_the_tilt() {
                         let along = (q - p).normalize();
                         let e = (SIGMA * rng.next()) as f32;
                         let p = p + Vec2f::new(-along.y, along.x) * e;
-                        pixel_to_plane(&camera, &pose, &Plane3::xy(), p).expect("on the plane")
+                        to_mm.map(p).expect("on the plane")
                     })
                     .collect::<Vec<_>>()
             });

@@ -12,6 +12,7 @@ use vision_metrology::fit::{Fit, FitStatus};
 use vision_metrology::matching::ShapeMatch;
 use vision_metrology::measure::MetrologyFit;
 use vision_metrology::measure::diagnostics::{ObjectTrace, explain_model};
+use vision_metrology::metric::ImageToPlane;
 use vision_metrology::relate::{
     self, GapReference, Measured, circle_circle_distance, concentricity, diameter,
     line_circle_distance, line_line_angle, point_line_distance, point_point_distance,
@@ -20,7 +21,7 @@ use vm_primitives::{Circle2f, Image, Line2f};
 
 use super::find::{find_in, to_match_out};
 use super::measure::{
-    Metric, fit_from, fit_on_plane, measured_overlay, metrology_model, pose_from, resolve_metric,
+    fit_from, fit_on_plane, measured_overlay, metrology_model, pose_from, resolve_metric,
 };
 use crate::error::{AppError, AppResult, not_found};
 use crate::recipe::{
@@ -173,7 +174,7 @@ type Features = HashMap<String, Result<Feature, String>>;
 fn feature(
     obj: &MeasureObjectIn,
     trace: &ObjectTrace,
-    metric: Option<&Metric>,
+    metric: Option<&ImageToPlane>,
     min_used: f64,
 ) -> Result<Feature, String> {
     let label = obj.label.as_deref().unwrap_or_default();
@@ -355,7 +356,7 @@ impl Inspection<'_> {
         index: usize,
         image: &Image<u8>,
         found: &ShapeMatch,
-        metric: Option<&Metric>,
+        metric: Option<&ImageToPlane>,
     ) -> AppResult<InspectedPartOut> {
         let recipe = self.recipe;
         let origin = {

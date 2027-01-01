@@ -196,7 +196,7 @@ impl CameraModel {
         }
     }
 
-    fn __repr__(&self) -> String {
+    pub(crate) fn __repr__(&self) -> String {
         format!(
             "CameraModel(intrinsics={}, distortion={})",
             self.intrinsics.__repr__(),
@@ -251,7 +251,7 @@ impl Plane3 {
         Ok(pose_to_numpy(py, &plane.reference_from_plane()))
     }
 
-    fn __repr__(&self) -> String {
+    pub(crate) fn __repr__(&self) -> String {
         format!("Plane3(n={:?}, d={:.3})", self.n, self.d)
     }
 }
@@ -368,44 +368,6 @@ pub(crate) fn plane_from_py(plane: Plane3) -> PyResult<NativePlane3> {
 }
 
 // ── Functions ────────────────────────────────────────────────────────────
-
-/// Project pixels onto `plane` under `camera`/`pose`, vectorized.
-///
-/// `pixels` is an `(N, 2)` `float32` or `float64` array of `(x, y)` pixel coordinates.
-/// Returns an `(N, 2)` `float64` array of plane-frame `(x_mm, y_mm)`
-/// coordinates; a pixel whose ray misses the plane (parallel, or behind the
-/// camera), or that the lens model cannot place, gets a `NaN` row rather than raising, so a batch never fails as a
-/// whole for one bad point.
-#[pyfunction]
-pub fn pixel_to_plane<'py>(
-    py: Python<'py>,
-    camera: CameraModel,
-    pose: In2<'py, f64>,
-    plane: Plane3,
-    pixels: Coords<'py>,
-) -> PyResult<Py<PyArray2<f64>>> {
-    let camera = camera_from_py(camera)?;
-    let pose = pose_from_numpy(&pose)?;
-    let plane = plane_from_py(plane)?;
-
-    let points = pixels.points("pixels")?;
-    let n = points.len();
-
-    let out = py.detach(|| {
-        let mut out = Vec::with_capacity(n * 2);
-        for &point in &points {
-            match vision_metrology::metric::pixel_to_plane(&camera, &pose, &plane, point) {
-                Some(p) => out.extend([p.x as f64, p.y as f64]),
-                None => out.extend([f64::NAN; 2]),
-            }
-        }
-        out
-    });
-
-    let arr = numpy::ndarray::Array2::from_shape_vec((n, 2), out)
-        .map_err(|e| PyValueError::new_err(format!("{e}")))?;
-    Ok(arr.into_pyarray(py).unbind())
-}
 
 /// The runtime bird's-eye `dst -> src` map: destination is `grid` pixel
 /// coordinates, source is the raw (distorted) camera image. Composes the

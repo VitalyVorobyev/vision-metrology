@@ -651,9 +651,10 @@ case("Map.apply", lambda img: vm.Map.affine(56, 40, AFFINE).apply(img), img=nois
 case("Map.apply_with_mask",
      lambda img: vm.Map.affine(56, 40, AFFINE).apply_with_mask(img), img=noise())
 
-case("pixel_to_plane",
-     lambda pose, pixels: vm.pixel_to_plane(camera(), pose, vm.Plane3.xy(), pixels),
-     pose=pose(), pixels=pixels())
+case("ImageToPlane.calibrated",
+     lambda pose: vm.ImageToPlane.calibrated(camera(), pose, vm.Plane3.xy()).map(pixels()),
+     pose=pose())
+case("ImageToPlane.map", lambda pixels: vm.ImageToPlane.scale(0.02).map(pixels), pixels=pixels())
 case("plane_to_pixel",
      lambda pose, points_mm: vm.plane_to_pixel(camera(), pose, points_mm),
      pose=pose(), points_mm=pixels())
@@ -663,9 +664,9 @@ case("plane_grid_map",
      pose=pose())
 for _name in ["fit_line", "fit_circle"]:
     case(f"{_name}_on_plane",
-         lambda pose, points, f=getattr(vm, f"{_name}_on_plane"), g=getattr(vm, _name): f(
-             camera(), pose, vm.Plane3.xy(), points, g(arc_points())),
-         pose=pose(), points=arc_points())
+         lambda points, f=getattr(vm, f"{_name}_on_plane"), g=getattr(vm, _name): f(
+             vm.ImageToPlane.scale(0.02), points, g(arc_points())),
+         points=arc_points())
 case("PlaneGrid.covering",
      lambda cameras: vm.PlaneGrid.covering([(camera(), cameras)], [(120, 80)], 0.0, 56),
      cameras=pose())
@@ -678,9 +679,6 @@ case("ray_plane_intersect",
      lambda dirs: vm.ray_plane_intersect((1.0, 2.0, 0.0), dirs, vm.Plane3((0, 0, 1), -50.0)),
      dirs=np.array([[0.1, 0.2, 1], [-0.3, 0.1, 0.9], [0.2, -0.4, 1.1], [0.0, 0.1, 1.0]],
                    np.float32))
-case("Curve.to_plane",
-     lambda pose: vm.Curve(pixels()).to_plane(camera(), pose, vm.Plane3.xy()).points,
-     pose=pose())
 
 
 def laser_profile(pose):

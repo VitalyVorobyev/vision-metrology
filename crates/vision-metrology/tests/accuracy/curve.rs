@@ -20,7 +20,7 @@ use super::{Measured, mean_std};
 use nalgebra::{Translation3, UnitQuaternion};
 use vision_metrology::curve::Curve;
 use vision_metrology::metric::{
-    BrownConrady5, CameraModel, PinholeIntrinsics, Plane3, Pose3, plane_to_pixel,
+    BrownConrady5, CameraModel, ImageToPlane, PinholeIntrinsics, Plane3, Pose3, plane_to_pixel,
 };
 use vision_metrology::{Point2f, Vec2f};
 
@@ -231,7 +231,7 @@ fn plane_cells() -> Vec<(f64, Vec<f64>, Spiral, Curve)> {
                 .collect();
             let image = Curve::open(pixels).expect("the image of the spiral is a curve");
             let mapped = image
-                .to_plane(&camera(), &pose(), &Plane3::xy())
+                .to_plane(&ImageToPlane::calibrated(&camera(), &pose(), &Plane3::xy()))
                 .expect("every vertex maps");
             (h, s, spiral, mapped)
         })

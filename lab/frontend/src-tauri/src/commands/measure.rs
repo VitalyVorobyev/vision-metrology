@@ -13,9 +13,7 @@ use vision_metrology::measure::{
     EdgeSelect, MeasureConfig as NativeMeasureConfig, MetrologyFit, MetrologyModel,
     MetrologyObject, MetrologyResult, MetrologyShape, PolaritySelect, ProfileConfig,
 };
-use vision_metrology::metric::{
-    CameraModel, Plane3, Pose3, fit_circle_on_plane, fit_line_on_plane, pixel_to_plane,
-};
+use vision_metrology::metric::{ImageToPlane, Plane3, fit_circle_on_plane, fit_line_on_plane};
 use vm_primitives::{Point2f, Similarity2f, Vec2f, similarity_from_parts, wrap_angle};
 
 use super::find::run_find;
@@ -156,16 +154,13 @@ pub(super) fn metrology_model(
     Ok(model)
 }
 
-/// A camera, its pose and the plane that its pixels are converted to millimetres on.
-pub(super) type Metric = (CameraModel, Pose3, Plane3);
-
 /// `None` without a calibration: the off switch for every mm computation below.
 pub(super) fn resolve_metric(
     state: &AppState,
     calibration_id: Option<&str>,
     camera_index: usize,
     plane: &PlaneIn,
-) -> AppResult<Option<Metric>> {
+) -> AppResult<Option<ImageToPlane>> {
     let Some(cal_id) = calibration_id else {
         return Ok(None);
     };
@@ -177,7 +172,8 @@ pub(super) fn resolve_metric(
         .get(cal_id)
         .ok_or_else(|| not_found("calibration", cal_id))?;
     let (camera, pose) = entry.camera(camera_index)?;
-    Ok(Some((camera, pose, plane_from(plane)?)))
+    let plane = plane_from(plane)?;
+    Ok(Some(ImageToPlane::calibrated(&camera, &pose, &plane)))
 }
 
 /// The request's plane, with the unit normal that the library expects. One without a
@@ -199,25 +195,23 @@ pub fn plane_from(p: &PlaneIn) -> AppResult<Plane3> {
     })
 }
 
-fn pixel_to_plane_mm(metric: &Metric, p: Point2f) -> Option<(f32, f32)> {
-    let (camera, pose, plane) = metric;
-    pixel_to_plane(camera, pose, plane, p).map(|q| (q.x, q.y))
+fn pixel_to_plane_mm(metric: &ImageToPlane, p: Point2f) -> Option<(f32, f32)> {
+    metric.map(p).map(|q| (q.x, q.y))
 }
 
 /// `pixel_fit`'s shape in millimetres, or `None` when too few of its edges reach the plane.
 /// `hits` are the edges it was made from.
 pub(super) fn fit_on_plane(
-    metric: &Metric,
+    metric: &ImageToPlane,
     pixel_fit: &MetrologyFit,
     hits: &[Point2f],
     cfg: FitConfig,
 ) -> Option<MetrologyFit> {
-    let (camera, pose, plane) = metric;
     match pixel_fit {
-        MetrologyFit::Circle(f) => fit_circle_on_plane(camera, pose, plane, hits, f, &cfg)
+        MetrologyFit::Circle(f) => fit_circle_on_plane(metric, hits, f, &cfg)
             .ok()
             .map(MetrologyFit::Circle),
-        MetrologyFit::Line(f) => fit_line_on_plane(camera, pose, plane, hits, f, &cfg)
+        MetrologyFit::Line(f) => fit_line_on_plane(metric, hits, f, &cfg)
             .ok()
             .map(MetrologyFit::Line),
         _ => unreachable!("unhandled MetrologyFit variant"),
@@ -288,7 +282,7 @@ fn residual(fit: &MetrologyFit, p: Point2f) -> f32 {
 fn caliper_results(
     trace: &ObjectTrace,
     object_index: usize,
-    metric: Option<&Metric>,
+    metric: Option<&ImageToPlane>,
 ) -> (Vec<CaliperResultOut>, Vec<OverlayPrimitiveOut>) {
     let fit = trace.result.as_ref().ok().map(|r| &r.fit);
     let mut results = Vec::with_capacity(trace.calipers.len());

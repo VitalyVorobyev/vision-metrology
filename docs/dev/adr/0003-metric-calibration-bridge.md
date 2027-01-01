@@ -1,7 +1,7 @@
 # ADR-0003: `metric`, the calibration bridge from pixels to millimetres
 
 - Status: Accepted
-- Date: 2026-12-02
+- Date: 2027-01-01
 
 ## Context
 
@@ -23,8 +23,15 @@ numbers with the right shape and wrong values, not a crash.
   interpreted at its importer, with the reasoning written next to the code.
 - **`Pose3` is camera-from-reference (`T_C_R`)**, matching calibration-rs: `pose * p_ref` is
   `p_ref` in the camera frame.
+- **One value says where a pixel lies: `ImageToPlane`.** It is a calibration (camera, pose and
+  plane) or a number of millimetres per pixel, and its `map` is the only public way from a pixel
+  to the plane. The fits on the plane and `Curve::to_plane` take it. A user with a telecentric
+  lens or a gauge in a square view has no camera to describe, and an invented one hides what was assumed.
+  The scale has the image's axes and origin, and one value for both axes: anything more is a
+  calibration. A fit keeps the `LowCoverage` of the fit in pixels either way, so a part does not
+  pass in millimetres with a fit that is uncertain in pixels.
 - **Two plane-to-image paths, deliberately different.**
-  - `pixel_to_plane` is exact (undistort, back-project, intersect with the plane) for any
+  - `ImageToPlane::calibrated` is exact (undistort, back-project, intersect with the plane) for any
     `Plane3`. Use it for point-wise measurement.
   - `plane_grid_map` / `undistort_map` are the whole-image runtime path: a homography
     composed with forward distortion per destination pixel, built as a `warp::Map`.
@@ -38,7 +45,7 @@ numbers with the right shape and wrong values, not a crash.
   is a disc on which the distortion is provably one-to-one, so the inverse has one answer or
   none. A miss is a NaN from the two raw conversions and `None`, an empty map cell or a typed
   rejection from their callers.
-- **The in-plane basis of `pixel_to_plane` is deterministic.** The origin is the plane's
+- **The in-plane basis of `ImageToPlane::calibrated` is deterministic.** The origin is the plane's
   closest point to the reference origin. The axes come from projecting the reference `x`
   axis onto the plane (or `y` when `x` is nearly parallel to the normal), completed
   right-handed. At `n = (0, 0, 1)` it reduces to `PlaneGrid`'s own axes.

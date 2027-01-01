@@ -357,7 +357,7 @@ pub enum FitStatus {
 }
 
 impl FitStatus {
-    #[cfg(any(feature = "measure", feature = "relate"))]
+    #[cfg(any(feature = "measure", feature = "metric", feature = "relate"))]
     /// Of a value from two fits: the first that did not converge, if one did not.
     pub(crate) fn and(self, other: Self) -> Self {
         if self == Self::Converged { other } else { self }

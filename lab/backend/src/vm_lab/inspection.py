@@ -27,7 +27,6 @@ from vm_lab.recipe_schemas import (
 )
 from vm_lab.routers.find import _to_match_out, run_find
 from vm_lab.routers.measure import (
-    Metric,
     fit_config,
     fit_on_plane,
     measured_overlay,
@@ -75,7 +74,7 @@ def _image_warnings(check: ImageCheckOut, limits: ImageLimitsIn) -> list[FrameWa
     return out
 
 
-def _feature(obj: MeasureObjectIn, trace: vm.ObjectTrace, metric: Metric | None, min_used: float) -> Feature:
+def _feature(obj: MeasureObjectIn, trace: vm.ObjectTrace, metric: vm.ImageToPlane | None, min_used: float) -> Feature:
     """The fit a dimension is computed from, in the unit of the recipe."""
     raw = trace.result
     if isinstance(raw, vm.MetrologyError):
@@ -155,7 +154,7 @@ def _part_verdict(dimensions: list[DimensionResultOut]) -> str:
     return "pass" if verdicts == {"pass"} else "uncertain"
 
 
-def _part(recipe: Recipe, index: int, img: np.ndarray, match: vm.ShapeMatch, metric: Metric | None, overlay: bool) -> InspectedPartOut:
+def _part(recipe: Recipe, index: int, img: np.ndarray, match: vm.ShapeMatch, metric: vm.ImageToPlane | None, overlay: bool) -> InspectedPartOut:
     model = store.get_model(recipe.model.id)
     with refusals():
         traces = metrology_model(recipe.objects, recipe.min_used).explain(

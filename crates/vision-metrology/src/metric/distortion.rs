@@ -95,7 +95,7 @@ pub fn distort_pixel(camera: &CameraModel, normalized: Point2f) -> Point2f {
 /// A strong barrel distortion that folds images no direction beyond some
 /// distance from the principal point. A pixel out there has no answer, and
 /// both returned coordinates are NaN, as they are for a pixel or a camera that
-/// is not finite. [`pixel_to_plane`](super::pixel_to_plane) returns `None` for
+/// is not finite. [`ImageToPlane::map`](super::ImageToPlane::map) returns `None` for
 /// it.
 #[inline]
 pub fn undistort_pixel(camera: &CameraModel, pixel: Point2f) -> Point2f {

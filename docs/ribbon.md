@@ -387,7 +387,7 @@ fn shifted(
 
 Measure in pixels, then convert. For the width at a station, convert its two wall points,
 `pair.first.p` and `pair.second.p` (Python: `first` and `second`), with
-[`pixel_to_plane`](metric.md#measure-on-a-plane), and take their distance.
+[`ImageToPlane::map`](metric.md), and take their distance.
 [`Curve::to_plane`](metric.md#a-traced-curve-in-millimetres) converts the centreline.
 
 ## When it fails

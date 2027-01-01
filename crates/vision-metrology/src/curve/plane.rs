@@ -1,14 +1,13 @@
-//! A pixel curve mapped onto a calibrated plane.
+//! A pixel curve mapped onto the plane that is measured.
 
 use vm_primitives::Error;
 
 use super::Curve;
-use crate::metric::{CameraModel, Plane3, Pose3, pixel_to_plane};
+use crate::metric::ImageToPlane;
 
 impl Curve {
-    /// This pixel curve on a calibrated plane, in the plane's coordinates (millimetres):
-    /// every vertex goes through [`pixel_to_plane`], and
-    /// the open or closed flag is kept.
+    /// This pixel curve on the plane that is measured, in the plane's coordinates (millimetres):
+    /// every vertex goes through [`ImageToPlane::map`], and the open or closed flag is kept.
     ///
     /// Lengths, tangents, normals and curvature of the result are metric, because they
     /// are computed from the mapped points. A pixel-space tangent or normal is not a
@@ -19,23 +18,15 @@ impl Curve {
     /// segments) is cut short by its chord, so resample the pixel curve finely enough
     /// first.
     ///
-    /// `pose` is the camera-from-reference transform and `plane` is in the reference
-    /// frame, as for [`pixel_to_plane`].
-    ///
     /// # Errors
-    /// [`Error::Degenerate`] when a vertex does not map (its ray is parallel to the
-    /// plane or meets it behind the camera, or the lens model cannot place the pixel), when a mapped vertex is not finite, or when
-    /// the mapped curve has no length. No vertex is dropped.
-    pub fn to_plane(
-        &self,
-        camera: &CameraModel,
-        pose: &Pose3,
-        plane: &Plane3,
-    ) -> Result<Curve, Error> {
+    /// [`Error::Degenerate`] when a vertex does not map (see [`ImageToPlane::map`]), when a
+    /// mapped vertex is not finite, or when the mapped curve has no length. No vertex is
+    /// dropped.
+    pub fn to_plane(&self, image_to_plane: &ImageToPlane) -> Result<Curve, Error> {
         let mapped = self
             .points
             .iter()
-            .map(|&p| pixel_to_plane(camera, pose, plane, p))
+            .map(|&p| image_to_plane.map(p))
             .collect::<Option<Vec<_>>>()
             .ok_or(Error::Degenerate("curve point does not map onto the plane"))?;
         Self::build(mapped, self.closed)

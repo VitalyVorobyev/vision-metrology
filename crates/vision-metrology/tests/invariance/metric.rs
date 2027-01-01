@@ -109,15 +109,15 @@ fn ray(p: &[Point2f], _: f32) -> Reading {
 }
 fn on_plane(p: &[Point2f], _: f32) -> Reading {
     per_pixel(p, |c, q| {
-        let mm = pixel_to_plane(c, &facing(), &Plane3::xy(), q)?;
+        let mm = ImageToPlane::calibrated(c, &facing(), &Plane3::xy()).map(q)?;
         plane_to_pixel(c, &facing(), mm).map(Feature::at)
     })
 }
 /// The pixels as a curve on the plane, seen again by the camera.
 fn curve_on_plane(p: &[Point2f], _: f32) -> Reading {
     let c = camera(p);
-    let curve =
-        Curve::open(p[2..].to_vec()).and_then(|curve| curve.to_plane(&c, &facing(), &Plane3::xy()));
+    let to_mm = ImageToPlane::calibrated(&c, &facing(), &Plane3::xy());
+    let curve = Curve::open(p[2..].to_vec()).and_then(|curve| curve.to_plane(&to_mm));
     curve.map_or_else(Reading::refused, |curve| {
         let seen = |&mm: &Point2f| plane_to_pixel(&c, &facing(), mm).expect("in front");
         Reading::of(curve.points().iter().map(|mm| Feature::at(seen(mm))))
@@ -168,7 +168,7 @@ pub const TABLE: &[OnPoints] = &[
     OnPoints("metric::distort_pixel",                 view, distort,      [Ulps(4), Exact, Exact,  Ulps(4), ROLES,  Exact]),
     OnPoints("metric::undistort_pixel",               view, undistort,    [Ulps(4), Exact, Exact,  Ulps(4), ROLES,  Exact]),
     OnPoints("metric::pixel_to_ray",                  view, ray,          [Ulps(4), Exact, Exact,  Ulps(4), ROLES,  Exact]),
-    OnPoints("metric::pixel_to_plane",                view, on_plane,     [Ulps(8), Exact, Exact,  Ulps(8), ROLES,  Exact]),
+    OnPoints("metric::ImageToPlane::map",             view, on_plane,     [Ulps(8), Exact, Exact,  Ulps(8), ROLES,  Exact]),
     OnPoints("curve::Curve::to_plane",                view, curve_on_plane, [Ulps(8), Exact, Exact, Ulps(8), ROLES,  Exact]),
     OnPoints("metric::plane_to_pixel",                view, from_plane,   [Ulps(4), Exact, Exact,  Ulps(4), ROLES,  Exact]),
     OnPoints("metric::homography_plane_to_image",     view, homography,   [Ulps(8), Exact, Exact,  Ulps(8), ROLES,  Exact]),
@@ -294,11 +294,11 @@ pub const NOT_IN_A_TABLE: &[(&str, &str)] = &[
     ),
     (
         "metric::fit_line_on_plane",
-        "a fit to the points of `metric::pixel_to_plane`: `accuracy/on_plane.rs`",
+        "a fit to the points of `metric::ImageToPlane::map`: `accuracy/on_plane.rs`",
     ),
     (
         "metric::fit_circle_on_plane",
-        "a fit to the points of `metric::pixel_to_plane`: `accuracy/on_plane.rs`",
+        "a fit to the points of `metric::ImageToPlane::map`: `accuracy/on_plane.rs`",
     ),
     (
         "metric::pose_from_matrix",

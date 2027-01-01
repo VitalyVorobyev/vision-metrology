@@ -64,27 +64,9 @@ pub(super) fn plane_basis(n: &Vector3<f64>) -> (Vector3<f64>, Vector3<f64>) {
     (u, n.cross(&u))
 }
 
-/// Project a pixel onto `plane` (via [`pixel_to_ray`] +
-/// [`ray_plane_intersect`]) and express the intersection in the plane's own
-/// 2-D basis.
-///
-/// **Basis.** The plane's origin is its point closest to the reference
-/// frame's origin, `p0 = -d · n` (valid since `n` is unit); its axes are
-/// those of [`Plane3::reference_from_plane`]. The returned `Point2f` is
-/// `((P - p0)·u, (P - p0)·v)` for the intersection point `P`, in the
-/// reference frame's own length units (mm, per this module's convention).
-///
-/// Returns `None` when [`ray_plane_intersect`] does (ray parallel to the
-/// plane, or the intersection is behind the camera), and when the lens model
-/// cannot place the pixel (see [`undistort_pixel`]).
-///
-/// This is the **exact** metric path — prefer it for point-wise
-/// measurements (a caliper hit, a fitted circle center). It is not what
-/// [`super::plane_grid_map`] uses: that path is restricted to
-/// [`Plane3::xy`] and expressed as a homography purely so it can compose
-/// with [`crate::warp::Map`] for a whole-image rectify, not because the
-/// underlying geometry differs.
-pub fn pixel_to_plane(
+/// Where the ray of `pixel` meets `plane`, in the plane's own frame: see
+/// [`ImageToPlane::calibrated`](super::ImageToPlane::calibrated), which is its public form.
+pub(super) fn pixel_to_plane(
     camera: &CameraModel,
     pose: &Pose3,
     plane: &Plane3,

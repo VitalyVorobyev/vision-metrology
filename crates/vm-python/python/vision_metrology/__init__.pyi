@@ -41,7 +41,7 @@ ImageU8 = npt.NDArray[np.uint8]
 MaskIn = Union[npt.NDArray[np.uint8], npt.NDArray[np.bool_]]
 ImageAny = Union[npt.NDArray[np.uint8], npt.NDArray[np.uint16], npt.NDArray[np.float32]]
 PointsF32 = npt.NDArray[np.float32]  # (N, 2)
-# Coordinate arguments: float64, as `pixel_to_plane` returns, is rounded to float32.
+# Coordinate arguments: float64, as `ImageToPlane.map` returns, is rounded to float32.
 PointsIn = Union[npt.NDArray[np.float32], npt.NDArray[np.float64]]  # (N, 2)
 RaysIn = Union[npt.NDArray[np.float32], npt.NDArray[np.float64]]  # (N, 3)
 SignalF32 = npt.NDArray[np.float32]  # (N,)
@@ -3350,7 +3350,7 @@ class Plane3:
         """The plane `z = 0`."""
     def reference_from_plane(self) -> Pose3:
         """The pose of the plane's own frame: it takes a point `(x, y, 0)` of the plane, in the
-        coordinates that `pixel_to_plane` returns, to the reference frame.
+        coordinates of `ImageToPlane.calibrated`, to the reference frame.
 
         `plane_grid_map`, `plane_to_pixel` and `mosaic` work on the plane `z = 0`. Give them
         `pose @ plane.reference_from_plane()` to work on this one. The origin is the point of the
@@ -3390,12 +3390,36 @@ class PlaneGrid:
         Raises `ConfigError` for a `w` of 0 or a bad `margin`, and `ValueError` when the cameras
         see no area of the plane, without a camera, or for another number of sizes than cameras."""
 
-def pixel_to_plane(
-    camera: CameraModel, pose: Pose3, plane: Plane3, pixels: PointsIn
-) -> npt.NDArray[np.float64]:
-    """Project `(N, 2)` pixel coordinates onto `plane`, vectorized. Returns
-    `(N, 2)` plane-frame `(x_mm, y_mm)`; a pixel whose ray misses the plane, or
-    that the lens model cannot place, gets a NaN row rather than raising."""
+@final
+class ImageToPlane:
+    """Where a pixel lies on the plane that is measured, in millimetres.
+
+    `ImageToPlane.scale(0.02)` needs one number, the millimetres per pixel: for a telecentric
+    lens, or a camera that looks squarely at a flat part. `ImageToPlane.calibrated` needs the
+    camera, its pose and the plane, and takes out a tilt, the perspective and the lens distortion.
+    `fit_circle_on_plane`, `fit_line_on_plane` and `Curve.to_plane` take either."""
+
+    @staticmethod
+    def scale(mm_per_px: float) -> ImageToPlane:
+        """The same number of millimetres for every pixel: `(x, y)` px lies at
+        `(x * mm_per_px, y * mm_per_px)`, with the axes of the image and the origin at the centre
+        of pixel (0, 0).
+
+        It is right for a square view without lens distortion, of a surface at the distance where
+        the scale was taken. **An error of the scale is common to all lengths**, and no `sigma`
+        holds it. Raises `ConfigError` unless `mm_per_px` is finite and positive."""
+    @staticmethod
+    def calibrated(camera: CameraModel, pose: Pose3, plane: Plane3) -> ImageToPlane:
+        """The point where the ray of a pixel meets `plane`, exact for every pixel.
+
+        `plane` is in the reference frame. **Its normal must have unit length**: another length
+        gives wrong positions without an error. The origin of the result is the point of the plane
+        nearest to the reference origin, and the axes are those of
+        `Plane3.reference_from_plane`."""
+    def map(self, pixels: PointsIn) -> npt.NDArray[np.float64]:
+        """The positions of `(N, 2)` pixels, `(N, 2)` in millimetres. A pixel that is not finite,
+        whose ray misses the plane, or that the lens model cannot place, gets a NaN row rather
+        than raising."""
 
 def plane_grid_map(camera: CameraModel, pose: Pose3, grid: PlaneGrid) -> Map:
     """The runtime bird's-eye `dst -> src` map: destination is `grid` pixel
@@ -3453,31 +3477,27 @@ def mosaic(
     of images than cameras."""
 
 def fit_line_on_plane(
-    camera: CameraModel,
-    pose: Pose3,
-    plane: Plane3,
+    image_to_plane: ImageToPlane,
     points: PointsIn,
     fit: Line,
     config: Optional[FitConfig] = None,
 ) -> Line:
-    """Fit a line on `plane`, in millimetres, to the points that a line fit in the image used.
+    """Fit a line on the plane, in millimetres, to the points that a line fit in the image used.
     The arguments, the errors and the covariance are as for `fit_circle_on_plane`.
 
     The edge must be straight on the plane: a lens bends it in the image, by more than a tight
     robust radius of `fit` allows if the distortion is strong."""
 
 def fit_circle_on_plane(
-    camera: CameraModel,
-    pose: Pose3,
-    plane: Plane3,
+    image_to_plane: ImageToPlane,
     points: PointsIn,
     fit: Circle,
     config: Optional[FitConfig] = None,
 ) -> Circle:
-    """Fit a circle on `plane`, in millimetres, to the points that a circle fit in the image used.
+    """Fit a circle on the plane, in millimetres, to the points that a circle fit in the image used.
 
     `points` are the `(N, 2)` pixels that `fit` was made from, such as the positions of
-    `MetrologyResult.hits`. Each one that `fit` used is mapped with `pixel_to_plane`, and
+    `MetrologyResult.hits`. Each one that `fit` used is mapped with `image_to_plane`, and
     the circle is fitted to the results. Mapping the fitted circle instead would be wrong: a
     circle seen at an angle is an ellipse in the image.
 
@@ -3490,7 +3510,10 @@ def fit_circle_on_plane(
     there, as one value for all points. Equal noise in pixels is unequal in millimetres under a
     tilted camera: the stated deviation of the centre of a full circle is then too small along the
     tilt and too large across it, and that of an arc can be the other way round. An error of the
-    calibration or of the plane is common to all points and is not in it.
+    calibration, of the scale or of the plane is common to all points and is not in it.
+
+    `status` is that of the fit on the plane, but where `fit` has "low_coverage" and the fit on the
+    plane converged, it is "low_coverage" too.
 
     Raises `ConfigError` for an invalid `config`, and `ValueError` when too few points reach the
     plane or `fit` used a point that `points` does not have."""
@@ -4201,8 +4224,8 @@ class Curve:
         non-finite distance or a join setting out of range.
 
         Experimental: may change in any minor release."""
-    def to_plane(self, camera: CameraModel, pose: Pose3, plane: Plane3) -> Curve:
-        """This pixel curve mapped point by point onto a calibrated plane, in
+    def to_plane(self, image_to_plane: ImageToPlane) -> Curve:
+        """This pixel curve mapped point by point onto the plane that is measured, in
         millimetres, so that its frames are metric. Raises `ValueError` when a vertex
         does not map onto the plane."""
 

@@ -661,8 +661,9 @@ cargo run --release -p vision-metrology --example inspect_canend -- \
 
 The can-end dataset is not distributed with this repository.
 
-Units are **pixels** throughout `measure`. To report millimetres, convert the edge points
-through a camera calibration and fit them there: [dimensions and tolerances](dimensions.md).
+Units are **pixels** throughout `measure`. To report millimetres, convert the edge points and fit them
+there: with the [millimetres per pixel](metric.md#a-hole-diameter-from-millimetres-per-pixel) in a few lines, or through a
+[camera calibration](metric.md#measure-on-a-plane).
 
 ## See also
 
