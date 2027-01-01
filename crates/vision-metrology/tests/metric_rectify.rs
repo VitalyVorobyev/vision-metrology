@@ -1,7 +1,7 @@
 //! Matching on a tilted plane: the image of a calibrated camera is rectified to the plane first,
 //! and the model of the frontal view is found at every tilt, at the same place.
 //!
-//! The scene is drawn through `pixel_to_plane`, not through the `plane_grid_map` under test.
+//! The scene is drawn through `ImageToPlane`, not through the `plane_grid_map` under test.
 
 #![cfg(all(feature = "matching", feature = "metric"))]
 
@@ -11,7 +11,7 @@ use vision_metrology::matching::{
     Refinement, ShapeModelBuilder, ShapeModelConfig, ShapeSearchConfig,
 };
 use vision_metrology::metric::{
-    CameraModel, Plane3, PlaneGrid, Pose3, pixel_to_plane, plane_grid_map,
+    CameraModel, ImageToPlane, Plane3, PlaneGrid, Pose3, plane_grid_map,
 };
 use vision_metrology::warp::Interp;
 use vision_metrology::{BorderMode, Image, Point2f, Rect2f};
@@ -70,9 +70,10 @@ fn tilted_pose(tilt_deg: f32) -> Pose3 {
 }
 
 fn render_raw(camera: &CameraModel, pose: &Pose3) -> Image<u8> {
+    let to_mm = ImageToPlane::calibrated(camera, pose, &Plane3::xy());
     Image::from_fn(RAW_W, RAW_H, |x, y| {
         let pixel = Point2f::new(x as f32, y as f32);
-        let seen = pixel_to_plane(camera, pose, &Plane3::xy(), pixel);
+        let seen = to_mm.map(pixel);
         seen.map_or(DARK, |p| pattern_mm(p.x, p.y)).round() as u8
     })
 }

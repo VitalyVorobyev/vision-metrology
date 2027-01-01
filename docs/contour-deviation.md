@@ -4,17 +4,19 @@
 outline is off at each place, where it is outside the limits, and **which stretches were not seen at all**.
 
 ```text
-drawing ─► nominal contour, placed ─► EdgeTracker ─► edge points ─► contour_deviation ─► ranges, pass or fail
+drawing ─► nominal contour, placed ─► EdgeTracker ─► edge points ─► ImageToPlane ─► contour_deviation ─► ranges, pass or fail
+                                                         in px           in mm
 ```
 
 For a width, a diameter or an angle use [dimensions and tolerances](dimensions.md).
 
 ## In short
 
-A plate is drawn with a bump of 3 px on its upper side, and a clamp of 20 px covers a part of its lower side.
+A plate is drawn at 0.02 mm per pixel with a bump of 0.06 mm on its upper side. A clamp covers 0.4 mm of its lower side.
 
 ```rust
 use vision_metrology::curve::Curve;
+use vision_metrology::metric::ImageToPlane;
 use vision_metrology::measure::{EdgeTrackConfig, EdgeTracker, PolaritySelect};
 use vision_metrology::relate::{ContourDeviationConfig, Tolerance, Verdict, contour_deviation};
 use vision_metrology::{Image, Point2f};
@@ -37,23 +39,27 @@ let nominal = Curve::closed(corners.map(|(x, y)| Point2f::new(x, y)).to_vec())?;
 // An edge every 2 px. Along the normal it goes from dark to bright.
 let cfg = EdgeTrackConfig { spacing: 2.0, ..EdgeTrackConfig::new(PolaritySelect::Rising) };
 let edge = EdgeTracker::new(cfg)?.track(&image, &nominal, None)?;
-let stations: Vec<_> = edge.stations.iter().map(|s| s.point).collect();
-let edges: Vec<_> = edge.stations.iter().map(|s| Some(s.hit.ok()?.edge.p)).collect();
 
-let mut cfg = ContourDeviationConfig::new(5.0); // no more than 5 px may stay unseen
-cfg.point_sigma = Some(0.05);
-let found = contour_deviation(&nominal, &stations, &edges, &cfg)?;
+// All three in millimetres. A station without an edge stays without one.
+let to_mm = ImageToPlane::scale(0.02)?;
+let nominal = nominal.to_plane(&to_mm)?;
+let stations: Option<Vec<_>> = edge.stations.iter().map(|s| to_mm.map(s.point)).collect();
+let edges: Vec<_> = edge.stations.iter().map(|s| to_mm.map(s.hit.ok()?.edge.p)).collect();
 
-// Up to 2 px too much material, or 1 px too little. The normal points into the plate.
-let limits = Tolerance { lower: Some(-2.0), upper: Some(1.0) };
+let mut cfg = ContourDeviationConfig::new(0.1); // no more than 0.1 mm may stay unseen
+cfg.point_sigma = Some(0.001);
+let found = contour_deviation(&nominal, &stations.expect("on the plane"), &edges, &cfg)?;
+
+// Up to 0.04 mm too much material, or 0.02 too little. The normal points into the plate.
+let limits = Tolerance { lower: Some(-0.04), upper: Some(0.02) };
 for range in found.outside(&limits)? {
-    println!("{:.0} to {:.0} px along the contour: {:.1} px", range.s_start, range.s_end, range.peak);
-} // 84 to 94 px along the contour: -2.9 px
-println!("longest stretch not seen: {:.0} px", found.longest_unseen); // 18
+    println!("{:.2} to {:.2} mm along the contour: {:.3} mm", range.s_start, range.s_end, range.peak);
+}
+println!("longest stretch not seen: {:.2} mm", found.longest_unseen);
 assert_eq!(found.check(&limits, 2.0)?, Verdict::Fail);
 
 // With wider limits the bump is allowed, but the stretch under the clamp is still unknown.
-let wide = Tolerance { lower: Some(-4.0), upper: Some(4.0) };
+let wide = Tolerance { lower: Some(-0.08), upper: Some(0.08) };
 assert!(found.outside(&wide)?.is_empty());
 assert_eq!(found.check(&wide, 2.0)?, Verdict::Uncertain);
 # Ok::<(), vision_metrology::Error>(())
@@ -80,21 +86,23 @@ nominal = vm.Curve(corners, closed=True)
 tracker = vm.EdgeTracker(vm.EdgeTrackConfig("rising", spacing=2))
 edge = tracker.track(image, corners, closed=True)
 
-# No more than 5 px may stay unseen. A station without an edge is a NaN row of `edge.edge`.
-found = vm.contour_deviation(nominal, edge.points, edge.edge, max_unseen=5, point_sigma=0.05)
+# All three in millimetres. A station without an edge is a NaN row, and stays one.
+to_mm = vm.ImageToPlane.scale(0.02)
+found = vm.contour_deviation(nominal.to_plane(to_mm), to_mm.map(edge.points), to_mm.map(edge.edge),
+                             max_unseen=0.1, point_sigma=0.001)
 
-# Up to 2 px too much material, or 1 px too little. The normal points into the plate.
-limits = vm.Tolerance(lower=-2, upper=1)
+# Up to 0.04 mm too much material, or 0.02 too little. The normal points into the plate.
+limits = vm.Tolerance(lower=-0.04, upper=0.02)
 for bad in found.outside(limits):
-    print(round(bad.s_start), round(bad.s_end), round(bad.peak, 1))  # 84 94 -2.9
-print(round(found.longest_unseen))  # 18
+    print(round(bad.s_start, 2), round(bad.s_end, 2), round(bad.peak, 3))  # 0 0 0
+print(round(found.longest_unseen, 2))  # 0
 print(found.check(limits, k=2))  # fail
 
 # With wider limits the bump is allowed, but the stretch under the clamp is still unknown.
-print(found.check(vm.Tolerance(-4, 4), k=2))  # uncertain
+print(found.check(vm.Tolerance(-0.08, 0.08), k=2))  # uncertain
 ```
 
-The nominal contour comes from a drawing, from a segmented image of a good part or from a list of points. Place it
+The nominal contour comes from a drawing, a list of points or an image of a good part. Place it
 with the pose of the part: map its points with `ShapeMatch::reference_pose`
 ([locate a part](shape-matching.md)), or leave it where a fixture holds the part. **Keep its sharp corners**: a
 contour that was thinned out cuts them, and then a good part deviates there.
@@ -197,6 +205,7 @@ noise the largest `|d|` is not 0:
 
 So on average the noise only makes the extremes larger: with many stations a good part close to a limit can fail. Take
 `k = 4` before you call a fail proven. With a `point_sigma` of 0.05 px it is 0.2 px.
+In millimetres multiply `point_sigma` by the scale.
 
 ## What it cannot show
 
@@ -205,4 +214,4 @@ So on average the noise only makes the extremes larger: with many stations a goo
   Leave out the stations next to a sharp corner when the limits are that tight, and allow for the unseen stretch.
 - **The edge of something else.** A cover with a clear edge of its own inside the search range can be taken for the part. Keep
   `max_offset` small, and use the tracker's mask.
-- **An error that all points share**, such as the scale, the height of the plane or the light.
+- **An error that all points share**, such as [the scale](metric.md#what-a-single-number-leaves-out), the height of the plane or the light.

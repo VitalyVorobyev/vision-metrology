@@ -8,10 +8,10 @@
 use vision_metrology::curve::Curve;
 use vision_metrology::laser::{LaserLine, LaserSample, LaserStripe, ScanAxis};
 use vision_metrology::metric::{
-    BrownConrady5, CameraModel, LaserPlane, LaserProfileConfig, LaserProfileReject,
+    BrownConrady5, CameraModel, ImageToPlane, LaserPlane, LaserProfileConfig, LaserProfileReject,
     PinholeIntrinsics, Plane3, PlaneGrid, Pose3, distort_pixel, io::import_table_calibration,
-    laser_line_to_profile, pixel_to_plane, pixel_to_ray, plane_grid_map, plane_to_pixel,
-    undistort_map, undistort_pixel,
+    laser_line_to_profile, pixel_to_ray, plane_grid_map, plane_to_pixel, undistort_map,
+    undistort_pixel,
 };
 use vision_metrology::warp::{Interp, Map};
 use vision_metrology::{BorderMode, Image, Point2f, Vec3f};
@@ -101,7 +101,9 @@ fn every_pixel_of_a_strong_barrel_lens_lands_where_the_model_says() {
                 let rd = u.hypot(v);
                 let scale = 500.0 * radius(&cam, rd, 10.0) / rd;
                 let px = Point2f::new(x as f32, y as f32);
-                let p = pixel_to_plane(&cam, &pose, &Plane3::xy(), px).expect("an answer");
+                let p = ImageToPlane::calibrated(&cam, &pose, &Plane3::xy())
+                    .map(px)
+                    .expect("an answer");
                 let err = (p.x as f64 - scale * u).hypot(p.y as f64 - scale * v);
                 off += (err > 1e-3) as usize;
                 if err.is_nan() || err > worst.0 {
@@ -139,7 +141,10 @@ fn a_pixel_beyond_the_rim_of_the_view_has_no_answer() {
                     outside += 1;
                     assert!(got.x.is_nan() && got.y.is_nan(), "k {k:?} at {px}: {got}");
                     let pose = Pose3::translation(0.0, 0.0, 500.0);
-                    assert_eq!(pixel_to_plane(&cam, &pose, &Plane3::xy(), px), None);
+                    assert_eq!(
+                        ImageToPlane::calibrated(&cam, &pose, &Plane3::xy()).map(px),
+                        None
+                    );
                     assert!(pixel_to_ray(&cam, px).x.is_nan());
                 }
             }
@@ -271,7 +276,7 @@ fn curves_and_laser_profiles_refuse_a_pixel_beyond_the_rim() {
     let curve = |pts: &[Point2f]| {
         Curve::open(pts.to_vec())
             .unwrap()
-            .to_plane(&cam, &pose, &Plane3::xy())
+            .to_plane(&ImageToPlane::calibrated(&cam, &pose, &Plane3::xy()))
     };
     assert!(curve(&seen).is_ok());
     assert!(curve(&[seen[0], seen[1], beyond]).is_err());

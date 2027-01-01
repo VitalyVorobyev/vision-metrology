@@ -143,7 +143,7 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **`MeasureArc` obliquity** is checked against the arc tangent, which is right for
   features crossing the arc. A mode that measures the arc's own edge would check the radial
   direction.
-- **`pixel_to_plane` returns wrongly scaled lengths, without an error, for a plane whose normal has not
+- **`ImageToPlane::calibrated` gives wrongly scaled lengths, without an error, for a plane whose normal has not
   the length 1.** Refuse such a plane, or normalise it.
 - **`Curve::nearest` is a linear scan** of every segment, twice. Trigger: a consumer that
   queries a dense curve many times; it needs a spatial index or a start from the previous
@@ -252,6 +252,8 @@ moves results or meaning.
 - **`PlaneStep::angle` and `Volume::above`, `below` are `f64` without a standard deviation**, where
   `Step::angle` and `Area::above`, `below` are `Measured`. The rustdoc gives no reason.
 - **Python: a rectangle has `hx` and `hy`**, but `half_size` in `MetrologyShape`, as in Rust.
+- **Python: an array of the wrong type or shape does not say which argument it was**, nor does
+  "size mismatch: expected 6, got 5".
 - **Python: a missing file is `ConfigError` from `ReferenceModel.load`** and `OSError` from
   `load_laser_plane`.
 - **`cargo deny` checks only the root workspace.** The licences of the lab shell, the playbook

@@ -3,7 +3,7 @@
 //! Points go in and out as `(N, 2)` arrays of `(x, y)` rows, `float32` out. A native
 //! `Error` is a `ValueError`, and a setting without a meaning a `ConfigError`.
 
-use crate::convert::{In2, points_from_float_array};
+use crate::convert::points_from_float_array;
 use crate::error::{ConfigError, value_error};
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyArray1, PyArray2};
@@ -11,7 +11,7 @@ use pyo3::prelude::*;
 use vision_metrology::curve::{self, Side};
 use vm_primitives::{Point2f, Vec2f};
 
-use crate::metric_py::{CameraModel, Plane3, camera_from_py, plane_from_py, pose_from_numpy};
+use crate::on_plane_py::ImageToPlane;
 
 fn pairs(py: Python<'_>, n: usize, xy: impl Iterator<Item = (f32, f32)>) -> Py<PyArray2<f32>> {
     let data: Vec<f32> = xy.flat_map(|(x, y)| [x, y]).collect();
@@ -402,21 +402,12 @@ impl Curve {
         Ok(OffsetCurve { inner })
     }
 
-    /// This pixel curve on a calibrated plane, in the plane's millimetres. `pose` is
-    /// the `(4, 4)` camera-from-reference transform. Raises `ValueError` when a vertex
-    /// does not map onto the plane.
-    fn to_plane(
-        &self,
-        py: Python<'_>,
-        camera: CameraModel,
-        pose: In2<'_, f64>,
-        plane: Plane3,
-    ) -> PyResult<Self> {
-        let camera = camera_from_py(camera)?;
-        let pose = pose_from_numpy(&pose)?;
-        let plane = plane_from_py(plane)?;
+    /// This pixel curve on the plane that is measured, in millimetres. Raises `ValueError`
+    /// when a vertex does not map onto the plane.
+    fn to_plane(&self, py: Python<'_>, image_to_plane: &ImageToPlane) -> PyResult<Self> {
+        let to_mm = &image_to_plane.inner;
         let inner = py
-            .detach(|| self.inner.to_plane(&camera, &pose, &plane))
+            .detach(|| self.inner.to_plane(to_mm))
             .map_err(value_error)?;
         Ok(Self { inner })
     }

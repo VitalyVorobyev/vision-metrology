@@ -4,8 +4,8 @@
 #![cfg(feature = "metric")]
 
 use vision_metrology::metric::{
-    BrownConrady5, CameraModel, PinholeIntrinsics, Plane3, PlaneGrid, Pose3, mosaic,
-    pixel_to_plane, plane_to_pixel,
+    BrownConrady5, CameraModel, ImageToPlane, PinholeIntrinsics, Plane3, PlaneGrid, Pose3, mosaic,
+    plane_to_pixel,
 };
 use vision_metrology::{Error, Image, Point2f, Point3f, Vec2f, Vec3f};
 
@@ -80,11 +80,12 @@ fn a_mosaic_locates_every_mark_and_takes_the_nearest_camera() {
         let from_plane = Pose3::new(Vec3f::new(-x, 0.0, 500.0), Vec3f::new(0.0, tilt, 0.0));
         from_plane * on_plane.inverse()
     });
-    // `pixel_to_plane` is asked about the tilted plane, and `mosaic` about z = 0.
+    // `ImageToPlane` is asked about the tilted plane, and `mosaic` about z = 0.
     let images = poses.map(|pose| {
+        let to_mm = ImageToPlane::calibrated(&camera, &pose, &plane);
         Image::from_fn(SIZE.0, SIZE.1, |x, y| {
             let pixel = Point2f::new(x as f32, y as f32);
-            let seen = pixel_to_plane(&camera, &pose, &plane, pixel).expect("the plane");
+            let seen = to_mm.map(pixel).expect("the plane");
             pattern(seen).round() as u8
         })
     });
@@ -174,9 +175,9 @@ fn a_mosaic_takes_255_cameras() {
     assert!(matches!(more, Err(Error::InvalidConfig(_))));
 }
 
-/// The frame of a plane is that of `pixel_to_plane`: the same place, by the other way.
+/// The frame of a plane is that of `ImageToPlane`: the same place, by the other way.
 #[test]
-fn a_plane_has_the_frame_of_pixel_to_plane() {
+fn a_plane_has_the_frame_of_image_to_plane() {
     let (camera, pose) = (camera(-0.06, 0.008), Pose3::translation(10.0, -20.0, 500.0));
     assert_eq!(Plane3::xy().reference_from_plane(), Pose3::identity());
     for (n, d) in [
@@ -190,9 +191,10 @@ fn a_plane_has_the_frame_of_pixel_to_plane() {
             d,
         };
         let frame = plane.reference_from_plane();
+        let to_mm = ImageToPlane::calibrated(&camera, &pose, &plane);
         for pixel in [(50.0, 60.0), (600.0, 100.0), (320.0, 240.0), (200.0, 450.0)] {
             let pixel = Point2f::new(pixel.0, pixel.1);
-            let at = pixel_to_plane(&camera, &pose, &plane, pixel).expect("the plane");
+            let at = to_mm.map(pixel).expect("the plane");
             let on = frame * Point3f::new(at.x, at.y, 0.0);
             let off = plane.n.dot(&on.coords) + plane.d;
             assert!(off.abs() < 1e-3, "{n:?}: {off} mm off the plane");
@@ -228,7 +230,8 @@ fn a_grid_covers_what_the_cameras_see() {
     ] {
         let (mut low, mut high) = (Point2f::new(1e9, 1e9), Point2f::new(-1e9, -1e9));
         for (camera, pose) in &cameras {
-            for p in pixels().filter_map(|p| pixel_to_plane(camera, pose, &Plane3::xy(), p)) {
+            let to_mm = ImageToPlane::calibrated(camera, pose, &Plane3::xy());
+            for p in pixels().filter_map(|p| to_mm.map(p)) {
                 low = low.inf(&p);
                 high = high.sup(&p);
             }

@@ -57,6 +57,7 @@ DEADLINE_S = 20.0
 KEEPS_GIL = {
     "Circle.known": "only copies a small matrix",
     "Curve.__init__": "only copies the points",
+    "ImageToPlane.calibrated": "only copies a small matrix",
     "Line.known": "only copies a small matrix",
     "MeasuredPoint.__init__": "only copies a small matrix",
     "PlaneGrid.covering": "maps 160 points for each camera",
@@ -712,11 +713,12 @@ def many_pixels():
     return np.tile(pixels(), (4000, 1))
 
 
-@gil("pixel_to_plane", "plane_to_pixel")
+@gil("ImageToPlane.map", "plane_to_pixel")
 def plane_points(name):
     cam, m, pts = camera(), pose(), many_pixels()
-    if name == "pixel_to_plane":
-        call = lambda: vm.pixel_to_plane(cam, m, vm.Plane3.xy(), pts)  # noqa: E731
+    if name == "ImageToPlane.map":
+        to_mm = vm.ImageToPlane.calibrated(cam, m, vm.Plane3.xy())
+        call = lambda: to_mm.map(pts)  # noqa: E731
     else:
         call = lambda: vm.plane_to_pixel(cam, m, pts)  # noqa: E731
     return dict(call=call, arrays=[m, pts])
@@ -724,10 +726,10 @@ def plane_points(name):
 
 @gil("fit_line_on_plane", "fit_circle_on_plane")
 def plane_fits(name):
-    cam, m, pts = camera(), pose(), many_points()
+    to_mm, pts = vm.ImageToPlane.scale(0.02), many_points()
     fit = getattr(vm, name.removesuffix("_on_plane"))(pts)
     function = getattr(vm, name)
-    return dict(call=lambda: function(cam, m, vm.Plane3.xy(), pts, fit), arrays=[m, pts])
+    return dict(call=lambda: function(to_mm, pts, fit), arrays=[pts])
 
 
 @gil("mosaic")
@@ -785,9 +787,8 @@ def crop_maps(name):
 @gil("Curve.to_plane")
 def curve_to_plane(_):
     curve = vm.Curve(many_pixels())
-    cam, m = camera(), pose()
-    return dict(call=lambda: curve.to_plane(cam, m, vm.Plane3.xy()), arrays=[m],
-                read=lambda c: c.points)
+    to_mm = vm.ImageToPlane.calibrated(camera(), pose(), vm.Plane3.xy())
+    return dict(call=lambda: curve.to_plane(to_mm), read=lambda c: c.points)
 
 
 @gil("Curve.resample", "Curve.resample_count", "Curve.frames", "Curve.nearest", "Curve.offset")

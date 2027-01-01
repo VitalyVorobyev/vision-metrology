@@ -55,7 +55,7 @@ impl Station {
     }
 
     pub fn to_mm(&self, pixel: Point2f) -> Option<Point2f> {
-        pixel_to_plane(&self.camera, &self.pose, &Plane3::xy(), pixel)
+        ImageToPlane::calibrated(&self.camera, &self.pose, &Plane3::xy()).map(pixel)
     }
 
     pub fn to_pixel(&self, mm: (f32, f32)) -> Point2f {

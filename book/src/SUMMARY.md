@@ -9,7 +9,7 @@
 - [Measure it with calipers](guides/measure.md)
 - [Dimensions and tolerances](guides/dimensions.md)
 - [Compare an outline with a drawing](guides/contour-deviation.md)
-- [Millimetres from a calibrated camera](guides/metric.md)
+- [Millimetres from pixels](guides/metric.md)
 - [Regions](guides/regions.md)
 - [Surface inspection](guides/surface.md)
 - [Laser stripes](guides/laser.md)

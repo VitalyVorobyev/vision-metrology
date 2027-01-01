@@ -29,7 +29,7 @@ def tilted(client):
 
 
 def test_a_mosaic_is_made_on_the_plane_of_the_request(client, tilted):
-    """Its grid is in the plane's own coordinates, those of `pixel_to_plane` and of Measure."""
+    """Its grid is in the plane's own coordinates, those of `ImageToPlane` and of Measure."""
     grid = scenes.MOSAIC_GRID
     x, y = (o + grid["mm_per_px"] * np.arange(n) for o, n in zip(grid["origin_mm"], (grid["width"], grid["height"]), strict=True))
     printed = scenes.mosaic_pattern(*np.meshgrid(x, y))
@@ -100,7 +100,7 @@ def test_the_fitted_grid_holds_all_that_a_wide_lens_sees(client, k1):
     pose = np.eye(4)
     pose[2, 3] = STANDOFF_MM
     pixels = np.stack(np.meshgrid(np.arange(0.0, 1280, 4), np.arange(0.0, 1024, 4)), axis=2).reshape(-1, 2)
-    mm = vm.pixel_to_plane(camera, pose, vm.Plane3.xy(), pixels)
+    mm = vm.ImageToPlane.calibrated(camera, pose, vm.Plane3.xy()).map(pixels)
     mm = mm[np.isfinite(mm).all(axis=1)]
     lo = np.array(fitted["origin_mm"])
     hi = lo + fitted["mm_per_px"] * np.array([fitted["width"], fitted["height"]])
