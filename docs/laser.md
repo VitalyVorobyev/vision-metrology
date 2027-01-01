@@ -103,7 +103,7 @@ trials, with the default of 12 and a Gaussian stripe of σ 1.5 px:
 **Reflections and second stripes.** The brighter light wins, unless it is there on a few lines only. It does not matter which
 comes first. An image read from its last line gives the same stripe, but where the path changes from one light to another, or passes a dark stretch, a few lines differ.
 
-- **A reflection fainter than the stripe** takes the place of the stripe only where that is dark. Up to 90% of its brightness it does no harm to a straight stripe
+- **A reflection fainter than the stripe** is followed on a dark stretch of the stripe, as nothing tells them apart there. Up to 90% of its brightness it does no harm to a straight stripe
   with a few dark lines or a step, and up to 85% to one that begins late, ends early or is dark for 15 to 60 lines.
 - **Beside a stripe that turns, jumps or is broken all the time, an unbroken, straight reflection has to be fainter.** If not, the whole scan goes to the reflection:
 
