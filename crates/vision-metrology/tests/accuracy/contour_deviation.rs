@@ -511,7 +511,7 @@ fn hidden(strip: Strip, shape: Shape, width: f64, height: f64, prior: &Curve) ->
         let rest = outline(Defect::None, 1.0).into_iter();
         part.extend(rest.filter(|p| !(p.1 == -100.0 && p.0 < 136.0)));
         let clean = draw(&place(&part, POSE), None);
-        let edge = (tracker.track(&noisy(&clean, image as u64), prior, None)).expect("a prior");
+        let edge = (tracker.track(noisy(&clean, image as u64), prior, None)).expect("a prior");
         for i in -2..=2 {
             let middle = place(&[(centre(i), -100.0)], POSE)[0];
             let near =
